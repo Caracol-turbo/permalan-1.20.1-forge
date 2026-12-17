@@ -1,5 +1,6 @@
 package dev.permalan.skins
 
+import dev.permalan.compat.isGameMaster
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
@@ -49,7 +50,7 @@ object SkinCommand {
         if (!SkinService.settings.skinsEnabled) {
             return Component.translatable("permalan.skin.error.disabled")
         }
-        val admin = source.hasPermission(2)
+        val admin = source.isGameMaster()
         if (requiresAdmin && !admin) {
             return Component.translatable("permalan.skin.error.not_allowed")
         }

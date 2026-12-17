@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.compat.blitTexture
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -87,7 +88,7 @@ class WizardImageViewerScreen(
         val img = images.getOrNull(imageIndex) ?: return
         val centerX = width / 2
         if (imageW > 0 && imageH > 0) {
-            guiGraphics.blit(img.texture, imageX, imageY, imageW, imageH, 0f, 0f, img.width, img.height, img.width, img.height)
+            guiGraphics.blitTexture(img.texture, imageX, imageY, 0f, 0f, imageW, imageH, img.width, img.height, img.width, img.height)
             guiGraphics.fill(imageX - 1, imageY - 1, imageX + imageW + 1, imageY, IMAGE_BORDER_COLOR)
             guiGraphics.fill(imageX - 1, imageY + imageH, imageX + imageW + 1, imageY + imageH + 1, IMAGE_BORDER_COLOR)
             guiGraphics.fill(imageX - 1, imageY, imageX, imageY + imageH, IMAGE_BORDER_COLOR)

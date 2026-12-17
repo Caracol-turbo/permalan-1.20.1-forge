@@ -1,5 +1,12 @@
 package dev.permalan.client
 
+import dev.permalan.compat.leaveWorld
+import dev.permalan.compat.isOwner
+import dev.permalan.compat.openUrlClick
+import dev.permalan.compat.copyClick
+import dev.permalan.compat.showTextHover
+import dev.permalan.compat.mcVersionName
+import dev.permalan.compat.toastSink
 import dev.permalan.PermaLan
 import dev.permalan.client.ui.CloudIndicator
 import dev.permalan.client.ui.LeaseLostScreen
@@ -110,7 +117,7 @@ object HostController {
         val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)
         val worldDir = (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT)
         val self = Holder(mc.user.profileId.toString(), mc.user.name)
-        val mcVersion = SharedConstants.getCurrentVersion().name
+        val mcVersion = mcVersionName()
         val modsHash = PermaLan.modsHash()
         val worldName = server.worldData.levelName.ifBlank { levelId }
         val firstUpload = AtomicBoolean(true)
@@ -297,13 +304,13 @@ object HostController {
             val link = Component.translatable("permalan.e4mc.open_page").withStyle { style ->
                 style
                     .withUnderlined(true)
-                    .withClickEvent(ClickEvent(ClickEvent.Action.OPEN_URL, E4MC_PAGE_URL))
+                    .withClickEvent(openUrlClick(E4MC_PAGE_URL))
             }
             mc.gui.chat.addMessage(
                 Component.translatable("permalan.e4mc.host_needs_e4mc", guestName).append(" ").append(link),
             )
             SystemToast.add(
-                mc.toasts,
+                mc.toastSink,
                 SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
                 Component.translatable("permalan.e4mc.toast_title"),
                 Component.translatable("permalan.e4mc.toast_body"),
@@ -348,7 +355,7 @@ object HostController {
         }
         if (!active) return
         val playerList = server.playerList ?: return
-        val hasGuests = playerList.players.any { !server.isSingleplayerOwner(it.gameProfile) }
+        val hasGuests = playerList.players.any { !isOwner(server, it) }
         if (hasGuests) {
             playerList.broadcastSystemMessage(Component.translatable("permalan.handoff.host_leaving"), false)
         }
@@ -678,7 +685,7 @@ object HostController {
             val p2pByName = p2pStats.filter { it.connected }.associateBy { it.peerName }
             // Copy to an array first: this runs on the render thread while the server thread may modify the list.
             server.playerList.players.toTypedArray().map { player ->
-                val via = if (server.isSingleplayerOwner(player.gameProfile) || player.uuid == hostId) {
+                val via = if (isOwner(server, player) || player.uuid == hostId) {
                     "local"
                 } else {
                     classifyVia(player.connection.remoteAddress)
@@ -791,15 +798,7 @@ object HostController {
             }
             mc.execute {
                 if (mc.level == null) return@execute
-                val localServer = mc.isLocalServer
-                mc.level?.disconnect()
-                val screen = LeaseLostScreen(worldName, cloudId)
-                if (localServer) {
-                    mc.disconnect(screen)
-                } else {
-                    mc.disconnect()
-                    mc.setScreen(screen)
-                }
+                mc.leaveWorld(LeaseLostScreen(worldName, cloudId))
             }
         }, "PermaLAN-LeaseLost-Kick").apply { isDaemon = true }.start()
     }
@@ -828,12 +827,9 @@ object HostController {
         val copyBtn = Component.translatable("permalan.invite.copy").withStyle { style ->
             style
                 .withColor(ChatFormatting.GREEN)
-                .withClickEvent(ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, encoded))
+                .withClickEvent(copyClick(encoded))
                 .withHoverEvent(
-                    HoverEvent(
-                        HoverEvent.Action.SHOW_TEXT,
-                        Component.translatable("permalan.invite.copy_hover"),
-                    ),
+                    showTextHover(Component.translatable("permalan.invite.copy_hover")),
                 )
         }
         return Component.translatable("permalan.invite.ready")

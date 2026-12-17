@@ -1,5 +1,7 @@
 package dev.permalan.client
 
+import dev.permalan.compat.colored
+import dev.permalan.compat.drawCentered
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
 import dev.permalan.join.HandoffElection
@@ -78,8 +80,8 @@ class HandoffScreen(
         val lineHeight = font.lineHeight + 2
 
         guiGraphics.drawCenteredString(font, title, centerX, maxOf(20, centerY - 46), COLOR_NORMAL)
-        MultiLineLabel.create(font, status, MAX_TEXT_WIDTH)
-            .renderCentered(guiGraphics, centerX, centerY - 18, lineHeight, statusColor)
+        MultiLineLabel.create(font, colored(status, statusColor), MAX_TEXT_WIDTH)
+            .drawCentered(guiGraphics, centerX, centerY - 18, lineHeight)
     }
 
     private fun startElection() {

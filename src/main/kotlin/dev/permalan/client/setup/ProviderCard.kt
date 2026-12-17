@@ -28,15 +28,26 @@ class ProviderCard(
         const val HEIGHT = 36
     }
 
+    //? if >=1.21.9 {
+    /*override fun onPress(input: net.minecraft.client.input.InputWithModifiers) {
+        onClick()
+    }
+
+    override fun renderContents(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) = drawCard(g, mouseX, mouseY)
+    *///?} else {
     override fun onPress() {
         onClick()
     }
+
+    override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) = drawCard(g, mouseX, mouseY)
+    //?}
 
     override fun updateWidgetNarration(output: NarrationElementOutput) {
         defaultButtonNarrationText(output)
     }
 
-    override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+    @Suppress("UNUSED_PARAMETER")
+    private fun drawCard(g: GuiGraphics, mouseX: Int, mouseY: Int) {
         val bgColor = if (active) {
             if (isHoveredOrFocused) 0xC0303A48.toInt() else 0xA0101418.toInt()
         } else {

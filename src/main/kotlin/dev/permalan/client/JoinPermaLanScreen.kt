@@ -1,5 +1,8 @@
 package dev.permalan.client
 
+import dev.permalan.compat.colored
+import dev.permalan.compat.drawCentered
+import dev.permalan.compat.textFormatter
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
 import dev.permalan.invite.Invite
@@ -125,7 +128,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         box.setHint(Component.translatable("permalan.join.hint"))
         // The invite is a secret (anyone with it can join): show only its "permalan1:" prefix unless
         // the player turns the reveal toggle on.
-        box.setFormatter { visible, firstIndex ->
+        box.textFormatter { visible, firstIndex ->
             net.minecraft.util.FormattedCharSequence.forward(
                 ServerListBridge.maskedInvite(visible, firstIndex, box.value),
                 net.minecraft.network.chat.Style.EMPTY,
@@ -246,12 +249,21 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         return font.split(st, PROGRESS_WIDTH).size
     }
 
-    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+    //? if >=1.21.9 {
+    /*override fun keyPressed(event: net.minecraft.client.input.KeyEvent): Boolean =
+        onKey(event.key(), event.scancode(), event.modifiers()) || super.keyPressed(event)
+    *///?} else {
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean =
+        onKey(keyCode, scanCode, modifiers) || super.keyPressed(keyCode, scanCode, modifiers)
+    //?}
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun onKey(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
         if ((keyCode == KEY_ENTER || keyCode == KEY_KP_ENTER) && !busy && addressText.isNotBlank()) {
             startConnect()
             return true
         }
-        return super.keyPressed(keyCode, scanCode, modifiers)
+        return false
     }
 
     override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
@@ -279,8 +291,8 @@ class JoinPermaLanScreen @JvmOverloads constructor(
 
         val st = status
         if (st != null) {
-            MultiLineLabel.create(font, st, COLUMN_WIDTH)
-                .renderCentered(guiGraphics, centerX, statusY, lineHeight, statusColor)
+            MultiLineLabel.create(font, colored(st, statusColor), COLUMN_WIDTH)
+                .drawCentered(guiGraphics, centerX, statusY, lineHeight)
         }
 
         if (knownWorldsShown) {

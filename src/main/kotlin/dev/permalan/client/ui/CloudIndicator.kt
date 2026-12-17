@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.toastSink
 import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
 import net.minecraft.client.Minecraft
@@ -70,7 +71,7 @@ object CloudIndicator {
             } else {
                 // The world is already closed (final upload): a toast in the menus.
                 net.minecraft.client.gui.components.toasts.SystemToast.add(
-                    mc.toasts,
+                    mc.toastSink,
                     net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
                     Component.translatable("permalan.indicator.failed_toast_title"),
                     Component.translatable("permalan.indicator.failed_toast"),

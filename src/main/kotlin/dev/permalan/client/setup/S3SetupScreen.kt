@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.compat.textFormatter
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.s3.S3Backend
@@ -96,7 +97,7 @@ class S3SetupScreen(
         val secretBox = field(left, width, y, "permalan.setup.s3.secret_access_key", secretAccessKeyText) {
             secretAccessKeyText = it
         }
-        secretBox.setFormatter { visible, _ ->
+        secretBox.textFormatter { visible, _ ->
             FormattedCharSequence.forward("*".repeat(visible.length), Style.EMPTY)
         }
         y += BUTTON_HEIGHT + gap

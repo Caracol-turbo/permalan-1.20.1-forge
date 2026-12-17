@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.leaveWorld
 import dev.permalan.PermaLan
 import dev.permalan.client.setup.SetupIntroScreen
 import dev.permalan.client.ui.StatusScreen
@@ -254,7 +255,7 @@ object PermaLanClient {
             return Component.translatable("permalan.enable.busy")
         }
         lastEnableMillis = now
-        mc.tell { mc.setScreen(SetupIntroScreen(null, id, store)) }
+        mc.execute { mc.setScreen(SetupIntroScreen(null, id, store)) }
         return Component.translatable("permalan.enable.opening")
     }
 
@@ -269,7 +270,7 @@ object PermaLanClient {
     @JvmStatic
     fun openStatus() {
         val mc = Minecraft.getInstance()
-        mc.tell { mc.setScreen(StatusScreen(null)) }
+        mc.execute { mc.setScreen(StatusScreen(null)) }
     }
 
     @JvmStatic
@@ -324,13 +325,7 @@ object PermaLanClient {
         if (!alreadyDeferred) {
             ExitSync.quitAfterSync = true
             if (mc.level != null) {
-                val localServer = mc.isLocalServer
-                mc.level?.disconnect()
-                if (localServer) {
-                    mc.disconnect(GenericMessageScreen(Component.translatable("menu.savingLevel")))
-                } else {
-                    mc.disconnect()
-                }
+                mc.leaveWorld(GenericMessageScreen(Component.translatable("menu.savingLevel")))
             }
             if (!ExitSync.running) {
                 ExitSync.quitAfterSync = false

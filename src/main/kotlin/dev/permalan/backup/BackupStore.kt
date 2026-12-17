@@ -1,5 +1,7 @@
 package dev.permalan.backup
 
+import dev.permalan.compat.compoundOrEmpty
+import dev.permalan.compat.stringOr
 import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
 import java.io.IOException
@@ -317,7 +319,7 @@ class BackupStore(val dir: Path, private val clock: () -> Long = System::current
             val levelDat = legacyDir.resolve("level.dat")
             if (Files.isRegularFile(levelDat)) {
                 val root = NbtIo.readCompressed(levelDat, NbtAccounter.unlimitedHeap())
-                val levelName = root.getCompound("Data").getString("LevelName")
+                val levelName = root.compoundOrEmpty("Data").stringOr("LevelName", "")
                 if (levelName.isNotBlank()) {
                     return levelName.removeSuffix(LEGACY_DISPLAY_SUFFIX).trim()
                 }
@@ -384,7 +386,7 @@ class BackupStore(val dir: Path, private val clock: () -> Long = System::current
         if (!Files.isRegularFile(levelDat)) throw IOException("Backup has no level.dat: $levelDat")
         val display = restoredDisplayName(worldName, createdAtMillis)
         val root = NbtIo.readCompressed(levelDat, NbtAccounter.unlimitedHeap())
-        val data = root.getCompound("Data")
+        val data = root.compoundOrEmpty("Data")
         data.putString("LevelName", display)
         root.put("Data", data)
         NbtIo.writeCompressed(root, levelDat)

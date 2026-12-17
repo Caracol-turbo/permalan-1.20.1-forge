@@ -1,5 +1,7 @@
 package dev.permalan.backup
 
+import dev.permalan.compat.compoundOrEmpty
+import dev.permalan.compat.stringOr
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -47,7 +49,7 @@ class BackupStoreTest {
 
     private fun readLevelName(worldDir: Path): String {
         val root = NbtIo.readCompressed(worldDir.resolve("level.dat"), NbtAccounter.unlimitedHeap())
-        return root.getCompound("Data").getString("LevelName")
+        return root.compoundOrEmpty("Data").stringOr("LevelName", "")
     }
 
     private fun levelDatBytes(levelName: String): ByteArray {

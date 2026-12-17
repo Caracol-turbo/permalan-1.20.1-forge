@@ -1,5 +1,10 @@
 package dev.permalan.client.setup
 
+import dev.permalan.compat.colored
+import dev.permalan.compat.drawCentered
+import dev.permalan.compat.drawLeft
+import dev.permalan.compat.tooltip
+import dev.permalan.compat.blitTexture
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -144,12 +149,12 @@ abstract class StepWizardScreen(
         imageH = 0
 
         if (images.isEmpty()) {
-            bodyLabel = MultiLineLabel.create(font, Component.translatable(step.bodyKey), inW)
+            bodyLabel = MultiLineLabel.create(font, colored(Component.translatable(step.bodyKey), 0xE0E0E0), inW)
             var y = inTop + bodyLabel.lineCount * lineHeight
 
             val note = step.note
             if (note != null) {
-                val nl = MultiLineLabel.create(font, note, inW)
+                val nl = MultiLineLabel.create(font, colored(note, 0xFFFF55), inW)
                 noteLabel = nl
                 noteY = y + 6
                 y = noteY + nl.lineCount * lineHeight
@@ -168,12 +173,12 @@ abstract class StepWizardScreen(
             statusY = statusLine
             layoutSingleImage(step, images[0], inLeft, inTop, inW, statusLine)
         } else {
-            bodyLabel = MultiLineLabel.create(font, Component.translatable(step.bodyKey), inW)
+            bodyLabel = MultiLineLabel.create(font, colored(Component.translatable(step.bodyKey), 0xE0E0E0), inW)
             var y = inTop + bodyLabel.lineCount * lineHeight
 
             val note = step.note
             if (note != null) {
-                val nl = MultiLineLabel.create(font, note, inW)
+                val nl = MultiLineLabel.create(font, colored(note, 0xFFFF55), inW)
                 noteLabel = nl
                 noteY = y + 6
                 y = noteY + nl.lineCount * lineHeight
@@ -462,7 +467,15 @@ abstract class StepWizardScreen(
         rebuildWidgets()
     }
 
-    override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
+    //? if >=1.21.9 {
+    /*override fun mouseClicked(event: net.minecraft.client.input.MouseButtonEvent, doubleClick: Boolean): Boolean =
+        onClick(event.x(), event.y(), event.button()) || super.mouseClicked(event, doubleClick)
+    *///?} else {
+    override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean =
+        onClick(mouseX, mouseY, button) || super.mouseClicked(mouseX, mouseY, button)
+    //?}
+
+    private fun onClick(mouseX: Double, mouseY: Double, button: Int): Boolean {
         if (button == 0 && imagesDrawn && imageW > 0 && imageH > 0 &&
             mouseX >= imageX && mouseX < imageX + imageW &&
             mouseY >= imageY && mouseY < imageY + imageH
@@ -470,7 +483,7 @@ abstract class StepWizardScreen(
             openViewer(steps[stepIndex].images)
             return true
         }
-        return super.mouseClicked(mouseX, mouseY, button)
+        return false
     }
 
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
@@ -506,15 +519,15 @@ abstract class StepWizardScreen(
                 ny += TEXT_LINE_SPACING
             }
         } else {
-            bodyLabel.renderLeftAligned(guiGraphics, innerLeft(), innerTop(), lineHeight, 0xE0E0E0)
-            noteLabel?.renderLeftAligned(guiGraphics, innerLeft(), noteY, lineHeight, 0xFFFF55)
+            bodyLabel.drawLeft(guiGraphics, innerLeft(), innerTop(), lineHeight)
+            noteLabel?.drawLeft(guiGraphics, innerLeft(), noteY, lineHeight)
         }
 
         if (imagesDrawn && step.images.isNotEmpty() && imageIndex < step.images.size) {
             val img = step.images[imageIndex]
             val hovered = mouseX >= imageX && mouseX < imageX + imageW && mouseY >= imageY && mouseY < imageY + imageH
             val border = if (hovered) IMAGE_HOVER_BORDER_COLOR else IMAGE_BORDER_COLOR
-            guiGraphics.blit(img.texture, imageX, imageY, imageW, imageH, 0f, 0f, img.width, img.height, img.width, img.height)
+            guiGraphics.blitTexture(img.texture, imageX, imageY, 0f, 0f, imageW, imageH, img.width, img.height, img.width, img.height)
             guiGraphics.fill(imageX - 1, imageY - 1, imageX + imageW + 1, imageY, border)
             guiGraphics.fill(imageX - 1, imageY + imageH, imageX + imageW + 1, imageY + imageH + 1, border)
             guiGraphics.fill(imageX - 1, imageY, imageX, imageY + imageH, border)
@@ -524,21 +537,21 @@ abstract class StepWizardScreen(
                 val counter = Component.translatable("permalan.wizardimg.counter", imageIndex + 1, step.images.size)
                 guiGraphics.drawCenteredString(font, counter, centerX, controlsY + 5, CAPTION_COLOR)
             } else if (hovered) {
-                guiGraphics.renderTooltip(font, Component.translatable("permalan.wizardimg.zoom"), mouseX, mouseY)
+                guiGraphics.tooltip(font, Component.translatable("permalan.wizardimg.zoom"), mouseX, mouseY)
             }
         }
 
         val st = status
         var nextY = statusY
         if (st != null) {
-            val label = MultiLineLabel.create(font, st, contentW)
-            label.renderCentered(guiGraphics, centerX, statusY, lineHeight, statusColor)
+            val label = MultiLineLabel.create(font, colored(st, statusColor), contentW)
+            label.drawCentered(guiGraphics, centerX, statusY, lineHeight)
             nextY = statusY + label.lineCount * lineHeight
         }
         val warn = warning
         if (warn != null) {
-            MultiLineLabel.create(font, warn, contentW)
-                .renderCentered(guiGraphics, centerX, nextY + 4, lineHeight, 0xFFAA00.toInt())
+            MultiLineLabel.create(font, colored(warn, 0xFFAA00), contentW)
+                .drawCentered(guiGraphics, centerX, nextY + 4, lineHeight)
         }
     }
 

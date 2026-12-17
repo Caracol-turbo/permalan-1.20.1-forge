@@ -1,5 +1,8 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.scrollY
+import dev.permalan.compat.colored
+import dev.permalan.compat.drawCentered
 import dev.permalan.world.PermaLanIdentity
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -77,8 +80,8 @@ class PasswordResetScreen(
 
         val status = statusMessage
         if (status != null) {
-            MultiLineLabel.create(font, status, COLUMN_WIDTH)
-                .renderCentered(guiGraphics, centerX, listBottom + 3, font.lineHeight + 1, statusColor)
+            MultiLineLabel.create(font, colored(status, statusColor), COLUMN_WIDTH)
+                .drawCentered(guiGraphics, centerX, listBottom + 3, font.lineHeight + 1)
         }
     }
 
@@ -123,10 +126,10 @@ class PasswordResetScreen(
 
     private fun refreshListEntries(preserveScroll: Boolean) {
         val list = listWidget ?: return
-        val prevScroll = if (preserveScroll) list.scrollAmount else 0.0
+        val prevScroll = if (preserveScroll) list.scrollY else 0.0
         list.replaceEntries(playerNames.map { PlayerEntry(it) })
         if (preserveScroll) {
-            list.scrollAmount = prevScroll
+            list.scrollY = prevScroll
         }
     }
 
@@ -140,6 +143,9 @@ class PasswordResetScreen(
 
         override fun getRowWidth(): Int = COLUMN_WIDTH
 
+        //? if >=1.21.4 {
+        /*override fun scrollBarX(): Int = this.width / 2 + COLUMN_WIDTH / 2 + 6
+        *///?} else
         override fun getScrollbarPosition(): Int = this.width / 2 + COLUMN_WIDTH / 2 + 6
 
         fun replaceEntries(entries: List<PlayerEntry>) {
@@ -158,9 +164,27 @@ class PasswordResetScreen(
             confirmReset(playerName)
         }.bounds(0, 0, RESET_BTN_WIDTH, ITEM_BTN_HEIGHT).build()
 
+        //? if >=1.21.9 {
+        /*override fun renderContent(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) =
+            drawRow(guiGraphics, contentY, contentX, contentWidth, contentHeight, mouseX, mouseY, hovering, partialTick)
+        *///?} else {
         override fun render(
             guiGraphics: GuiGraphics,
             index: Int,
+            top: Int,
+            left: Int,
+            width: Int,
+            height: Int,
+            mouseX: Int,
+            mouseY: Int,
+            hovering: Boolean,
+            partialTick: Float,
+        ) = drawRow(guiGraphics, top, left, width, height, mouseX, mouseY, hovering, partialTick)
+        //?}
+
+        @Suppress("UNUSED_PARAMETER")
+        private fun drawRow(
+            guiGraphics: GuiGraphics,
             top: Int,
             left: Int,
             width: Int,

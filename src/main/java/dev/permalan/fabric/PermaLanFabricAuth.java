@@ -40,7 +40,7 @@ final class PermaLanFabricAuth {
 
         ServerConfigurationConnectionEvents.CONFIGURE.register((handler, server) -> {
             var profile = handler.getOwner();
-            AuthChallengePayload challenge = AuthHost.INSTANCE.challengeFor(server, profile, server.isSingleplayerOwner(profile));
+            AuthChallengePayload challenge = AuthHost.INSTANCE.challengeFor(server, profile, server.isSingleplayerOwner(dev.permalan.compat.Compat.keyOf(profile)));
             if (challenge == null) return;
             if (!ServerConfigurationNetworking.canSend(handler, AuthChallengePayload.TYPE)) {
                 handler.disconnect(Component.literal(Component.translatable("permalan.auth.required").getString())); // resolved here: the client has no PermaLAN lang file

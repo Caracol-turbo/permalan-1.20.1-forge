@@ -1,7 +1,16 @@
 package dev.permalan.world
 
-import com.mojang.authlib.GameProfile
 import dev.permalan.PermaLan
+import dev.permalan.compat.PlayerKey
+import dev.permalan.compat.isOwner
+import dev.permalan.compat.keyOf
+import dev.permalan.compat.lookupKey
+import dev.permalan.compat.offlineKey
+import dev.permalan.compat.playerKey
+import dev.permalan.compat.setOnlineLookups
+import dev.permalan.compat.setPvp
+import dev.permalan.compat.setWhitelistEnabled
+import dev.permalan.compat.whitelistEntry
 import dev.permalan.client.HostController
 import dev.permalan.client.PermaLanClient
 import dev.permalan.cloud.Backends
@@ -10,11 +19,8 @@ import dev.permalan.mixin.MinecraftServerAccessor
 import dev.permalan.mixin.MinecraftServerStatusIconAccessor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.server.IntegratedServer
-import net.minecraft.core.UUIDUtil
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.status.ServerStatus
-import net.minecraft.server.players.GameProfileCache
-import net.minecraft.server.players.UserWhiteListEntry
 import net.minecraft.world.Difficulty
 import net.minecraft.world.level.GameType
 
@@ -28,9 +34,9 @@ object WorldSettingsApplier {
 
         val difficulty = Difficulty.byName(settings.difficulty) ?: Difficulty.NORMAL
         server.setDifficulty(difficulty, true)
-        server.setPvpAllowed(settings.pvp)
+        setPvp(server, settings.pvp)
 
-        val gameType = GameType.byName(settings.defaultGameMode, GameType.SURVIVAL)
+        val gameType = GameType.byName(settings.defaultGameMode, GameType.SURVIVAL) ?: GameType.SURVIVAL
         server.setDefaultGameType(gameType)
 
         val playerList = server.playerList
@@ -41,9 +47,9 @@ object WorldSettingsApplier {
             playerList.sendPlayerPermissionLevel(player)
         }
         server.setUsesAuthentication(settings.onlineMode)
-        GameProfileCache.setUsesAuthentication(settings.onlineMode)
+        setOnlineLookups(server, settings.onlineMode)
 
-        playerList.setUsingWhiteList(settings.whitelistEnabled)
+        setWhitelistEnabled(server, settings.whitelistEnabled)
         val whiteList = playerList.whiteList
         for (entry in whiteList.entries.toList()) {
             whiteList.remove(entry)
@@ -51,27 +57,26 @@ object WorldSettingsApplier {
 
         val hostProfile = server.singleplayerProfile
         if (hostProfile != null) {
-            whiteList.add(UserWhiteListEntry(hostProfile))
+            whiteList.add(whitelistEntry(keyOf(hostProfile)))
             if (!settings.onlineMode && hostProfile.name != null) {
-                whiteList.add(UserWhiteListEntry(UUIDUtil.createOfflineProfile(hostProfile.name)))
+                whiteList.add(whitelistEntry(offlineKey(hostProfile.name)))
             }
         }
 
         val unresolved = ArrayList<String>()
-        val profileCache = server.profileCache
         for (name in settings.whitelist) {
-            val profile: GameProfile? = if (!settings.onlineMode) {
-                UUIDUtil.createOfflineProfile(name)
+            val key: PlayerKey? = if (!settings.onlineMode) {
+                offlineKey(name)
             } else {
-                val online = playerList.getPlayerByName(name)?.gameProfile
+                val online = playerList.getPlayerByName(name)?.playerKey()
                 when {
                     online != null -> online
-                    hostProfile != null && name.equals(hostProfile.name, ignoreCase = true) -> hostProfile
-                    else -> profileCache?.get(name)?.orElse(null)
+                    hostProfile != null && name.equals(hostProfile.name, ignoreCase = true) -> keyOf(hostProfile)
+                    else -> lookupKey(server, name)
                 }
             }
-            if (profile != null) {
-                whiteList.add(UserWhiteListEntry(profile))
+            if (key != null) {
+                whiteList.add(whitelistEntry(key))
             } else {
                 unresolved.add(name)
             }
@@ -85,9 +90,8 @@ object WorldSettingsApplier {
             // Resolved on the host: a kicked client may not have PermaLAN (and its lang file).
             val kickMsg = Component.literal(Component.translatable("permalan.settings.whitelist.kicked").string)
             for (player in playerList.players.toList()) {
-                val profile = player.gameProfile
-                if (server.isSingleplayerOwner(profile)) continue
-                if (!whiteList.isWhiteListed(profile)) {
+                if (isOwner(server, player)) continue
+                if (!whiteList.isWhiteListed(player.playerKey())) {
                     player.connection.disconnect(kickMsg)
                 }
             }

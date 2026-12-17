@@ -14,10 +14,16 @@ import java.net.UnknownHostException;
 public abstract class ServerStatusPingerMixin {
 
     @Inject(
+        //? if >=1.21.9 {
+        /*method = "pingServer(Lnet/minecraft/client/multiplayer/ServerData;Ljava/lang/Runnable;Ljava/lang/Runnable;Lnet/minecraft/server/network/EventLoopGroupHolder;)V",
+        *///?} else
         method = "pingServer(Lnet/minecraft/client/multiplayer/ServerData;Ljava/lang/Runnable;Ljava/lang/Runnable;)V",
         at = @At("HEAD"),
         cancellable = true
     )
+    //? if >=1.21.9 {
+    /*private void permalan$pingServer(ServerData data, Runnable onPing, Runnable onDone, net.minecraft.server.network.EventLoopGroupHolder loops, CallbackInfo ci)
+    *///?} else
     private void permalan$pingServer(ServerData data, Runnable onPing, Runnable onDone, CallbackInfo ci)
         throws UnknownHostException {
         if (ServerListBridge.isPermaLan(data.ip)) {

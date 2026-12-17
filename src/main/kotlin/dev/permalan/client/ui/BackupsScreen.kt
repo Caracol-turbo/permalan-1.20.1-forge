@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.scrollY
 import dev.permalan.PermaLan
 import dev.permalan.backup.BackupEntry
 import dev.permalan.backup.BackupKind
@@ -381,6 +382,9 @@ class BackupsScreen(
 
         override fun getRowWidth(): Int = listRowWidth
 
+        //? if >=1.21.4 {
+        /*override fun scrollBarX(): Int = this.width / 2 + listRowWidth / 2 + 6
+        *///?} else
         override fun getScrollbarPosition(): Int = this.width / 2 + listRowWidth / 2 + 6
 
         override fun setSelected(entry: BackupRow?) {
@@ -390,7 +394,7 @@ class BackupsScreen(
         }
 
         fun replaceRows(rows: List<BackupRow>, selectName: String?) {
-            val prevScroll = scrollAmount
+            val prevScroll = scrollY
             clearEntries()
             for (row in rows) {
                 addEntry(row)
@@ -401,7 +405,7 @@ class BackupsScreen(
                 null
             }
             setSelected(target)
-            scrollAmount = prevScroll
+            scrollY = prevScroll
         }
     }
 
@@ -409,9 +413,27 @@ class BackupsScreen(
         val item: BackupEntry,
     ) : ContainerObjectSelectionList.Entry<BackupRow>() {
 
+        //? if >=1.21.9 {
+        /*override fun renderContent(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) =
+            drawRow(guiGraphics, contentY, contentX, contentWidth, contentHeight, mouseX, mouseY, hovering, partialTick)
+        *///?} else {
         override fun render(
             guiGraphics: GuiGraphics,
             index: Int,
+            top: Int,
+            left: Int,
+            width: Int,
+            height: Int,
+            mouseX: Int,
+            mouseY: Int,
+            hovering: Boolean,
+            partialTick: Float,
+        ) = drawRow(guiGraphics, top, left, width, height, mouseX, mouseY, hovering, partialTick)
+        //?}
+
+        @Suppress("UNUSED_PARAMETER")
+        private fun drawRow(
+            guiGraphics: GuiGraphics,
             top: Int,
             left: Int,
             width: Int,
@@ -440,7 +462,12 @@ class BackupsScreen(
             }
         }
 
-        override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
+        //? if >=1.21.9 {
+        /*override fun mouseClicked(event: net.minecraft.client.input.MouseButtonEvent, doubleClick: Boolean): Boolean = onRowClick(event.button())
+        *///?} else
+        override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean = onRowClick(button)
+
+        private fun onRowClick(button: Int): Boolean {
             if (button == 0) {
                 listWidget?.setSelected(this)
                 return true

@@ -318,8 +318,6 @@ class IdentityRulesTest {
     }
 
     private fun profileWithTextures(id: UUID, name: String, textureValue: String): GameProfile {
-        val profile = GameProfile(id, name)
-        profile.properties.put("textures", Property("textures", textureValue, "sig-$textureValue"))
-        return profile
+        return dev.permalan.compat.profileWith(id, name, Property("textures", textureValue, "sig-$textureValue"))
     }
 }

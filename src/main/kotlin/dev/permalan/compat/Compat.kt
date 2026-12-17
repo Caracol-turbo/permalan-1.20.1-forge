@@ -1,0 +1,313 @@
+@file:JvmName("Compat")
+
+package dev.permalan.compat
+
+import com.mojang.authlib.GameProfile
+import com.mojang.blaze3d.platform.NativeImage
+import net.minecraft.SharedConstants
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.CycleButton
+import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.components.MultiLineLabel
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.server.IntegratedServer
+import net.minecraft.commands.CommandSourceStack
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.network.chat.ClickEvent
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.HoverEvent
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.server.players.UserWhiteListEntry
+import net.minecraft.util.FormattedCharSequence
+import java.nio.file.Path
+
+/*
+ * Every Minecraft API difference between the supported versions lives here, behind one stable
+ * function. Callers never use `//?` version conditions for these topics.
+ */
+
+// ---------------------------------------------------------------- versions
+
+fun mcVersionName(): String =
+    //? if >=1.21.6 {
+    /*SharedConstants.getCurrentVersion().name()
+    *///?} else
+    SharedConstants.getCurrentVersion().name
+
+fun mcProtocolVersion(): Int =
+    //? if >=1.21.6 {
+    /*SharedConstants.getCurrentVersion().protocolVersion()
+    *///?} else
+    SharedConstants.getCurrentVersion().protocolVersion
+
+// ---------------------------------------------------------------- GUI drawing
+
+fun GuiGraphics.pushPose() {
+    //? if >=1.21.6 {
+    /*pose().pushMatrix()
+    *///?} else
+    pose().pushPose()
+}
+
+fun GuiGraphics.popPose() {
+    //? if >=1.21.6 {
+    /*pose().popMatrix()
+    *///?} else
+    pose().popPose()
+}
+
+fun GuiGraphics.translate(x: Float, y: Float) {
+    //? if >=1.21.6 {
+    /*pose().translate(x, y)
+    *///?} else
+    pose().translate(x, y, 0f)
+}
+
+/** Draws [regionW]x[regionH] texels at ([u],[v]) of a [texW]x[texH] texture into a [w]x[h] rectangle. */
+fun GuiGraphics.blitTexture(
+    id: ResourceLocation, x: Int, y: Int, u: Float, v: Float,
+    w: Int, h: Int, regionW: Int, regionH: Int, texW: Int, texH: Int,
+) {
+    //? if >=1.21.6 {
+    /*blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, id, x, y, u, v, w, h, regionW, regionH, texW, texH)
+    *///?} else if >=1.21.2 {
+    /*blit(net.minecraft.client.renderer.RenderType::guiTextured, id, x, y, u, v, w, h, regionW, regionH, texW, texH)
+    *///?} else
+    blit(id, x, y, w, h, u, v, regionW, regionH, texW, texH)
+}
+
+fun GuiGraphics.tooltip(font: Font, text: Component, x: Int, y: Int) {
+    //? if >=1.21.6 {
+    /*setTooltipForNextFrame(font, text, x, y)
+    *///?} else
+    renderTooltip(font, text, x, y)
+}
+
+/** Multi-line text; give it a coloured component (`Component.copy().withColor(...)`): newer versions take no colour argument. */
+fun MultiLineLabel.drawCentered(g: GuiGraphics, x: Int, y: Int, lineHeight: Int) {
+    //? if >=1.21.11 {
+    /*visitLines(net.minecraft.client.gui.TextAlignment.CENTER, x, y, lineHeight, g.textRenderer())
+    *///?} else
+    renderCentered(g, x, y, lineHeight, 0xFFFFFF)
+}
+
+fun MultiLineLabel.drawLeft(g: GuiGraphics, x: Int, y: Int, lineHeight: Int) {
+    //? if >=1.21.11 {
+    /*visitLines(net.minecraft.client.gui.TextAlignment.LEFT, x, y, lineHeight, g.textRenderer())
+    *///?} else
+    renderLeftAligned(g, x, y, lineHeight, 0xFFFFFF)
+}
+
+/** [text] with an RGB colour applied to its style (alpha is ignored). */
+fun colored(text: Component, rgb: Int): Component = text.copy().withColor(rgb and 0xFFFFFF)
+
+// ---------------------------------------------------------------- widgets
+
+fun <T : Any> cycleBuilder(label: (T) -> Component, initial: T): CycleButton.Builder<T> =
+    //? if >=1.21.11 {
+    /*CycleButton.builder(label, initial)
+    *///?} else
+    CycleButton.builder(label).withInitialValue(initial)
+
+fun EditBox.textFormatter(format: (String, Int) -> FormattedCharSequence) {
+    //? if >=1.21.11 {
+    /*addFormatter { text, index -> format(text, index) }
+    *///?} else
+    setFormatter { text, index -> format(text, index) }
+}
+
+// ---------------------------------------------------------------- client
+
+/** The toast manager to pass to `SystemToast.add` (its type changed in 1.21.2). */
+val Minecraft.toastSink
+    //? if >=1.21.2 {
+    /*get() = toastManager
+    *///?} else
+    get() = toasts
+
+/** Leaves the current world and shows [screen] afterwards. */
+fun Minecraft.leaveWorld(screen: Screen) {
+    //? if >=1.21.9 {
+    /*level?.disconnect(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE)
+    disconnect(screen, false)
+    *///?} else {
+    level?.disconnect()
+    disconnect(screen)
+    //?}
+}
+
+// ---------------------------------------------------------------- chat events
+
+fun openUrlClick(url: String): ClickEvent =
+    //? if >=1.21.5 {
+    /*ClickEvent.OpenUrl(java.net.URI.create(url))
+    *///?} else
+    ClickEvent(ClickEvent.Action.OPEN_URL, url)
+
+fun copyClick(text: String): ClickEvent =
+    //? if >=1.21.5 {
+    /*ClickEvent.CopyToClipboard(text)
+    *///?} else
+    ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, text)
+
+fun openFileClick(path: Path): ClickEvent =
+    //? if >=1.21.5 {
+    /*ClickEvent.OpenFile(path)
+    *///?} else
+    ClickEvent(ClickEvent.Action.OPEN_FILE, path.toString())
+
+fun showTextHover(text: Component): HoverEvent =
+    //? if >=1.21.5 {
+    /*HoverEvent.ShowText(text)
+    *///?} else
+    HoverEvent(HoverEvent.Action.SHOW_TEXT, text)
+
+/** The text a copy-to-clipboard click event copies, or null for any other event. */
+fun copiedText(click: ClickEvent?): String? {
+    if (click == null) return null
+    //? if >=1.21.5 {
+    /*return (click as? ClickEvent.CopyToClipboard)?.value()
+    *///?} else
+    return if (click.action == ClickEvent.Action.COPY_TO_CLIPBOARD) click.value else null
+}
+
+// ---------------------------------------------------------------- NBT
+
+fun CompoundTag.compoundOrEmpty(key: String): CompoundTag =
+    //? if >=1.21.5 {
+    /*getCompoundOrEmpty(key)
+    *///?} else
+    getCompound(key)
+
+fun CompoundTag.stringOr(key: String, default: String): String =
+    //? if >=1.21.5 {
+    /*getStringOr(key, default)
+    *///?} else
+    if (contains(key)) getString(key) else default
+
+// ---------------------------------------------------------------- images
+
+/** Pixel as packed ABGR (the in-memory NativeImage layout). */
+fun NativeImage.pixelAbgr(x: Int, y: Int): Int =
+    //? if >=1.21.2 {
+    /*net.minecraft.util.ARGB.toABGR(getPixel(x, y))
+    *///?} else
+    getPixelRGBA(x, y)
+
+fun NativeImage.setPixelAbgr(x: Int, y: Int, abgr: Int) {
+    //? if >=1.21.2 {
+    /*setPixelABGR(x, y, abgr)
+    *///?} else
+    setPixelRGBA(x, y, abgr)
+}
+
+// ---------------------------------------------------------------- server and players
+
+/** How the whitelist and ownership checks identify a player (GameProfile before 1.21.9, NameAndId after). */
+//? if >=1.21.9 {
+/*typealias PlayerKey = net.minecraft.server.players.NameAndId
+*///?} else
+typealias PlayerKey = GameProfile
+
+fun ServerPlayer.playerKey(): PlayerKey =
+    //? if >=1.21.9 {
+    /*nameAndId()
+    *///?} else
+    gameProfile
+
+fun keyOf(profile: GameProfile): PlayerKey =
+    //? if >=1.21.9 {
+    /*net.minecraft.server.players.NameAndId(profile)
+    *///?} else
+    profile
+
+fun offlineKey(name: String): PlayerKey =
+    //? if >=1.21.9 {
+    /*net.minecraft.server.players.NameAndId.createOffline(name)
+    *///?} else
+    net.minecraft.core.UUIDUtil.createOfflineProfile(name)
+
+/** Looks a player up by name in the server's name cache (may contact Mojang in online mode). */
+fun lookupKey(server: MinecraftServer, name: String): PlayerKey? =
+    //? if >=1.21.9 {
+    /*server.services().nameToIdCache().get(name).orElse(null)
+    *///?} else
+    server.profileCache?.get(name)?.orElse(null)
+
+fun whitelistEntry(key: PlayerKey): UserWhiteListEntry = UserWhiteListEntry(key)
+
+fun isOwner(server: MinecraftServer, player: ServerPlayer): Boolean = server.isSingleplayerOwner(player.playerKey())
+
+/** Online mode on/off for name lookups (offline players resolve to offline UUIDs). */
+fun setOnlineLookups(server: MinecraftServer, online: Boolean) {
+    //? if >=1.21.9 {
+    /*server.services().nameToIdCache().resolveOfflineUsers(!online)
+    *///?} else
+    net.minecraft.server.players.GameProfileCache.setUsesAuthentication(online)
+}
+
+fun setPvp(server: IntegratedServer, allowed: Boolean) {
+    //? if >=1.21.9 {
+    /*server.overworld().gameRules.set(net.minecraft.world.level.gamerules.GameRules.PVP, allowed, server)
+    *///?} else
+    server.setPvpAllowed(allowed)
+}
+
+fun setWhitelistEnabled(server: MinecraftServer, enabled: Boolean) {
+    //? if >=1.21.9 {
+    /*server.setUsingWhitelist(enabled)
+    *///?} else
+    server.playerList.setUsingWhiteList(enabled)
+}
+
+/** The server a player is on (the field became private in newer versions). */
+val ServerPlayer.hostServer: MinecraftServer
+    get() = (level() as ServerLevel).server
+
+/** Permission level 2 (game master), as used by /gamemode and friends. */
+fun CommandSourceStack.isGameMaster(): Boolean =
+    //? if >=1.21.11 {
+    /*permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)
+    *///?} else
+    hasPermission(2)
+
+// ---------------------------------------------------------------- lists
+
+/** Scroll offset of a list (a field before 1.21.4, accessor methods after). */
+var net.minecraft.client.gui.components.AbstractWidget.scrollY: Double
+    //? if >=1.21.4 {
+    /*get() = (this as net.minecraft.client.gui.components.AbstractScrollArea).scrollAmount()
+    set(value) { (this as net.minecraft.client.gui.components.AbstractScrollArea).setScrollAmount(value) }
+    *///?} else {
+    get() = (this as net.minecraft.client.gui.components.AbstractSelectionList<*>).scrollAmount
+    set(value) { (this as net.minecraft.client.gui.components.AbstractSelectionList<*>).setScrollAmount(value) }
+    //?}
+
+// ---------------------------------------------------------------- profiles
+
+/** A copy of [profile] under another UUID, keeping its properties (profiles are immutable records since 1.21.9). */
+fun withId(profile: GameProfile, id: java.util.UUID): GameProfile {
+    //? if >=1.21.9 {
+    /*return GameProfile(id, profile.name(), profile.properties())
+    *///?} else {
+    val out = GameProfile(id, profile.name)
+    out.properties.putAll(profile.properties)
+    return out
+    //?}
+}
+
+/** A profile carrying one property (for tests and offline skins). */
+fun profileWith(id: java.util.UUID, name: String, property: com.mojang.authlib.properties.Property): GameProfile {
+    //? if >=1.21.9 {
+    /*return GameProfile(id, name, com.mojang.authlib.properties.PropertyMap(com.google.common.collect.ImmutableMultimap.of(property.name(), property)))
+    *///?} else {
+    val out = GameProfile(id, name)
+    out.properties.put(property.name, property)
+    return out
+    //?}
+}

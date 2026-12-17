@@ -20,7 +20,7 @@ abstract class WizardScreen(title: Component) : dev.permalan.client.ui.PermaLanS
         super.removed()
         val mc = Minecraft.getInstance()
         // the next screen is set after removed(); check on the next task
-        mc.tell { if (mc.screen !is WizardScreen) SetupGuard.release() }
+        mc.execute { if (mc.screen !is WizardScreen) SetupGuard.release() }
     }
 }
 

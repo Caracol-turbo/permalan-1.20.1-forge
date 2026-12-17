@@ -214,9 +214,7 @@ object IdentityRules {
         if (canonicalUuid == incoming.id) {
             return incoming
         }
-        val out = GameProfile(canonicalUuid, incoming.name)
-        out.properties.putAll(incoming.properties)
-        return out
+        return dev.permalan.compat.withId(incoming, canonicalUuid)
     }
 }
 

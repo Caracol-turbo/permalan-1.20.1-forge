@@ -1,5 +1,12 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.drawCentered
+import dev.permalan.compat.pushPose
+import dev.permalan.compat.popPose
+import dev.permalan.compat.translate
+import dev.permalan.compat.blitTexture
+import dev.permalan.compat.colored
+import dev.permalan.compat.cycleBuilder
 import com.mojang.blaze3d.platform.NativeImage
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
@@ -158,17 +165,17 @@ class WorldSettingsScreen(
     override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         // Called from super.render while the widget pose is shifted down by TITLE_BAND; undo that shift
         // so the vanilla background and the dimming fill cover the full physical screen.
-        guiGraphics.pose().pushPose()
-        guiGraphics.pose().translate(0.0f, -TITLE_BAND.toFloat(), 0.0f)
+        guiGraphics.pushPose()
+        guiGraphics.translate(0.0f, -TITLE_BAND.toFloat())
         super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
-        guiGraphics.pose().popPose()
+        guiGraphics.popPose()
     }
 
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
-        guiGraphics.pose().pushPose()
-        guiGraphics.pose().translate(0.0f, TITLE_BAND.toFloat(), 0.0f)
+        guiGraphics.pushPose()
+        guiGraphics.translate(0.0f, TITLE_BAND.toFloat())
         super.render(guiGraphics, mouseX, mouseY - TITLE_BAND, partialTick)
-        guiGraphics.pose().popPose()
+        guiGraphics.popPose()
 
         val centerX = width / 2
         guiGraphics.drawCenteredString(font, title, centerX, 6, COLOR_TITLE)
@@ -196,11 +203,24 @@ class WorldSettingsScreen(
 
         val status = statusMessage
         if (status != null) {
-            MultiLineLabel.create(font, columnWidth(), 2, status)
-                .renderCentered(guiGraphics, centerX, height - FOOTER_HEIGHT + 1, LINE_HEIGHT, statusColor)
+            MultiLineLabel.create(font, columnWidth(), 2, colored(status, statusColor))
+                .drawCentered(guiGraphics, centerX, height - FOOTER_HEIGHT + 1, LINE_HEIGHT)
         }
     }
 
+    //? if >=1.21.9 {
+    /*private fun shifted(e: net.minecraft.client.input.MouseButtonEvent) =
+        net.minecraft.client.input.MouseButtonEvent(e.x(), e.y() - TITLE_BAND, e.buttonInfo())
+
+    override fun mouseClicked(event: net.minecraft.client.input.MouseButtonEvent, doubleClick: Boolean): Boolean =
+        super.mouseClicked(shifted(event), doubleClick)
+
+    override fun mouseReleased(event: net.minecraft.client.input.MouseButtonEvent): Boolean =
+        super.mouseReleased(shifted(event))
+
+    override fun mouseDragged(event: net.minecraft.client.input.MouseButtonEvent, dragX: Double, dragY: Double): Boolean =
+        super.mouseDragged(shifted(event), dragX, dragY)
+    *///?} else {
     override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean =
         super.mouseClicked(mouseX, mouseY - TITLE_BAND, button)
 
@@ -209,15 +229,24 @@ class WorldSettingsScreen(
 
     override fun mouseDragged(mouseX: Double, mouseY: Double, button: Int, dragX: Double, dragY: Double): Boolean =
         super.mouseDragged(mouseX, mouseY - TITLE_BAND, button, dragX, dragY)
+    //?}
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean =
         super.mouseScrolled(mouseX, mouseY - TITLE_BAND, scrollX, scrollY)
 
+    //? if >=1.21.9 {
+    /*override fun keyPressed(event: net.minecraft.client.input.KeyEvent): Boolean {
+        val bar = tabNavigationBar
+        if (bar != null && !loading && bar.keyPressed(event)) return true
+        return super.keyPressed(event)
+    }
+    *///?} else {
     override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
         val bar = tabNavigationBar
         if (bar != null && !loading && bar.keyPressed(keyCode)) return true
         return super.keyPressed(keyCode, scanCode, modifiers)
     }
+    //?}
 
     override fun onClose() {
         Minecraft.getInstance().setScreen(parent)
@@ -243,12 +272,11 @@ class WorldSettingsScreen(
     private fun buildAccessTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val onlineBtn = CycleButton.builder<Boolean> { allowNonPremium ->
+        val onlineBtn = cycleBuilder<Boolean>({ allowNonPremium ->
             Component.translatable(
                 if (allowNonPremium) "permalan.settings.online_mode.allow" else "permalan.settings.online_mode.disallow"
             )
-        }.withValues(listOf(true, false))
-            .withInitialValue(!draft.onlineMode)
+        }, !draft.onlineMode).withValues(listOf(true, false))
             .create(
                 0,
                 0,
@@ -269,14 +297,13 @@ class WorldSettingsScreen(
                     font,
                     w,
                     2,
-                    Component.translatable("permalan.settings.online_mode.warning"),
-                ).renderCentered(g, x + w / 2, y, LINE_HEIGHT, COLOR_WARN)
+                    colored(Component.translatable("permalan.settings.online_mode.warning"), COLOR_WARN),
+                ).drawCentered(g, x + w / 2, y, LINE_HEIGHT)
             }
         }
         rows.add(listOf(Cell(warning, 1)))
 
-        val whitelistBtn = yesNoBuilder()
-            .withInitialValue(draft.whitelistEnabled)
+        val whitelistBtn = yesNoBuilder(draft.whitelistEnabled)
             .create(
                 0,
                 0,
@@ -309,8 +336,7 @@ class WorldSettingsScreen(
         editWhitelistBtn.active = !saving
         rows.add(listOf(Cell(editWhitelistBtn, 1)))
 
-        val passwordsBtn = yesNoBuilder()
-            .withInitialValue(draft.passwordsEnabled)
+        val passwordsBtn = yesNoBuilder(draft.passwordsEnabled)
             .create(
                 0,
                 0,
@@ -339,10 +365,9 @@ class WorldSettingsScreen(
     private fun buildGameTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val difficultyBtn = CycleButton.builder<String> { diff ->
+        val difficultyBtn = cycleBuilder<String>({ diff ->
             Component.translatable("permalan.settings.difficulty.$diff")
-        }.withValues(WorldSettingsStore.VALID_DIFFICULTIES)
-            .withInitialValue(draft.difficulty)
+        }, draft.difficulty).withValues(WorldSettingsStore.VALID_DIFFICULTIES)
             .create(
                 0,
                 0,
@@ -356,10 +381,9 @@ class WorldSettingsScreen(
         difficultyBtn.active = canEdit
         rows.add(listOf(Cell(difficultyBtn, 1)))
 
-        val gameModeBtn = CycleButton.builder<String> { mode ->
+        val gameModeBtn = cycleBuilder<String>({ mode ->
             Component.translatable("permalan.settings.gamemode.$mode")
-        }.withValues(WorldSettingsStore.VALID_GAME_MODES)
-            .withInitialValue(draft.defaultGameMode)
+        }, draft.defaultGameMode).withValues(WorldSettingsStore.VALID_GAME_MODES)
             .create(
                 0,
                 0,
@@ -373,8 +397,7 @@ class WorldSettingsScreen(
         gameModeBtn.active = canEdit
         rows.add(listOf(Cell(gameModeBtn, 1)))
 
-        val pvpBtn = yesNoBuilder()
-            .withInitialValue(draft.pvp)
+        val pvpBtn = yesNoBuilder(draft.pvp)
             .create(
                 0,
                 0,
@@ -388,8 +411,7 @@ class WorldSettingsScreen(
         pvpBtn.active = canEdit
         rows.add(listOf(Cell(pvpBtn, 1)))
 
-        val commandsBtn = yesNoBuilder()
-            .withInitialValue(draft.commandsForPlayers)
+        val commandsBtn = yesNoBuilder(draft.commandsForPlayers)
             .create(
                 0,
                 0,
@@ -409,8 +431,7 @@ class WorldSettingsScreen(
     private fun buildSkinsTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val skinsBtn = yesNoBuilder()
-            .withInitialValue(draft.skinsEnabled)
+        val skinsBtn = yesNoBuilder(draft.skinsEnabled)
             .create(
                 0,
                 0,
@@ -424,8 +445,7 @@ class WorldSettingsScreen(
         skinsBtn.active = canEdit
         rows.add(listOf(Cell(skinsBtn, 1)))
 
-        val autoSkinsBtn = yesNoBuilder()
-            .withInitialValue(draft.autoSkins)
+        val autoSkinsBtn = yesNoBuilder(draft.autoSkins)
             .create(
                 0,
                 0,
@@ -439,8 +459,7 @@ class WorldSettingsScreen(
         autoSkinsBtn.active = canEdit
         rows.add(listOf(Cell(autoSkinsBtn, 1)))
 
-        val skinCommandsBtn = yesNoBuilder()
-            .withInitialValue(draft.customSkinCommands)
+        val skinCommandsBtn = yesNoBuilder(draft.customSkinCommands)
             .create(
                 0,
                 0,
@@ -460,10 +479,9 @@ class WorldSettingsScreen(
     private fun buildCloudTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val intervalBtn = CycleButton.builder<Int> { minutes ->
+        val intervalBtn = cycleBuilder<Int>({ minutes ->
             Component.translatable("permalan.settings.upload_interval.value", minutes)
-        }.withValues(WorldSettingsStore.VALID_UPLOAD_INTERVALS)
-            .withInitialValue(draft.uploadIntervalMinutes)
+        }, draft.uploadIntervalMinutes).withValues(WorldSettingsStore.VALID_UPLOAD_INTERVALS)
             .create(
                 0,
                 0,
@@ -527,9 +545,8 @@ class WorldSettingsScreen(
         motd2Edit.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.motd")))
         rows.add(listOf(Cell(motd2Edit, 2), Cell(motdCounterWidget(colW) { draft.motdLine2 }, 1)))
 
-        val help = MultiLineTextWidget(0, 0, Component.translatable("permalan.settings.appearance.help"), font)
+        val help = MultiLineTextWidget(0, 0, colored(Component.translatable("permalan.settings.appearance.help"), COLOR_MUTED), font)
             .setMaxWidth(columnWidth)
-            .setColor(COLOR_MUTED)
         rows.add(listOf(Cell(help, columns)))
 
         val chooseIconBtn = Button.builder(Component.translatable("permalan.settings.appearance.choose_icon")) {
@@ -556,10 +573,10 @@ class WorldSettingsScreen(
         return SettingsTab("permalan.settings.tab.appearance", columns, rows, topOffset)
     }
 
-    private fun yesNoBuilder(): CycleButton.Builder<Boolean> =
-        CycleButton.builder<Boolean> { value ->
+    private fun yesNoBuilder(initial: Boolean): CycleButton.Builder<Boolean> =
+        cycleBuilder<Boolean>({ value ->
             Component.translatable(if (value) "permalan.settings.yes" else "permalan.settings.no")
-        }.withValues(listOf(true, false))
+        }, initial).withValues(listOf(true, false))
 
     private fun motdCounterWidget(width: Int, text: () -> String): DrawWidget =
         DrawWidget(width, BUTTON_HEIGHT) { g, x, y, w, _ ->
@@ -611,7 +628,7 @@ class WorldSettingsScreen(
 
         val iconX = x + 4
         val iconY = y + (h - 32) / 2
-        g.blit(previewIconLocation(), iconX, iconY, 0.0f, 0.0f, 32, 32, 32, 32)
+        g.blitTexture(previewIconLocation(), iconX, iconY, 0.0f, 0.0f, 32, 32, 32, 32, 32, 32)
 
         val textX = x + 4 + 32 + 3
         val maxTextWidth = (x + w - 5 - textX).coerceAtLeast(24)

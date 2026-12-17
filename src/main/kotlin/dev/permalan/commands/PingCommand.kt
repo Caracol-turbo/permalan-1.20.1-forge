@@ -1,5 +1,7 @@
 package dev.permalan.commands
 
+import dev.permalan.compat.isOwner
+import dev.permalan.compat.hostServer
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
@@ -50,7 +52,7 @@ object PingCommand {
         return players.size
     }
 
-    private fun isHost(player: ServerPlayer): Boolean = player.server.isSingleplayerOwner(player.gameProfile)
+    private fun isHost(player: ServerPlayer): Boolean = isOwner(player.hostServer, player)
 
     private fun line(key: String, player: ServerPlayer): Component {
         if (isHost(player)) return Component.translatable("permalan.ping.host", player.gameProfile.name)

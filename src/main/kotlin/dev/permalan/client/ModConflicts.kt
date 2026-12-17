@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.toastSink
 import dev.permalan.PermaLan
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.toasts.SystemToast
@@ -47,7 +48,7 @@ object ModConflicts {
         val managers = lanManagers(ids)
         if (crashes.isNotEmpty()) {
             PermaLan.LOG.warn("Mods that crash the game together are installed: {}", crashes)
-            mc.toasts.addToast(
+            mc.toastSink.addToast(
                 SystemToast.multiline(
                     mc,
                     SystemToast.SystemToastId.UNSECURE_SERVER_WARNING,
@@ -58,7 +59,7 @@ object ModConflicts {
         }
         if (managers.isNotEmpty()) {
             PermaLan.LOG.warn("Other mods that open the world to other players are installed: {}", managers)
-            mc.toasts.addToast(
+            mc.toastSink.addToast(
                 SystemToast.multiline(
                     mc,
                     SystemToast.SystemToastId.PERIODIC_NOTIFICATION,

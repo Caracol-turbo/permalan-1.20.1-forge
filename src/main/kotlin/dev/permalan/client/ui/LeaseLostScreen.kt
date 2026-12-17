@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.drawCentered
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -38,7 +39,7 @@ class LeaseLostScreen(
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
         guiGraphics.drawCenteredString(font, title, centerX, height / 2 - 40, 0xFFFFFF)
-        bodyLabel?.renderCentered(guiGraphics, centerX, height / 2 - 16)
+        bodyLabel?.drawCentered(guiGraphics, centerX, height / 2 - 16, 9)
     }
 
     private companion object {

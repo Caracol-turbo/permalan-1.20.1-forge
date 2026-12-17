@@ -57,7 +57,7 @@ final class PermaLanNeoForgeAuth {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         if (server == null || !(event.getListener() instanceof ServerCommonPacketListenerImpl listener)) return;
         GameProfile profile = listener.getOwner();
-        AuthChallengePayload challenge = AuthHost.INSTANCE.challengeFor(server, profile, server.isSingleplayerOwner(profile));
+        AuthChallengePayload challenge = AuthHost.INSTANCE.challengeFor(server, profile, server.isSingleplayerOwner(dev.permalan.compat.Compat.keyOf(profile)));
         if (challenge == null) return;
         if (!event.getListener().hasChannel(AuthChallengePayload.TYPE)) {
             event.getListener().disconnect(Component.literal(Component.translatable("permalan.auth.required").getString())); // resolved here: the client has no PermaLAN lang file

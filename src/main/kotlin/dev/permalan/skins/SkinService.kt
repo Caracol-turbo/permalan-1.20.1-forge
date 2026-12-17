@@ -1,5 +1,6 @@
 package dev.permalan.skins
 
+import dev.permalan.compat.hostServer
 import dev.permalan.PermaLan
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.world.WorldSettings
@@ -173,7 +174,7 @@ object SkinService {
     @JvmStatic
     fun onJoinStatic(player: ServerPlayer) {
         try {
-            onJoin(player.server, player)
+            onJoin(player.hostServer, player)
         } catch (e: Exception) {
             PermaLan.LOG.warn("Skin join hook failed: {}", e.message)
         }

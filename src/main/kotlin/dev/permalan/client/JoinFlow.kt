@@ -1,5 +1,7 @@
 package dev.permalan.client
 
+import dev.permalan.compat.openFileClick
+import dev.permalan.compat.mcVersionName
 import com.google.gson.Gson
 import dev.permalan.PermaLan
 import dev.permalan.cloud.StorageBackend
@@ -165,7 +167,7 @@ object JoinFlow {
                     hostId = hostId,
                 )
                 ConnectScreen.startConnecting(
-                    parentScreen,
+                    parentScreen ?: net.minecraft.client.gui.screens.TitleScreen(),
                     mc,
                     addr,
                     ServerData(serverLabel, "127.0.0.1:$localPort", ServerData.Type.OTHER),
@@ -227,7 +229,7 @@ object JoinFlow {
         val self = Holder(mc.user.profileId.toString(), mc.user.name)
         val leaseManager = LeaseManager(backend, "worlds/$cloudId/lease.json", self)
         val modsHash = PermaLan.modsHash()
-        val mcVersion = SharedConstants.getCurrentVersion().name
+        val mcVersion = mcVersionName()
         var claim = leaseManager.claimForStart(modsHash, mcVersion)
         if (claim is AcquireResult.LostRace) {
             claim = leaseManager.claimForStart(modsHash, mcVersion)
@@ -433,7 +435,7 @@ object JoinFlow {
             val backup = backupPath
             if (backup != null) {
                 val link = Component.literal(backup.toString()).withStyle { st ->
-                    st.withUnderlined(true).withClickEvent(ClickEvent(ClickEvent.Action.OPEN_FILE, backup.parent.toString()))
+                    st.withUnderlined(true).withClickEvent(openFileClick(backup.parent))
                 }
                 mc.gui.chat.addMessage(Component.translatable("permalan.mods.remove.done", removeIds.sorted().joinToString(", ")))
                 mc.gui.chat.addMessage(Component.translatable("permalan.mods.remove.backup_saved", link))
@@ -442,7 +444,7 @@ object JoinFlow {
         unsyncedBackup?.let { backup ->
             mc.execute {
                 val link = Component.literal(backup.fileName.toString()).withStyle { st ->
-                    st.withUnderlined(true).withClickEvent(ClickEvent(ClickEvent.Action.OPEN_FILE, backup.parent.toString()))
+                    st.withUnderlined(true).withClickEvent(openFileClick(backup.parent))
                 }
                 mc.gui.chat.addMessage(Component.translatable("permalan.unsynced.replaced", link))
             }
@@ -699,7 +701,7 @@ object JoinFlow {
                 hostId = hostId,
             )
             ConnectScreen.startConnecting(
-                parentScreen,
+                parentScreen ?: net.minecraft.client.gui.screens.TitleScreen(),
                 mc,
                 addr,
                 ServerData(serverLabel, "${addr.host}:${addr.port}", ServerData.Type.OTHER),

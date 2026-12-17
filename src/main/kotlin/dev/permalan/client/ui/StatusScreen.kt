@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.copiedText
 import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
 import dev.permalan.client.StatusSnapshot
@@ -429,10 +430,7 @@ class StatusScreen(
 
     private fun extractCopyValue(component: Component?): String? {
         if (component == null) return null
-        val click = component.style.clickEvent
-        if (click != null && click.action == ClickEvent.Action.COPY_TO_CLIPBOARD) {
-            return click.value
-        }
+        copiedText(component.style.clickEvent)?.let { return it }
         for (sibling in component.siblings) {
             val found = extractCopyValue(sibling)
             if (found != null) return found

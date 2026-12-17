@@ -1,10 +1,15 @@
 package dev.permalan.client
 
+import dev.permalan.compat.pixelAbgr
+import dev.permalan.compat.setPixelAbgr
 import com.mojang.blaze3d.platform.NativeImage
 import dev.permalan.PermaLan
 import dev.permalan.skins.SkinPayload
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.DynamicTexture
+//? if >=1.21.9 {
+/*import net.minecraft.world.entity.player.PlayerSkin
+*///?} else
 import net.minecraft.client.resources.PlayerSkin
 import net.minecraft.resources.ResourceLocation
 import java.io.ByteArrayInputStream
@@ -44,15 +49,22 @@ object SkinCache {
         val mc = Minecraft.getInstance()
         val location = ResourceLocation.fromNamespaceAndPath("permalan", "skins/" + p.playerUuid)
         mc.textureManager.release(location)
+        //? if >=1.21.5 {
+        /*mc.textureManager.register(location, DynamicTexture({ "permalan skin ${p.playerUuid}" }, image))
+        *///?} else
         mc.textureManager.register(location, DynamicTexture(image))
-        skins[p.playerUuid] = PlayerSkin(
-            location,
+        val slim = p.model == "slim"
+        //? if >=1.21.9 {
+        /*skins[p.playerUuid] = PlayerSkin(
+            net.minecraft.core.ClientAsset.ResourceTexture(location, location),
             null,
             null,
-            null,
-            if (p.model == "slim") PlayerSkin.Model.SLIM else PlayerSkin.Model.WIDE,
+            if (slim) net.minecraft.world.entity.player.PlayerModelType.SLIM else net.minecraft.world.entity.player.PlayerModelType.WIDE,
             true,
         )
+        *///?} else {
+        skins[p.playerUuid] = PlayerSkin(location, null, null, null, if (slim) PlayerSkin.Model.SLIM else PlayerSkin.Model.WIDE, true)
+        //?}
         PermaLan.LOG.info("Applied PermaLAN skin for {} ({})", p.playerUuid, p.model)
     }
 
@@ -88,24 +100,30 @@ object SkinCache {
 
     private fun notchTransparencyHack(image: NativeImage, x: Int, y: Int, width: Int, height: Int) {
         for (i in x until width) for (j in y until height) {
-            if ((image.getPixelRGBA(i, j) shr 24 and 0xFF) < 128) return
+            if ((image.pixelAbgr(i, j) shr 24 and 0xFF) < 128) return
         }
         for (i in x until width) for (j in y until height) {
-            image.setPixelRGBA(i, j, image.getPixelRGBA(i, j) and 0xFFFFFF)
+            image.setPixelAbgr(i, j, image.pixelAbgr(i, j) and 0xFFFFFF)
         }
     }
 
     private fun setNoAlpha(image: NativeImage, x: Int, y: Int, width: Int, height: Int) {
         for (i in x until width) for (j in y until height) {
-            image.setPixelRGBA(i, j, image.getPixelRGBA(i, j) or 0xFF000000.toInt())
+            image.setPixelAbgr(i, j, image.pixelAbgr(i, j) or 0xFF000000.toInt())
         }
     }
 
     private fun remove(uuid: UUID) {
         skins.remove(uuid)?.let { skin ->
-            Minecraft.getInstance().textureManager.release(skin.texture())
+            Minecraft.getInstance().textureManager.release(textureOf(skin))
         }
     }
+
+    private fun textureOf(skin: PlayerSkin): ResourceLocation =
+        //? if >=1.21.9 {
+        /*skin.body().texturePath()
+        *///?} else
+        skin.texture()
 
     @JvmStatic
     fun skinFor(uuid: UUID): PlayerSkin? = skins[uuid]
@@ -114,7 +132,7 @@ object SkinCache {
     fun clear() {
         Minecraft.getInstance().execute {
             for ((uuid, skin) in skins) {
-                Minecraft.getInstance().textureManager.release(skin.texture())
+                Minecraft.getInstance().textureManager.release(textureOf(skin))
                 skins.remove(uuid)
             }
         }

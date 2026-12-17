@@ -1,5 +1,7 @@
 package dev.permalan.join
 
+import dev.permalan.compat.compoundOrEmpty
+import dev.permalan.compat.stringOr
 import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
 import dev.permalan.cloud.RemoteFile
@@ -244,8 +246,8 @@ class WorldDownloader(
             val levelDat = oldDir.resolve("level.dat")
             if (!Files.isRegularFile(levelDat)) return
             val root = NbtIo.readCompressed(levelDat, NbtAccounter.unlimitedHeap())
-            val data = root.getCompound("Data")
-            val name = data.getString("LevelName")
+            val data = root.compoundOrEmpty("Data")
+            val name = data.stringOr("LevelName", "")
             if (!name.endsWith(" (copia anterior)")) {
                 data.putString("LevelName", "$name (copia anterior)")
                 root.put("Data", data)

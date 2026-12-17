@@ -1,5 +1,8 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.colored
+import dev.permalan.compat.drawCentered
+import dev.permalan.compat.textFormatter
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -48,7 +51,7 @@ class PasswordScreen(
         )
         box.setMaxLength(MAX_LENGTH)
         box.value = password
-        box.setFormatter { text, _ -> FormattedCharSequence.forward("*".repeat(text.length), Style.EMPTY) }
+        box.textFormatter { text, _ -> FormattedCharSequence.forward("*".repeat(text.length), Style.EMPTY) }
         box.setResponder { text ->
             password = text
             refreshOk()
@@ -69,7 +72,7 @@ class PasswordScreen(
             confirm.setMaxLength(MAX_LENGTH)
             confirm.setHint(Component.translatable("permalan.auth.confirm"))
             confirm.value = confirmation
-            confirm.setFormatter { text, _ -> FormattedCharSequence.forward("*".repeat(text.length), Style.EMPTY) }
+            confirm.textFormatter { text, _ -> FormattedCharSequence.forward("*".repeat(text.length), Style.EMPTY) }
             confirm.setResponder { text ->
                 confirmation = text
                 refreshOk()
@@ -101,12 +104,21 @@ class PasswordScreen(
         refreshOk()
     }
 
-    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+    //? if >=1.21.9 {
+    /*override fun keyPressed(event: net.minecraft.client.input.KeyEvent): Boolean =
+        onKey(event.key(), event.scancode(), event.modifiers()) || super.keyPressed(event)
+    *///?} else {
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean =
+        onKey(keyCode, scanCode, modifiers) || super.keyPressed(keyCode, scanCode, modifiers)
+    //?}
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun onKey(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
         if ((keyCode == KEY_ENTER || keyCode == KEY_KP_ENTER) && okButton?.active == true) {
             finish(password.toCharArray())
             return true
         }
-        return super.keyPressed(keyCode, scanCode, modifiers)
+        return false
     }
 
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
@@ -129,8 +141,8 @@ class PasswordScreen(
             }
         }
 
-        MultiLineLabel.create(font, Component.translatable("permalan.auth.note"), BOX_WIDTH + 80)
-            .renderCentered(guiGraphics, centerX, noteY, font.lineHeight + 1, 0xAAAAAA)
+        MultiLineLabel.create(font, colored(Component.translatable("permalan.auth.note"), 0xAAAAAA), BOX_WIDTH + 80)
+            .drawCentered(guiGraphics, centerX, noteY, font.lineHeight + 1)
     }
 
     override fun onClose() {

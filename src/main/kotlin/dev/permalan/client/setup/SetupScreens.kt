@@ -1,5 +1,8 @@
 package dev.permalan.client.setup
 
+import dev.permalan.compat.colored
+import dev.permalan.compat.drawCentered
+import dev.permalan.compat.drawLeft
 import dev.permalan.client.HostController
 import dev.permalan.config.PermaLanStore
 import net.minecraft.Util
@@ -66,8 +69,8 @@ class SetupIntroScreen(
 
     override fun init() {
         val lineHeight = font.lineHeight + 2
-        bodyLabel = MultiLineLabel.create(font, Component.translatable("permalan.setup.intro.body"), COLUMN_WIDTH)
-        risksLabel = MultiLineLabel.create(font, Component.translatable("permalan.setup.intro.risks"), COLUMN_WIDTH - 12)
+        bodyLabel = MultiLineLabel.create(font, colored(Component.translatable("permalan.setup.intro.body"), 0xFFFFFF), COLUMN_WIDTH)
+        risksLabel = MultiLineLabel.create(font, colored(Component.translatable("permalan.setup.intro.risks"), 0xFFFF55), COLUMN_WIDTH - 12)
 
         val bodyHeight = bodyLabel.lineCount * lineHeight
         val risksTextHeight = risksLabel.lineCount * lineHeight
@@ -99,11 +102,11 @@ class SetupIntroScreen(
         val lineHeight = font.lineHeight + 2
 
         guiGraphics.drawCenteredString(font, title, centerX, titleY, 0xFFFFFF)
-        bodyLabel.renderLeftAligned(guiGraphics, left, bodyY, lineHeight, 0xFFFFFF)
+        bodyLabel.drawLeft(guiGraphics, left, bodyY, lineHeight)
 
         guiGraphics.fill(left, riskBoxTop, left + COLUMN_WIDTH, riskBoxTop + riskBoxHeight, 0x60332200)
         guiGraphics.renderOutline(left, riskBoxTop, COLUMN_WIDTH, riskBoxHeight, 0x80FFFF55.toInt())
-        risksLabel.renderLeftAligned(guiGraphics, left + 6, riskBoxTop + 6, lineHeight, 0xFFFF55)
+        risksLabel.drawLeft(guiGraphics, left + 6, riskBoxTop + 6, lineHeight)
     }
 
     override fun onClose() {
@@ -126,15 +129,26 @@ class ConnectedCloudCard(
         const val HEIGHT = 30
     }
 
+    //? if >=1.21.9 {
+    /*override fun onPress(input: net.minecraft.client.input.InputWithModifiers) {
+        onClick()
+    }
+
+    override fun renderContents(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) = drawCard(g, mouseX, mouseY)
+    *///?} else {
     override fun onPress() {
         onClick()
     }
+
+    override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) = drawCard(g, mouseX, mouseY)
+    //?}
 
     override fun updateWidgetNarration(output: NarrationElementOutput) {
         defaultButtonNarrationText(output)
     }
 
-    override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+    @Suppress("UNUSED_PARAMETER")
+    private fun drawCard(g: GuiGraphics, mouseX: Int, mouseY: Int) {
         val bgColor = if (isHoveredOrFocused) 0xC0303A48.toInt() else 0xA0101418.toInt()
         g.fill(x, y, x + width, y + height, bgColor)
 
@@ -180,7 +194,7 @@ class ProviderScreen(
         val accounts = store.accounts()
         subtitleLabel = MultiLineLabel.create(
             font,
-            Component.translatable("permalan.setup.provider2.subtitle"),
+            colored(Component.translatable("permalan.setup.provider2.subtitle"), 0xA0A0A0),
             COLUMN_WIDTH,
         )
         val subtitleHeight = subtitleLabel.lineCount * (font.lineHeight + 1)
@@ -345,7 +359,7 @@ class ProviderScreen(
         val centerX = width / 2
         val left = centerX - COLUMN_WIDTH / 2
         guiGraphics.drawCenteredString(font, title, centerX, titleY, 0xFFFFFF)
-        subtitleLabel.renderCentered(guiGraphics, centerX, subtitleY, font.lineHeight + 1, 0xFFA0A0A0.toInt())
+        subtitleLabel.drawCentered(guiGraphics, centerX, subtitleY, font.lineHeight + 1)
 
         guiGraphics.enableScissor(left, scrollTop, left + COLUMN_WIDTH, scrollBottom)
         for ((offset, text) in sectionHeaders) {

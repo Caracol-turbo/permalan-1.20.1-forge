@@ -21,6 +21,11 @@ stonecutter parameters {
     replacements {
         string(current.parsed >= "1.21.11") {
             replace("ResourceLocation", "Identifier")
+            replace("import net.minecraft.Util\n", "import net.minecraft.util.Util\n")
+        }
+        string(current.parsed >= "1.21.9") {
+            replace("import net.minecraft.client.gui.screens.EditServerScreen;", "import net.minecraft.client.gui.screens.ManageServerScreen;")
+            replace("@Mixin(EditServerScreen.class)", "@Mixin(ManageServerScreen.class)")
         }
     }
 }

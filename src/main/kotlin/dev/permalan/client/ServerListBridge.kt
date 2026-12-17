@@ -1,5 +1,9 @@
 package dev.permalan.client
 
+import dev.permalan.compat.textFormatter
+import dev.permalan.compat.mcVersionName
+import dev.permalan.compat.mcProtocolVersion
+import dev.permalan.compat.toastSink
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageBackend
@@ -45,7 +49,7 @@ object ServerListBridge {
         val invite = InviteCodec.decode(data.ip)
         if (invite == null) {
             SystemToast.add(
-                Minecraft.getInstance().toasts,
+                Minecraft.getInstance().toastSink,
                 SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
                 Component.translatable("permalan.serverlist.invalid_title"),
                 Component.translatable("permalan.serverlist.invalid"),
@@ -176,8 +180,8 @@ object ServerListBridge {
                         }
                     }
                 }
-                data.version = Component.literal(SharedConstants.getCurrentVersion().name)
-                data.protocol = SharedConstants.getCurrentVersion().protocolVersion
+                data.version = Component.literal(mcVersionName())
+                data.protocol = mcProtocolVersion()
                 data.ping = 0L
                 data.setState(ServerData.State.SUCCESSFUL)
                 onCompleted?.run()
@@ -270,7 +274,7 @@ object ServerListBridge {
             box.moveCursorToEnd(false)
             box.setHighlightPos(0)
         }
-        box.setFormatter { visible, firstIndex ->
+        box.textFormatter { visible, firstIndex ->
             net.minecraft.util.FormattedCharSequence.forward(
                 maskedInvite(visible, firstIndex, box.value),
                 net.minecraft.network.chat.Style.EMPTY,

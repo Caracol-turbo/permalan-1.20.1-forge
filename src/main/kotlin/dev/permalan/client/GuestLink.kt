@@ -1,5 +1,7 @@
 package dev.permalan.client
 
+import dev.permalan.compat.hostServer
+import dev.permalan.compat.isOwner
 import dev.permalan.PermaLan
 import dev.permalan.join.WorldInfoPayload
 import net.minecraft.client.Minecraft
@@ -16,9 +18,9 @@ object GuestLink {
     /** Host side: tell a guest which permanent world this is. */
     @JvmStatic
     fun onPlayerJoined(player: ServerPlayer) {
-        val server = player.server as? IntegratedServer ?: return
+        val server = player.hostServer as? IntegratedServer ?: return
         if (!PermaLanClient.isPermanentWorld(server)) return
-        if (server.isSingleplayerOwner(player.gameProfile)) return
+        if (isOwner(server, player)) return
         val cloudId = HostController.settingsContext().cloudId ?: return
         val worldName = server.worldData.levelName.ifBlank { cloudId }
         player.connection.send(ClientboundCustomPayloadPacket(WorldInfoPayload(cloudId, worldName)))

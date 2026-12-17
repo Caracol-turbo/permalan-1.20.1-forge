@@ -1,5 +1,8 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.scrollY
+import dev.permalan.compat.colored
+import dev.permalan.compat.drawCentered
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
@@ -171,14 +174,23 @@ class NameListScreen(
         }
     }
 
-    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+    //? if >=1.21.9 {
+    /*override fun keyPressed(event: net.minecraft.client.input.KeyEvent): Boolean =
+        onKey(event.key(), event.scancode(), event.modifiers()) || super.keyPressed(event)
+    *///?} else {
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean =
+        onKey(keyCode, scanCode, modifiers) || super.keyPressed(keyCode, scanCode, modifiers)
+    //?}
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun onKey(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
         if (editable && !loading && !saving && (keyCode == KEY_ENTER || keyCode == KEY_KP_ENTER)) {
             if (nameBox?.isFocused == true && inputText.isNotBlank()) {
                 addTypedName()
                 return true
             }
         }
-        return super.keyPressed(keyCode, scanCode, modifiers)
+        return false
     }
 
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
@@ -217,8 +229,8 @@ class NameListScreen(
 
         val status = statusMessage
         if (status != null) {
-            MultiLineLabel.create(font, status, COLUMN_WIDTH)
-                .renderCentered(guiGraphics, centerX, listBottom + 3, font.lineHeight + 1, statusColor)
+            MultiLineLabel.create(font, colored(status, statusColor), COLUMN_WIDTH)
+                .drawCentered(guiGraphics, centerX, listBottom + 3, font.lineHeight + 1)
         }
     }
 
@@ -427,10 +439,10 @@ class NameListScreen(
 
     private fun refreshListEntries(preserveScroll: Boolean) {
         val list = listWidget ?: return
-        val prevScroll = if (preserveScroll) list.scrollAmount else 0.0
+        val prevScroll = if (preserveScroll) list.scrollY else 0.0
         list.replaceEntries(names.mapIndexed { idx, playerName -> NameEntry(idx, playerName) })
         if (preserveScroll) {
-            list.scrollAmount = prevScroll
+            list.scrollY = prevScroll
         }
     }
 
@@ -460,6 +472,9 @@ class NameListScreen(
 
         override fun getRowWidth(): Int = COLUMN_WIDTH
 
+        //? if >=1.21.4 {
+        /*override fun scrollBarX(): Int = this.width / 2 + COLUMN_WIDTH / 2 + 6
+        *///?} else
         override fun getScrollbarPosition(): Int = this.width / 2 + COLUMN_WIDTH / 2 + 6
 
         fun replaceEntries(entries: List<NameEntry>) {
@@ -485,9 +500,27 @@ class NameListScreen(
             null
         }
 
+        //? if >=1.21.9 {
+        /*override fun renderContent(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) =
+            drawRow(guiGraphics, contentY, contentX, contentWidth, contentHeight, mouseX, mouseY, hovering, partialTick)
+        *///?} else {
         override fun render(
             guiGraphics: GuiGraphics,
             index: Int,
+            top: Int,
+            left: Int,
+            width: Int,
+            height: Int,
+            mouseX: Int,
+            mouseY: Int,
+            hovering: Boolean,
+            partialTick: Float,
+        ) = drawRow(guiGraphics, top, left, width, height, mouseX, mouseY, hovering, partialTick)
+        //?}
+
+        @Suppress("UNUSED_PARAMETER")
+        private fun drawRow(
+            guiGraphics: GuiGraphics,
             top: Int,
             left: Int,
             width: Int,

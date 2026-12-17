@@ -24,6 +24,9 @@ public abstract class PlayerListMixin {
 
     // @ModifyExpressionValue (not @Redirect): chains with other mods touching PlayerList.load, and avoids
     // MixinExtras' redirect wrapper, which crashed on Fabric Loader 0.19.3 in large packs (Limodded).
+    //? if >=1.21.9 {
+    /*@ModifyExpressionValue(method = "loadPlayerData", at = @At(value = "INVOKE",
+    *///?} else
     @ModifyExpressionValue(method = "load", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/level/storage/WorldData;getLoadedPlayerTag()Lnet/minecraft/nbt/CompoundTag;"))
     private CompoundTag permalan$ignoreLevelDatPlayer(CompoundTag original) {
