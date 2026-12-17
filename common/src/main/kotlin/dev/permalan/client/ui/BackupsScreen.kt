@@ -1,0 +1,475 @@
+package dev.permalan.client.ui
+
+import dev.permalan.PermaLan
+import dev.permalan.backup.BackupEntry
+import dev.permalan.backup.BackupKind
+import dev.permalan.backup.BackupStore
+import net.minecraft.Util
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.ContainerObjectSelectionList
+import net.minecraft.client.gui.components.events.GuiEventListener
+import net.minecraft.client.gui.narration.NarratableEntry
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.network.chat.Component
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.ExecutionException
+import kotlin.math.ceil
+
+class BackupsScreen(
+    private val parent: Screen?,
+    private val store: BackupStore,
+    private val savesDir: Path,
+) : PermaLanScreen(Component.translatable("permalan.backups.title")) {
+
+    private var entries: List<BackupEntry> = emptyList()
+    private var selectedName: String? = null
+    private var statusMessage: Component? = null
+    private var statusColor: Int = COLOR_INFO
+    private var busy: Boolean = false
+    private var listTop: Int = LIST_TOP
+    private var listBottom: Int = 160
+
+    private var listWidget: BackupSelectionList? = null
+    private var restoreButton: Button? = null
+    private var keepButton: Button? = null
+    private var deleteButton: Button? = null
+    private var retentionButton: Button? = null
+    private var openFolderButton: Button? = null
+
+    // Fit narrow screens (large GUI scale): never wider than the screen.
+    private val buttonWidth: Int get() = minOf(MAX_BUTTON_WIDTH, (width - 16 - 2 * GAP) / 3)
+    private val totalWidth: Int get() = 3 * buttonWidth + 2 * GAP
+    private val listRowWidth: Int get() = minOf(MAX_ROW_WIDTH, width - 24)
+    private fun subtitleLines() = font.split(Component.translatable("permalan.backups.subtitle"), width - 20)
+
+    override fun init() {
+        val centerX = width / 2
+        val left = centerX - totalWidth / 2
+
+        reloadEntries()
+
+        listTop = maxOf(LIST_TOP, SUBTITLE_Y + subtitleLines().size * (font.lineHeight + 1) + 6)
+        listBottom = (height - 58).coerceAtLeast(listTop + ROW_HEIGHT)
+
+        val list = BackupSelectionList(
+            Minecraft.getInstance(),
+            width,
+            listBottom - listTop,
+            listTop,
+            ROW_HEIGHT,
+        )
+        listWidget = list
+        addRenderableWidget(list)
+        populateList()
+
+        val row1Y = height - 52
+        val row2Y = height - 28
+        val col2 = left + buttonWidth + GAP
+        val col3 = left + 2 * (buttonWidth + GAP)
+
+        val restore = Button.builder(Component.translatable("permalan.backups.restore")) {
+            restoreSelected()
+        }.bounds(left, row1Y, buttonWidth, BUTTON_HEIGHT).build()
+        restoreButton = restore
+        addRenderableWidget(restore)
+
+        val keep = Button.builder(keepLabel(selectedEntry())) {
+            toggleKeep()
+        }.bounds(col2, row1Y, buttonWidth, BUTTON_HEIGHT).build()
+        keepButton = keep
+        addRenderableWidget(keep)
+
+        val delete = Button.builder(Component.translatable("permalan.backups.delete")) {
+            confirmDelete()
+        }.bounds(col3, row1Y, buttonWidth, BUTTON_HEIGHT).build()
+        deleteButton = delete
+        addRenderableWidget(delete)
+
+        val retention = Button.builder(retentionText()) {
+            cycleRetention()
+        }.bounds(left, row2Y, buttonWidth, BUTTON_HEIGHT).build()
+        retentionButton = retention
+        addRenderableWidget(retention)
+
+        val openFolder = Button.builder(Component.translatable("permalan.backups.open_folder")) {
+            openBackupsFolder()
+        }.bounds(col2, row2Y, buttonWidth, BUTTON_HEIGHT).build()
+        openFolderButton = openFolder
+        addRenderableWidget(openFolder)
+
+        addRenderableWidget(
+            Button.builder(Component.translatable("gui.back")) {
+                onClose()
+            }.bounds(col3, row2Y, buttonWidth, BUTTON_HEIGHT).build()
+        )
+
+        updateActions()
+    }
+
+    override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        super.render(guiGraphics, mouseX, mouseY, partialTick)
+        val centerX = width / 2
+        guiGraphics.drawCenteredString(font, title, centerX, 8, 0xFFFFFF)
+
+        val status = statusMessage
+        if (status != null) {
+            guiGraphics.drawCenteredString(font, status, centerX, SUBTITLE_Y, statusColor)
+        } else {
+            subtitleLines().forEachIndexed { i, line ->
+                guiGraphics.drawCenteredString(font, line, centerX, SUBTITLE_Y + i * (font.lineHeight + 1), COLOR_SUBTITLE)
+            }
+        }
+
+        if (entries.isEmpty() && !busy) {
+            val emptyY = (listTop + listBottom - font.lineHeight) / 2
+            guiGraphics.drawCenteredString(
+                font,
+                Component.translatable("permalan.backups.empty"),
+                centerX,
+                emptyY,
+                COLOR_SUBTITLE,
+            )
+        }
+    }
+
+    override fun onClose() {
+        Minecraft.getInstance().setScreen(parent)
+    }
+
+    // ---- Store operations (all exceptions caught, logged and shown in red) ----
+
+    private fun reloadEntries() {
+        try {
+            entries = store.list()
+        } catch (t: Exception) {
+            entries = emptyList()
+            showError("list backups", t)
+        }
+        if (selectedName != null && entries.none { it.name == selectedName }) {
+            selectedName = null
+        }
+    }
+
+    private fun refresh() {
+        reloadEntries()
+        populateList()
+        retentionButton?.setMessage(retentionText())
+        updateActions()
+    }
+
+    private fun populateList() {
+        val list = listWidget ?: return
+        list.replaceRows(entries.map { BackupRow(it) }, selectedName)
+    }
+
+    private fun selectedEntry(): BackupEntry? = listWidget?.getSelected()?.item
+
+    private fun keepLabel(entry: BackupEntry?): Component =
+        if (entry?.kept == true) {
+            Component.translatable("permalan.backups.unkeep")
+        } else {
+            Component.translatable("permalan.backups.keep")
+        }
+
+    private fun retentionText(): Component {
+        val days = try {
+            store.retentionDays
+        } catch (t: Exception) {
+            return Component.literal(t.message ?: t.javaClass.simpleName)
+        }
+        return if (days <= 0) {
+            Component.translatable("permalan.backups.never")
+        } else {
+            Component.translatable(
+                "permalan.backups.retention",
+                Component.translatable("permalan.backups.days", days),
+            )
+        }
+    }
+
+    private fun updateActions() {
+        val selected = selectedEntry()
+        val enabled = !busy
+        restoreButton?.active = enabled && selected != null
+        keepButton?.active = enabled && selected != null
+        deleteButton?.active = enabled && selected != null
+        retentionButton?.active = enabled
+        openFolderButton?.active = enabled
+        keepButton?.setMessage(keepLabel(selected))
+    }
+
+    private fun showError(what: String, t: Throwable) {
+        val message = t.message ?: t.javaClass.simpleName
+        PermaLan.LOG.warn("Backups screen: {} failed: {}", what, message)
+        statusMessage = Component.literal(message)
+        statusColor = COLOR_ERROR
+    }
+
+    private fun restoreSelected() {
+        val entry = selectedEntry() ?: return
+        if (busy) return
+        busy = true
+        statusMessage = Component.translatable("permalan.backups.restoring")
+        statusColor = COLOR_INFO
+        updateActions()
+
+        val mc = Minecraft.getInstance()
+        CompletableFuture.supplyAsync { store.restoreAsWorld(entry.name, savesDir) }
+            .whenComplete { levelId, thrown ->
+                mc.execute {
+                    busy = false
+                    if (thrown == null) {
+                        statusMessage = Component.translatable("permalan.backups.restored", store.restoredDisplayName(entry.worldName, entry.createdAtMillis))
+                        statusColor = COLOR_OK
+                    } else {
+                        val cause = unwrap(thrown)
+                        PermaLan.LOG.warn(
+                            "Backups screen: restoring backup {} failed: {}",
+                            entry.name,
+                            cause.message,
+                        )
+                        statusMessage = Component.translatable(
+                            "permalan.backups.restore_failed",
+                            cause.message ?: cause.javaClass.simpleName,
+                        )
+                        statusColor = COLOR_ERROR
+                    }
+                    updateActions()
+                }
+            }
+    }
+
+    private fun unwrap(t: Throwable): Throwable {
+        var current: Throwable = t
+        while ((current is CompletionException || current is ExecutionException) && current.cause != null) {
+            current = current.cause!!
+        }
+        return current
+    }
+
+    private fun toggleKeep() {
+        val entry = selectedEntry() ?: return
+        if (busy) return
+        try {
+            store.setKept(entry.name, !entry.kept)
+            statusMessage = null
+        } catch (t: Exception) {
+            showError("keeping/unkeeping ${entry.name}", t)
+            return
+        }
+        refresh()
+    }
+
+    private fun cycleRetention() {
+        if (busy) return
+        val current = try {
+            store.retentionDays
+        } catch (t: Exception) {
+            showError("reading retention", t)
+            return
+        }
+        val index = RETENTION_OPTIONS.indexOf(current)
+        val next = if (index >= 0) {
+            RETENTION_OPTIONS[(index + 1) % RETENTION_OPTIONS.size]
+        } else {
+            val higher = RETENTION_OPTIONS.firstOrNull { it > current }
+            higher ?: RETENTION_OPTIONS.last()
+        }
+        try {
+            store.retentionDays = next
+            statusMessage = null
+        } catch (t: Exception) {
+            showError("changing retention", t)
+            return
+        }
+        refresh()
+    }
+
+    private fun openBackupsFolder() {
+        try {
+            Files.createDirectories(store.dir)
+            Util.getPlatform().openFile(store.dir.toFile())
+        } catch (t: Exception) {
+            showError("opening the backups folder", t)
+        }
+    }
+
+    private fun confirmDelete() {
+        val entry = selectedEntry() ?: return
+        if (busy) return
+        val mc = Minecraft.getInstance()
+        mc.setScreen(
+            PermaLanConfirmScreen(
+                { confirmed ->
+                    if (confirmed) {
+                        try {
+                            store.delete(entry.name)
+                            statusMessage = null
+                        } catch (t: Exception) {
+                            showError("deleting ${entry.name}", t)
+                        }
+                    }
+                    mc.setScreen(this)
+                },
+                Component.translatable("permalan.backups.delete_confirm.title"),
+                Component.translatable("permalan.backups.delete_confirm.body", entry.worldName + " (" + formatDate(entry.createdAtMillis) + ")"),
+                Component.translatable("permalan.backups.delete"),
+                Component.translatable("gui.cancel"),
+            )
+        )
+    }
+
+    // ---- Rendering helpers ----
+
+    private fun formatDate(millis: Long): String =
+        DATE_FORMAT.format(Instant.ofEpochMilli(millis))
+
+    private fun formatSize(bytes: Long): String =
+        if (bytes >= 1_048_576L) {
+            String.format(Locale.ROOT, "%.1f MB", bytes / 1_048_576.0)
+        } else {
+            String.format(Locale.ROOT, "%d KB", bytes / 1024L)
+        }
+
+    private fun kindLabel(kind: BackupKind): String = Component.translatable(
+        when (kind) {
+            BackupKind.REPLACED -> "permalan.backups.kind.replaced"
+            BackupKind.UNSYNCED -> "permalan.backups.kind.unsynced"
+            BackupKind.MODS -> "permalan.backups.kind.mods"
+        }
+    ).string
+
+    /** Third row of a backup: text plus its colour, or null when there is nothing to show. */
+    private fun retentionLine(entry: BackupEntry): Pair<String, Int>? {
+        if (entry.kept) {
+            return Component.translatable("permalan.backups.kept").string to COLOR_KEPT
+        }
+        val expiresAt = try {
+            store.expiresAtMillis(entry)
+        } catch (t: Exception) {
+            null
+        } ?: return null
+        val daysLeft = ceil((expiresAt - System.currentTimeMillis()) / 86_400_000.0).toInt().coerceAtLeast(0)
+        return Component.translatable("permalan.backups.expires", daysLeft).string to COLOR_EXPIRES
+    }
+
+    private fun fit(text: String, maxWidth: Int): String =
+        if (font.width(text) <= maxWidth) {
+            text
+        } else {
+            font.plainSubstrByWidth(text, (maxWidth - font.width("…")).coerceAtLeast(0)) + "…"
+        }
+
+    // ---- List and rows ----
+
+    private inner class BackupSelectionList(
+        mc: Minecraft,
+        width: Int,
+        height: Int,
+        y: Int,
+        itemHeight: Int,
+    ) : ContainerObjectSelectionList<BackupRow>(mc, width, height, y, itemHeight) {
+
+        override fun getRowWidth(): Int = listRowWidth
+
+        override fun getScrollbarPosition(): Int = this.width / 2 + listRowWidth / 2 + 6
+
+        override fun setSelected(entry: BackupRow?) {
+            super.setSelected(entry)
+            selectedName = entry?.item?.name
+            updateActions()
+        }
+
+        fun replaceRows(rows: List<BackupRow>, selectName: String?) {
+            val prevScroll = scrollAmount
+            clearEntries()
+            for (row in rows) {
+                addEntry(row)
+            }
+            val target = if (selectName != null) {
+                children().firstOrNull { it.item.name == selectName }
+            } else {
+                null
+            }
+            setSelected(target)
+            scrollAmount = prevScroll
+        }
+    }
+
+    private inner class BackupRow(
+        val item: BackupEntry,
+    ) : ContainerObjectSelectionList.Entry<BackupRow>() {
+
+        override fun render(
+            guiGraphics: GuiGraphics,
+            index: Int,
+            top: Int,
+            left: Int,
+            width: Int,
+            height: Int,
+            mouseX: Int,
+            mouseY: Int,
+            hovering: Boolean,
+            partialTick: Float,
+        ) {
+            val maxWidth = width - 8
+            val x = left + 4
+            if (item.name == selectedName) {
+                // ContainerObjectSelectionList draws no selection: outline the selected row.
+                guiGraphics.fill(left - 2, top - 2, left + width + 2, top + height + 2, 0xFF808080.toInt())
+                guiGraphics.fill(left - 1, top - 1, left + width + 1, top + height + 1, 0xFF000000.toInt())
+            }
+
+            guiGraphics.drawString(font, fit(item.worldName, maxWidth), x, top + 2, 0xFFFFFF, false)
+
+            val line2 = kindLabel(item.kind) + "  ·  " + formatDate(item.createdAtMillis) + "  ·  " + formatSize(item.sizeBytes)
+            guiGraphics.drawString(font, fit(line2, maxWidth), x, top + 12, COLOR_LINE2, false)
+
+            val line3 = retentionLine(item)
+            if (line3 != null) {
+                guiGraphics.drawString(font, fit(line3.first, maxWidth), x, top + 22, line3.second, false)
+            }
+        }
+
+        override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
+            if (button == 0) {
+                listWidget?.setSelected(this)
+                return true
+            }
+            return false
+        }
+
+        override fun children(): List<GuiEventListener> = emptyList()
+
+        override fun narratables(): List<NarratableEntry> = emptyList()
+    }
+
+    private companion object {
+        private const val MAX_ROW_WIDTH = 368
+        private const val MAX_BUTTON_WIDTH = 120
+        private const val BUTTON_HEIGHT = 20
+        private const val GAP = 4
+        private const val ROW_HEIGHT = 36
+        private const val LIST_TOP = 40
+        private const val SUBTITLE_Y = 22
+        private const val COLOR_INFO = 0xFFFFFF
+        private const val COLOR_OK = 0x55FF55
+        private const val COLOR_KEPT = 0x55FF55
+        private const val COLOR_EXPIRES = 0xFFAA00
+        private const val COLOR_ERROR = 0xFF5555
+        private const val COLOR_LINE2 = 0xA0A0A0
+        private const val COLOR_SUBTITLE = 0xA0A0A0
+        private val RETENTION_OPTIONS = intArrayOf(7, 15, 30, 60, 90, 0)
+        private val DATE_FORMAT: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault())
+    }
+}

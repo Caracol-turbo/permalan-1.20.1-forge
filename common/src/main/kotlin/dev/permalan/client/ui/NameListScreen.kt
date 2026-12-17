@@ -1,0 +1,538 @@
+package dev.permalan.client.ui
+
+import dev.permalan.PermaLan
+import dev.permalan.cloud.CasResult
+import dev.permalan.cloud.StorageBackend
+import dev.permalan.skins.SkinService
+import dev.permalan.world.WorldSettings
+import dev.permalan.world.WorldSettingsApplier
+import dev.permalan.world.WorldSettingsStore
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.ContainerObjectSelectionList
+import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.components.MultiLineLabel
+import net.minecraft.client.gui.components.events.GuiEventListener
+import net.minecraft.client.gui.narration.NarratableEntry
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.server.IntegratedServer
+import net.minecraft.network.chat.Component
+import java.util.Locale
+
+class NameListScreen(
+    private val parent: Screen?,
+    private val backend: StorageBackend?,
+    private val cloudId: String?,
+    private val server: IntegratedServer?,
+    private val editable: Boolean,
+    private val kind: ListKind = ListKind.WHITELIST,
+    private val initialNames: List<String>? = null,
+    private val onDone: ((List<String>) -> Unit)? = null,
+) : PermaLanScreen(
+    Component.translatable(
+        when (kind) {
+            ListKind.WHITELIST -> "permalan.settings.whitelist.title"
+            ListKind.PRIORITY_HOSTS -> "permalan.settings.priority_hosts.title"
+        }
+    )
+) {
+
+    enum class ListKind {
+        WHITELIST,
+        PRIORITY_HOSTS,
+    }
+
+    constructor(
+        parent: Screen?,
+        backend: StorageBackend?,
+        cloudId: String?,
+        server: IntegratedServer?,
+        editable: Boolean,
+    ) : this(parent, backend, cloudId, server, editable, ListKind.WHITELIST, null, null)
+
+    private val names = ArrayList<String>()
+    private var inputText: String = ""
+    private var loading: Boolean = initialNames == null
+    private var loadStarted: Boolean = initialNames != null
+    private var saving: Boolean = false
+    private var loadedSettings: WorldSettings = WorldSettings()
+    private var loadedEtag: String? = null
+    private var statusMessage: Component? = null
+    private var statusColor: Int = COLOR_INFO
+    private var listTop: Int = 64
+    private var listBottom: Int = 180
+
+    private var nameBox: EditBox? = null
+    private var addButton: Button? = null
+    private var addOnlineButton: Button? = null
+    private var doneButton: Button? = null
+    private var listWidget: NameSelectionList? = null
+
+    init {
+        if (initialNames != null) {
+            names.addAll(WorldSettingsStore.normalizeNames(initialNames))
+        }
+    }
+
+    override fun init() {
+        if (!loadStarted) {
+            loadStarted = true
+            startAsyncLoad()
+        }
+
+        val centerX = width / 2
+        val left = centerX - COLUMN_WIDTH / 2
+        var y = 24
+
+        if (!editable) {
+            y += 14
+        }
+
+        if (editable) {
+            val boxWidth = COLUMN_WIDTH - ADD_BTN_WIDTH - GAP
+            val box = EditBox(
+                font,
+                left,
+                y,
+                boxWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.list.name_hint"),
+            )
+            box.setMaxLength(16)
+            box.setHint(Component.translatable("permalan.settings.list.name_hint"))
+            box.value = inputText
+            box.setEditable(!loading && !saving)
+            box.setResponder { text ->
+                inputText = text
+                addButton?.active = !loading && !saving && text.isNotBlank()
+            }
+            addRenderableWidget(box)
+            nameBox = box
+
+            val addBtn = Button.builder(Component.translatable("permalan.settings.list.add")) {
+                addTypedName()
+            }.bounds(left + boxWidth + GAP, y, ADD_BTN_WIDTH, BUTTON_HEIGHT).build()
+            addBtn.active = !loading && !saving && inputText.isNotBlank()
+            addButton = addBtn
+            addRenderableWidget(addBtn)
+            y += BUTTON_HEIGHT + 4
+
+            val onlineBtn = Button.builder(Component.translatable("permalan.settings.list.add_online")) {
+                addOnlinePlayers()
+            }.bounds(left, y, COLUMN_WIDTH, BUTTON_HEIGHT).build()
+            onlineBtn.active = !loading && !saving && server != null
+            addOnlineButton = onlineBtn
+            addRenderableWidget(onlineBtn)
+            y += BUTTON_HEIGHT + 6
+        } else {
+            nameBox = null
+            addButton = null
+            addOnlineButton = null
+        }
+
+        listTop = y
+        val bottomReserved = if (statusMessage != null) 46 else 32
+        listBottom = (height - bottomReserved).coerceAtLeast(listTop + 40)
+
+        val list = NameSelectionList(
+            Minecraft.getInstance(),
+            width,
+            listBottom - listTop,
+            listTop,
+            ITEM_HEIGHT,
+        )
+        listWidget = list
+        addRenderableWidget(list)
+        refreshListEntries(preserveScroll = false)
+
+        val btnY = height - 26
+        if (editable) {
+            val halfW = (COLUMN_WIDTH - GAP) / 2
+            val doneBtn = Button.builder(Component.translatable("permalan.settings.list.done")) {
+                handleDone()
+            }.bounds(left, btnY, halfW, BUTTON_HEIGHT).build()
+            doneBtn.active = !loading && !saving && (onDone != null || (backend != null && cloudId != null))
+            doneButton = doneBtn
+            addRenderableWidget(doneBtn)
+
+            addRenderableWidget(
+                Button.builder(Component.translatable("permalan.settings.cancel")) {
+                    onClose()
+                }.bounds(left + halfW + GAP, btnY, halfW, BUTTON_HEIGHT).build()
+            )
+        } else {
+            doneButton = null
+            addRenderableWidget(
+                Button.builder(Component.translatable("permalan.settings.list.done")) {
+                    onClose()
+                }.bounds(centerX - 75, btnY, 150, BUTTON_HEIGHT).build()
+            )
+        }
+    }
+
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        if (editable && !loading && !saving && (keyCode == KEY_ENTER || keyCode == KEY_KP_ENTER)) {
+            if (nameBox?.isFocused == true && inputText.isNotBlank()) {
+                addTypedName()
+                return true
+            }
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers)
+    }
+
+    override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        super.render(guiGraphics, mouseX, mouseY, partialTick)
+        val centerX = width / 2
+        guiGraphics.drawCenteredString(font, title, centerX, 8, 0xFFFFFF)
+
+        if (!editable) {
+            guiGraphics.drawCenteredString(
+                font,
+                Component.translatable("permalan.settings.read_only"),
+                centerX,
+                22,
+                COLOR_WARN,
+            )
+        }
+
+        val centerListY = (listTop + listBottom - font.lineHeight) / 2
+        if (loading) {
+            guiGraphics.drawCenteredString(
+                font,
+                Component.translatable("permalan.settings.loading"),
+                centerX,
+                centerListY,
+                0xAAAAAA,
+            )
+        } else if (names.isEmpty()) {
+            guiGraphics.drawCenteredString(
+                font,
+                Component.translatable("permalan.settings.list.empty"),
+                centerX,
+                centerListY,
+                0xAAAAAA,
+            )
+        }
+
+        val status = statusMessage
+        if (status != null) {
+            MultiLineLabel.create(font, status, COLUMN_WIDTH)
+                .renderCentered(guiGraphics, centerX, listBottom + 3, font.lineHeight + 1, statusColor)
+        }
+    }
+
+    override fun onClose() {
+        Minecraft.getInstance().setScreen(parent)
+    }
+
+    private fun startAsyncLoad() {
+        val b = backend
+        val id = cloudId
+        if (b == null || id == null) {
+            loading = false
+            statusMessage = Component.translatable("permalan.settings.unavailable")
+            statusColor = COLOR_ERROR
+            return
+        }
+        val mc = Minecraft.getInstance()
+        Thread({
+            try {
+                val (settings, etag) = WorldSettingsStore.read(b, id)
+                mc.execute {
+                    if (mc.screen !== this) return@execute
+                    loadedSettings = settings
+                    loadedEtag = etag
+                    names.clear()
+                    names.addAll(
+                        when (kind) {
+                            ListKind.WHITELIST -> settings.whitelist
+                            ListKind.PRIORITY_HOSTS -> settings.priorityHosts
+                        }
+                    )
+                    loading = false
+                    rebuildWidgets()
+                }
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to load name list: {}", e.message)
+                mc.execute {
+                    if (mc.screen !== this) return@execute
+                    loading = false
+                    statusMessage = Component.translatable(
+                        "permalan.settings.load_failed",
+                        e.message ?: e.javaClass.simpleName,
+                    )
+                    statusColor = COLOR_ERROR
+                    rebuildWidgets()
+                }
+            }
+        }, "PermaLAN-NameList-Load").apply { isDaemon = true }.start()
+    }
+
+    private fun addTypedName() {
+        val trimmed = inputText.trim()
+        if (!WorldSettingsStore.isValidPlayerName(trimmed)) {
+            setStatus(Component.translatable("permalan.settings.list.invalid_name"), COLOR_ERROR)
+            return
+        }
+        if (names.any { it.equals(trimmed, ignoreCase = true) }) {
+            setStatus(Component.translatable("permalan.settings.list.duplicate"), COLOR_WARN)
+            return
+        }
+        if (names.size >= WorldSettingsStore.MAX_LIST_SIZE) {
+            setStatus(Component.translatable("permalan.settings.list.full"), COLOR_ERROR)
+            return
+        }
+        names.add(trimmed)
+        inputText = ""
+        nameBox?.value = ""
+        addButton?.active = false
+        clearStatus()
+        refreshListEntries(preserveScroll = true)
+    }
+
+    private fun addOnlinePlayers() {
+        val srv = server ?: return
+        if (srv.isStopped) return
+        val mc = Minecraft.getInstance()
+        srv.execute {
+            val onlineNames = srv.playerList.players.mapNotNull { it.gameProfile.name }
+            mc.execute {
+                if (mc.screen !== this) return@execute
+                var addedAny = false
+                var fullReached = false
+                for (playerName in onlineNames) {
+                    val trimmed = playerName.trim()
+                    if (!WorldSettingsStore.isValidPlayerName(trimmed)) continue
+                    if (names.any { it.equals(trimmed, ignoreCase = true) }) continue
+                    if (names.size >= WorldSettingsStore.MAX_LIST_SIZE) {
+                        fullReached = true
+                        break
+                    }
+                    names.add(trimmed)
+                    addedAny = true
+                }
+                if (fullReached) {
+                    setStatus(Component.translatable("permalan.settings.list.full"), COLOR_WARN)
+                } else if (addedAny) {
+                    clearStatus()
+                }
+                if (addedAny) {
+                    refreshListEntries(preserveScroll = true)
+                }
+            }
+        }
+    }
+
+    private fun removeAt(index: Int) {
+        if (!editable || saving || index !in names.indices) return
+        names.removeAt(index)
+        clearStatus()
+        refreshListEntries(preserveScroll = true)
+    }
+
+    private fun handleDone() {
+        val callback = onDone
+        if (callback != null) {
+            callback(WorldSettingsStore.normalizeNames(names))
+            Minecraft.getInstance().setScreen(parent)
+            return
+        }
+        val b = backend ?: return
+        val id = cloudId ?: return
+        if (saving) return
+
+        saving = true
+        setStatus(Component.translatable("permalan.settings.saving"), COLOR_INFO)
+        rebuildWidgets()
+
+        val normalizedList = WorldSettingsStore.normalizeNames(names)
+        val updated = when (kind) {
+            ListKind.WHITELIST -> loadedSettings.copy(whitelist = normalizedList)
+            ListKind.PRIORITY_HOSTS -> loadedSettings.copy(priorityHosts = normalizedList)
+        }
+        val mc = Minecraft.getInstance()
+        Thread({
+            try {
+                when (val result = WorldSettingsStore.write(b, id, updated, loadedEtag)) {
+                    is CasResult.Ok -> {
+                        val srv = server
+                        if (srv != null && !srv.isStopped) {
+                            srv.execute {
+                                val unresolved = WorldSettingsApplier.apply(srv, updated)
+                                SkinService.applySettings(srv, updated)
+                                mc.execute {
+                                    if (mc.screen !== this) return@execute
+                                    saving = false
+                                    loadedSettings = updated
+                                    loadedEtag = result.etag
+                                    if (unresolved.isNotEmpty()) {
+                                        setStatus(
+                                            Component.translatable(
+                                                "permalan.settings.whitelist.unresolved",
+                                                unresolved.joinToString(", "),
+                                            ),
+                                            COLOR_WARN,
+                                        )
+                                        rebuildWidgets()
+                                    } else {
+                                        mc.setScreen(parent)
+                                    }
+                                }
+                            }
+                        } else {
+                            mc.execute {
+                                if (mc.screen !== this) return@execute
+                                saving = false
+                                mc.setScreen(parent)
+                            }
+                        }
+                    }
+                    is CasResult.Conflict -> {
+                        val (reloaded, newEtag) = WorldSettingsStore.read(b, id)
+                        mc.execute {
+                            if (mc.screen !== this) return@execute
+                            loadedSettings = reloaded
+                            loadedEtag = newEtag
+                            names.clear()
+                            names.addAll(
+                                when (kind) {
+                                    ListKind.WHITELIST -> reloaded.whitelist
+                                    ListKind.PRIORITY_HOSTS -> reloaded.priorityHosts
+                                }
+                            )
+                            saving = false
+                            setStatus(Component.translatable("permalan.settings.conflict"), COLOR_WARN)
+                            rebuildWidgets()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to save name list: {}", e.message)
+                mc.execute {
+                    if (mc.screen !== this) return@execute
+                    saving = false
+                    setStatus(
+                        Component.translatable(
+                            "permalan.settings.save_failed",
+                            e.message ?: e.javaClass.simpleName,
+                        ),
+                        COLOR_ERROR,
+                    )
+                    rebuildWidgets()
+                }
+            }
+        }, "PermaLAN-NameList-Save").apply { isDaemon = true }.start()
+    }
+
+    private fun refreshListEntries(preserveScroll: Boolean) {
+        val list = listWidget ?: return
+        val prevScroll = if (preserveScroll) list.scrollAmount else 0.0
+        list.replaceEntries(names.mapIndexed { idx, playerName -> NameEntry(idx, playerName) })
+        if (preserveScroll) {
+            list.scrollAmount = prevScroll
+        }
+    }
+
+    private fun setStatus(msg: Component, color: Int) {
+        val hadStatus = statusMessage != null
+        statusMessage = msg
+        statusColor = color
+        if (!hadStatus) {
+            rebuildWidgets()
+        }
+    }
+
+    private fun clearStatus() {
+        if (statusMessage != null) {
+            statusMessage = null
+            rebuildWidgets()
+        }
+    }
+
+    private inner class NameSelectionList(
+        mc: Minecraft,
+        width: Int,
+        height: Int,
+        y: Int,
+        itemHeight: Int,
+    ) : ContainerObjectSelectionList<NameEntry>(mc, width, height, y, itemHeight) {
+
+        override fun getRowWidth(): Int = COLUMN_WIDTH
+
+        override fun getScrollbarPosition(): Int = this.width / 2 + COLUMN_WIDTH / 2 + 6
+
+        fun replaceEntries(entries: List<NameEntry>) {
+            clearEntries()
+            for (entry in entries) {
+                addEntry(entry)
+            }
+        }
+    }
+
+    private inner class NameEntry(
+        private val index: Int,
+        private val playerName: String,
+    ) : ContainerObjectSelectionList.Entry<NameEntry>() {
+
+        private val removeBtn: Button? = if (editable) {
+            Button.builder(Component.translatable("permalan.settings.list.remove")) {
+                removeAt(index)
+            }.bounds(0, 0, REMOVE_BTN_WIDTH, ITEM_BTN_HEIGHT).build().apply {
+                active = !saving
+            }
+        } else {
+            null
+        }
+
+        override fun render(
+            guiGraphics: GuiGraphics,
+            index: Int,
+            top: Int,
+            left: Int,
+            width: Int,
+            height: Int,
+            mouseX: Int,
+            mouseY: Int,
+            hovering: Boolean,
+            partialTick: Float,
+        ) {
+            val textY = top + (height - font.lineHeight) / 2
+            val maxNameW = if (removeBtn != null) width - REMOVE_BTN_WIDTH - 12 else width - 8
+            val clipped = if (font.width(playerName) > maxNameW) {
+                font.plainSubstrByWidth(playerName, (maxNameW - font.width("…")).coerceAtLeast(0)) + "…"
+            } else {
+                playerName
+            }
+            guiGraphics.drawString(font, clipped, left + 4, textY, 0xFFFFFF, false)
+
+            if (removeBtn != null) {
+                removeBtn.x = left + width - REMOVE_BTN_WIDTH - 2
+                removeBtn.y = top + (height - ITEM_BTN_HEIGHT) / 2
+                removeBtn.active = !saving
+                removeBtn.render(guiGraphics, mouseX, mouseY, partialTick)
+            }
+        }
+
+        override fun children(): List<GuiEventListener> =
+            if (removeBtn != null) listOf(removeBtn) else emptyList()
+
+        override fun narratables(): List<NarratableEntry> =
+            if (removeBtn != null) listOf(removeBtn) else emptyList()
+    }
+
+    private companion object {
+        private const val COLUMN_WIDTH = 300
+        private const val ADD_BTN_WIDTH = 74
+        private const val REMOVE_BTN_WIDTH = 64
+        private const val BUTTON_HEIGHT = 20
+        private const val ITEM_BTN_HEIGHT = 18
+        private const val ITEM_HEIGHT = 22
+        private const val GAP = 6
+        private const val COLOR_INFO = 0xFFFFFF
+        private const val COLOR_WARN = 0xFFFF55
+        private const val COLOR_ERROR = 0xFF5555
+        private const val KEY_ENTER = 257
+        private const val KEY_KP_ENTER = 335
+    }
+}

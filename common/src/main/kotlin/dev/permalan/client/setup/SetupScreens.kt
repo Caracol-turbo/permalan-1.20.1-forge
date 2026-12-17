@@ -1,0 +1,532 @@
+package dev.permalan.client.setup
+
+import dev.permalan.client.HostController
+import dev.permalan.config.PermaLanStore
+import net.minecraft.Util
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.AbstractButton
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.components.MultiLineLabel
+import net.minecraft.client.gui.components.Tooltip
+import net.minecraft.client.gui.narration.NarrationElementOutput
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
+import java.util.Locale
+
+private const val COLUMN_WIDTH = 310
+private const val HALF_WIDTH = 150
+private const val BUTTON_HEIGHT = 20
+private const val GIB_BYTES = 1024.0 * 1024.0 * 1024.0
+
+fun finish(levelId: String) {
+    val mc = Minecraft.getInstance()
+    mc.setScreen(null)
+    mc.gui.chat.addMessage(Component.translatable("permalan.enable.done", levelId))
+    // Transition: the world leaves Singleplayer (hidden by WorldSelectionListMixin) and gets its entry
+    // in the server list, which is where it is joined from from now on.
+    if (dev.permalan.client.ServerListBridge.isPermanentWorld(levelId)) {
+        dev.permalan.client.ServerListBridge.ensurePermanentEntries(mc)
+        mc.gui.chat.addMessage(Component.translatable("permalan.enable.moved", prettyWorldName(levelId)))
+    }
+    val server = mc.singleplayerServer ?: return
+    dev.permalan.client.PermaLanClient.activateIdentitiesAfterEnable(server)
+    if (server.isPublished) {
+        // Published before we could record the port (or the record was lost): take it from the
+        // server so the session gets its LAN/P2P transports and friends can actually join.
+        dev.permalan.client.PermaLanClient.recordLanPortIfMissing(levelId, server.port)
+        HostController.startFor(server, levelId)
+    } else {
+        // Enabled from inside a world that was never opened to LAN: open it now. The publish hook
+        // (PermaLanClient.onLanOpened) records the port and starts hosting with transports/P2P.
+        // Starting the session without a LAN port would publish a lease with no way to join.
+        try {
+            server.publishServer(server.defaultGameType, false, net.minecraft.util.HttpUtil.getAvailablePort())
+        } catch (e: Exception) {
+            dev.permalan.PermaLan.LOG.warn("Failed to open world '{}' to LAN after setup: {}", levelId, e.message)
+            HostController.startFor(server, levelId)
+        }
+    }
+}
+
+class SetupIntroScreen(
+    private val parent: Screen?,
+    private val levelId: String,
+    private val store: PermaLanStore,
+) : WizardScreen(Component.translatable("permalan.setup.intro.title")) {
+
+    private var bodyLabel: MultiLineLabel = MultiLineLabel.EMPTY
+    private var risksLabel: MultiLineLabel = MultiLineLabel.EMPTY
+    private var titleY: Int = 20
+    private var bodyY: Int = 44
+    private var riskBoxTop: Int = 100
+    private var riskBoxHeight: Int = 40
+
+    override fun init() {
+        val lineHeight = font.lineHeight + 2
+        bodyLabel = MultiLineLabel.create(font, Component.translatable("permalan.setup.intro.body"), COLUMN_WIDTH)
+        risksLabel = MultiLineLabel.create(font, Component.translatable("permalan.setup.intro.risks"), COLUMN_WIDTH - 12)
+
+        val bodyHeight = bodyLabel.lineCount * lineHeight
+        val risksTextHeight = risksLabel.lineCount * lineHeight
+        riskBoxHeight = risksTextHeight + 12
+
+        val totalHeight = 18 + bodyHeight + 12 + riskBoxHeight + 16 + BUTTON_HEIGHT
+        titleY = maxOf(14, (height - totalHeight) / 2)
+        bodyY = titleY + 20
+        riskBoxTop = bodyY + bodyHeight + 10
+        val buttonsY = riskBoxTop + riskBoxHeight + 14
+        val left = width / 2 - COLUMN_WIDTH / 2
+
+        addRenderableWidget(
+            Button.builder(Component.translatable("permalan.setup.continue")) {
+                Minecraft.getInstance().setScreen(ProviderScreen(this, levelId, store))
+            }.bounds(left, buttonsY, HALF_WIDTH, BUTTON_HEIGHT).build()
+        )
+        addRenderableWidget(
+            Button.builder(Component.translatable("gui.cancel")) {
+                onClose()
+            }.bounds(left + HALF_WIDTH + 10, buttonsY, HALF_WIDTH, BUTTON_HEIGHT).build()
+        )
+    }
+
+    override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        super.render(guiGraphics, mouseX, mouseY, partialTick)
+        val centerX = width / 2
+        val left = centerX - COLUMN_WIDTH / 2
+        val lineHeight = font.lineHeight + 2
+
+        guiGraphics.drawCenteredString(font, title, centerX, titleY, 0xFFFFFF)
+        bodyLabel.renderLeftAligned(guiGraphics, left, bodyY, lineHeight, 0xFFFFFF)
+
+        guiGraphics.fill(left, riskBoxTop, left + COLUMN_WIDTH, riskBoxTop + riskBoxHeight, 0x60332200)
+        guiGraphics.renderOutline(left, riskBoxTop, COLUMN_WIDTH, riskBoxHeight, 0x80FFFF55.toInt())
+        risksLabel.renderLeftAligned(guiGraphics, left + 6, riskBoxTop + 6, lineHeight, 0xFFFF55)
+    }
+
+    override fun onClose() {
+        Minecraft.getInstance().setScreen(parent)
+    }
+}
+
+/** Card for an already connected cloud, drawn like [ProviderCard] with two text lines. */
+class ConnectedCloudCard(
+    x: Int,
+    y: Int,
+    width: Int,
+    private val label: Component,
+    private val worldCount: Component,
+    private val worldsLine: Component,
+    private val onClick: () -> Unit,
+) : AbstractButton(x, y, width, HEIGHT, label) {
+
+    companion object {
+        const val HEIGHT = 30
+    }
+
+    override fun onPress() {
+        onClick()
+    }
+
+    override fun updateWidgetNarration(output: NarrationElementOutput) {
+        defaultButtonNarrationText(output)
+    }
+
+    override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        val bgColor = if (isHoveredOrFocused) 0xC0303A48.toInt() else 0xA0101418.toInt()
+        g.fill(x, y, x + width, y + height, bgColor)
+
+        val outlineColor = if (isHoveredOrFocused) 0xFFFFFFFF.toInt() else 0xFF505860.toInt()
+        g.renderOutline(x, y, width, height, outlineColor)
+
+        val font = Minecraft.getInstance().font
+        g.drawString(font, label, x + 6, y + 6, 0xFFFFFFFF.toInt(), true)
+        g.drawString(font, worldCount, x + width - 6 - font.width(worldCount), y + 6, 0xFFA0A0A0.toInt(), true)
+
+        val maxLine2Width = width - 12
+        val text = worldsLine.string
+        val shown = if (font.width(text) <= maxLine2Width) {
+            text
+        } else {
+            val ellipsis = "…"
+            val avail = (maxLine2Width - font.width(ellipsis)).coerceAtLeast(0)
+            font.plainSubstrByWidth(text, avail) + ellipsis
+        }
+        g.drawString(font, shown, x + 6, y + 17, 0xFFA0A0A0.toInt(), true)
+    }
+}
+
+class ProviderScreen(
+    private val parent: Screen?,
+    private val levelId: String,
+    private val store: PermaLanStore,
+) : WizardScreen(Component.translatable("permalan.setup.provider2.title")) {
+
+    private var titleY: Int = 12
+    private var subtitleY: Int = 24
+    private var subtitleLabel: MultiLineLabel = MultiLineLabel.EMPTY
+    private var scrollTop: Int = 0
+    private var scrollBottom: Int = 0
+    private var contentHeight: Int = 0
+    private var viewHeight: Int = 0
+    private var scrollOffset: Int = 0
+    private var maxScroll: Int = 0
+    private var baseY: Int = 0
+    private var sectionHeaders: List<Pair<Int, Component>> = emptyList()
+
+    override fun init() {
+        val accounts = store.accounts()
+        subtitleLabel = MultiLineLabel.create(
+            font,
+            Component.translatable("permalan.setup.provider2.subtitle"),
+            COLUMN_WIDTH,
+        )
+        val subtitleHeight = subtitleLabel.lineCount * (font.lineHeight + 1)
+        titleY = 12
+        subtitleY = titleY + 12
+
+        val left = width / 2 - COLUMN_WIDTH / 2
+        val backY = height - 12 - BUTTON_HEIGHT
+        scrollTop = subtitleY + subtitleHeight + 8
+        scrollBottom = backY - 8
+        viewHeight = scrollBottom - scrollTop
+
+        // Tell identical-looking accounts apart by the worlds that already use them.
+        val worldsByAccount = store.knownRemoteWorlds().mapNotNull { (id, _) ->
+            store.binding(id)?.let { it.accountId to prettyWorldName(id) }
+        }.groupBy({ it.first }, { it.second })
+
+        val headers = mutableListOf<Pair<Int, Component>>()
+        val widgetItems = mutableListOf<Triple<Int, Int, (Int) -> AbstractButton>>()
+        var cy = 0
+
+        if (accounts.isNotEmpty()) {
+            headers += cy to Component.translatable("permalan.setup.provider2.connected")
+            cy += HEADER_TEXT_HEIGHT + 4
+            val seen = mutableMapOf<Pair<String, String>, Int>()
+            for (account in accounts) {
+                val names = worldsByAccount[account.id].orEmpty().distinct()
+                val line2Text = if (names.isEmpty()) {
+                    Component.translatable("permalan.setup.provider2.unused").string
+                } else {
+                    names.joinToString(", ")
+                }
+                val key = account.label to line2Text
+                val occurrence = (seen[key] ?: 0) + 1
+                seen[key] = occurrence
+                val labelText = if (occurrence > 1) "${account.label} #$occurrence" else account.label
+                val count = when (names.size) {
+                    0 -> Component.translatable("permalan.setup.provider2.no_worlds")
+                    1 -> Component.translatable("permalan.setup.provider2.world_one")
+                    else -> Component.translatable("permalan.setup.provider2.worlds", names.size.toString())
+                }
+                val offset = cy
+                widgetItems += Triple(offset, ConnectedCloudCard.HEIGHT) { y ->
+                    ConnectedCloudCard(
+                        left,
+                        y,
+                        COLUMN_WIDTH,
+                        Component.literal(labelText),
+                        count,
+                        Component.literal(line2Text),
+                    ) {
+                        store.bind(levelId, account.id)
+                        finish(levelId)
+                    }.also {
+                        it.setTooltip(Tooltip.create(Component.translatable("permalan.setup.provider2.reuse_tooltip")))
+                    }
+                }
+                cy += ConnectedCloudCard.HEIGHT + 4
+            }
+            cy += 2
+            headers += cy to Component.translatable("permalan.setup.provider2.new")
+            cy += HEADER_TEXT_HEIGHT + 4
+        }
+
+        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y ->
+            ProviderCard(
+                left,
+                y,
+                COLUMN_WIDTH,
+                Component.literal("Google Drive"),
+                Difficulty.MEDIUM,
+                Component.translatable("permalan.setup.provider.gdrive.time"),
+                Component.translatable("permalan.setup.provider.gdrive.pros"),
+                Component.translatable("permalan.setup.provider.gdrive.cons"),
+            ) {
+                Minecraft.getInstance().setScreen(GoogleSetupScreen(this, levelId, store))
+            }
+        }
+        cy += ProviderCard.HEIGHT + 4
+
+        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y ->
+            ProviderCard(
+                left,
+                y,
+                COLUMN_WIDTH,
+                Component.literal("Dropbox"),
+                Difficulty.MEDIUM,
+                Component.translatable("permalan.setup.provider.dropbox.time"),
+                Component.translatable("permalan.setup.provider.dropbox.pros"),
+                Component.translatable("permalan.setup.provider.dropbox.cons"),
+            ) {
+                Minecraft.getInstance().setScreen(DropboxSetupScreen(this, levelId, store))
+            }
+        }
+        cy += ProviderCard.HEIGHT + 4
+
+        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y ->
+            ProviderCard(
+                left,
+                y,
+                COLUMN_WIDTH,
+                Component.translatable("permalan.setup.s3.provider_name"),
+                Difficulty.MEDIUM,
+                Component.translatable("permalan.setup.s3.provider_time"),
+                Component.translatable("permalan.setup.s3.provider_desc"),
+                Component.translatable("permalan.setup.s3.provider_cons"),
+            ) {
+                Minecraft.getInstance().setScreen(S3SetupScreen(this, levelId, store))
+            }
+        }
+        cy += ProviderCard.HEIGHT + 4
+
+        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y ->
+            val oneDrive = ProviderCard(
+                left,
+                y,
+                COLUMN_WIDTH,
+                Component.literal("OneDrive"),
+                Difficulty.HARD,
+                Component.translatable("permalan.setup.provider.onedrive.time"),
+                Component.translatable("permalan.setup.provider.onedrive.pros"),
+                Component.translatable("permalan.setup.provider.onedrive.cons"),
+            ) {}
+            oneDrive.active = false
+            oneDrive.setTooltip(Tooltip.create(Component.translatable("permalan.setup.provider.soon")))
+            oneDrive
+        }
+        cy += ProviderCard.HEIGHT + 4
+
+        contentHeight = cy
+        maxScroll = maxOf(0, contentHeight - viewHeight)
+        scrollOffset = scrollOffset.coerceIn(0, maxScroll)
+        baseY = scrollTop + if (maxScroll == 0) maxOf(0, (viewHeight - contentHeight) / 2) else -scrollOffset
+        sectionHeaders = headers
+
+        for ((offset, itemHeight, build) in widgetItems) {
+            val y = baseY + offset
+            val widget = build(y)
+            addRenderableWidget(widget)
+            widget.visible = y >= scrollTop && y + itemHeight <= scrollBottom
+        }
+
+        addRenderableWidget(
+            Button.builder(Component.translatable("gui.back")) {
+                onClose()
+            }.bounds(width / 2 - HALF_WIDTH / 2, backY, HALF_WIDTH, BUTTON_HEIGHT).build()
+        )
+    }
+
+    override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
+        if (maxScroll <= 0) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
+        if (scrollY == 0.0) return false
+        val next = (scrollOffset - (scrollY * SCROLL_STEP).toInt()).coerceIn(0, maxScroll)
+        if (next == scrollOffset) return true
+        scrollOffset = next
+        rebuildWidgets()
+        return true
+    }
+
+    override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        super.render(guiGraphics, mouseX, mouseY, partialTick)
+        val centerX = width / 2
+        val left = centerX - COLUMN_WIDTH / 2
+        guiGraphics.drawCenteredString(font, title, centerX, titleY, 0xFFFFFF)
+        subtitleLabel.renderCentered(guiGraphics, centerX, subtitleY, font.lineHeight + 1, 0xFFA0A0A0.toInt())
+
+        guiGraphics.enableScissor(left, scrollTop, left + COLUMN_WIDTH, scrollBottom)
+        for ((offset, text) in sectionHeaders) {
+            val y = baseY + offset
+            if (y + font.lineHeight > scrollTop && y < scrollBottom) {
+                guiGraphics.drawString(font, text, left + 2, y, 0xFFD966.toInt(), true)
+            }
+        }
+        guiGraphics.disableScissor()
+    }
+
+    override fun onClose() {
+        Minecraft.getInstance().setScreen(parent)
+    }
+
+    private companion object {
+        const val HEADER_TEXT_HEIGHT = 11
+        const val SCROLL_STEP = 24.0
+    }
+}
+
+class DropboxSetupScreen(
+    parent: Screen?,
+    private val levelId: String,
+    private val store: PermaLanStore,
+) : StepWizardScreen(Component.translatable("permalan.setup.dropbox.title"), parent) {
+
+    private var appKeyText: String = store.accounts()
+        .filter { it.provider == "dropbox" }
+        .maxByOrNull { it.createdAt }
+        ?.appKey
+        ?: ""
+    private var connected: Boolean = false
+    private var connector: DropboxConnector? = null
+    private var connectButton: Button? = null
+
+    private fun page(
+        n: Int,
+        actions: List<Pair<String, () -> Unit>> = emptyList(),
+        images: List<WizardImage> = emptyList(),
+        note: Component? = null,
+    ): WizardStep = WizardStep(
+        titleKey = "permalan.setup.dbx.p$n.title",
+        bodyKey = "permalan.setup.dbx.p$n.body",
+        actions = actions,
+        note = note,
+        images = images,
+    )
+
+    /** Screenshots of the Dropbox console in Spanish, or in English for any other game language. */
+    private val spanishShots: Boolean =
+        Minecraft.getInstance().options.languageCode.lowercase(Locale.ROOT).startsWith("es")
+
+    private fun dropboxImage(name: String, width: Int, height: Int, enHeight: Int = height): WizardImage = WizardImage(
+        texture = ResourceLocation.fromNamespaceAndPath(
+            "permalan",
+            if (spanishShots) "textures/gui/dropbox/$name.png" else "textures/gui/dropbox/en/$name.png",
+        ),
+        width = width,
+        height = if (spanishShots) height else enHeight,
+        captionKey = "permalan.wizardimg.dbx_$name",
+    )
+
+    override val steps: List<WizardStep> = listOf(
+        page(
+            1,
+            actions = listOf(
+                "permalan.setup.dropbox.open_console" to {
+                    Util.getPlatform().openUri(DROPBOX_CREATE_APP_URL)
+                }
+            ),
+            note = Component.translatable("permalan.setup.dropbox.note"),
+        ),
+        page(2, images = listOf(dropboxImage("01_crear", 640, 408))),
+        page(3, images = listOf(dropboxImage("02_permisos", 640, 317))),
+        page(
+            4,
+            actions = listOf(
+                "permalan.setup.dropbox.copy_uri" to {
+                    Minecraft.getInstance().keyboardHandler.clipboard = DROPBOX_REDIRECT_URI
+                    status = Component.translatable("permalan.setup.dropbox.copied")
+                    statusColor = 0xFFFFFF
+                }
+            ),
+            images = listOf(dropboxImage("03_redireccion", 640, 230)),
+        ),
+        page(5, images = listOf(dropboxImage("04_clave", 640, 235))),
+        page(6, images = listOf(dropboxImage("05_aviso", 640, 560, enHeight = 520))),
+        page(7, images = listOf(dropboxImage("06_permitir", 640, 490))),
+        page(8),
+    )
+
+    override fun buildFinalStep(top: Int, left: Int, width: Int): Int {
+        val keyBox = EditBox(
+            font,
+            left,
+            top,
+            width,
+            BUTTON_HEIGHT,
+            Component.translatable("permalan.setup.dropbox.app_key"),
+        )
+        keyBox.setMaxLength(32)
+        keyBox.setHint(Component.translatable("permalan.setup.dropbox.app_key"))
+        keyBox.value = appKeyText
+        keyBox.setEditable(!busy && !connected)
+        keyBox.setResponder { text ->
+            appKeyText = text
+            connectButton?.active = !busy && !connected && text.isNotBlank()
+        }
+        addRenderableWidget(keyBox)
+
+        val btnY = top + BUTTON_HEIGHT + 6
+        if (connected) {
+            connectButton = null
+            addRenderableWidget(
+                Button.builder(Component.translatable("permalan.setup.done")) {
+                    finish(levelId)
+                }.bounds(left, btnY, width, BUTTON_HEIGHT).build()
+            )
+        } else {
+            val connectBtn = Button.builder(Component.translatable("permalan.setup.dropbox.connect")) {
+                startConnect()
+            }.bounds(left, btnY, width, BUTTON_HEIGHT).build()
+            connectBtn.active = !busy && appKeyText.isNotBlank()
+            connectButton = connectBtn
+            addRenderableWidget(connectBtn)
+        }
+
+        return btnY + BUTTON_HEIGHT
+    }
+
+    private fun startConnect() {
+        val key = appKeyText.trim()
+        busy = true
+        status = Component.translatable("permalan.setup.dropbox.waiting")
+        statusColor = 0xFFFFFF
+
+        val conn = DropboxConnector(openBrowser = { url ->
+            Minecraft.getInstance().execute {
+                Util.getPlatform().openUri(url)
+            }
+        })
+        connector = conn
+        rebuildWidgets()
+
+        conn.connect(key).thenAccept { result ->
+            Minecraft.getInstance().execute {
+                if (connector !== conn) return@execute
+                busy = false
+                when (result) {
+                    is ConnectResult.Ok -> {
+                        val acc = store.addAccount("dropbox", key, result.refreshToken, "Dropbox")
+                        store.bind(levelId, acc.id)
+                        connected = true
+                        val freeGib = String.format(Locale.ROOT, "%.1f", result.quota.freeBytes / GIB_BYTES)
+                        status = Component.translatable("permalan.setup.dropbox.connected", freeGib)
+                        statusColor = 0x55FF55
+                    }
+                    is ConnectResult.Failed -> {
+                        status = Component.translatable(result.reasonKey, result.detail ?: "")
+                        statusColor = 0xFF5555
+                    }
+                }
+                rebuildWidgets()
+            }
+        }
+    }
+
+    override fun onCancelBusy() {
+        connector?.cancel()
+    }
+
+    override fun removed() {
+        if (busy) {
+            connector?.cancel()
+        }
+        super.removed()
+    }
+}
+
+/** "PermaLAN-New_World-fe2a9cf7" -> "New World". */
+internal fun prettyWorldName(levelId: String): String =
+    levelId.removePrefix("PermaLAN-").replace(Regex("-[0-9a-f]{8}(\\.permalan-old)?$"), "").replace('_', ' ')
+

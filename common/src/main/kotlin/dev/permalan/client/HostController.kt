@@ -1,0 +1,845 @@
+package dev.permalan.client
+
+import dev.permalan.PermaLan
+import dev.permalan.client.ui.CloudIndicator
+import dev.permalan.client.ui.LeaseLostScreen
+import dev.permalan.cloud.Backends
+import dev.permalan.cloud.StorageBackend
+import dev.permalan.host.HostEvent
+import dev.permalan.host.HostSession
+import dev.permalan.invite.InviteCodec
+import dev.permalan.lease.Holder
+import dev.permalan.lease.Transport
+import dev.permalan.mixin.MinecraftServerAccessor
+import dev.permalan.p2p.P2pHost
+import dev.permalan.p2p.P2pSessionStats
+import dev.permalan.skins.SkinService
+import dev.permalan.sync.StagingMirror
+import dev.permalan.transport.HostTransports
+import net.minecraft.ChatFormatting
+import net.minecraft.SharedConstants
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.components.toasts.SystemToast
+import net.minecraft.client.server.IntegratedServer
+import net.minecraft.network.chat.ClickEvent
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.HoverEvent
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.storage.LevelResource
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.nio.file.Path
+import java.util.IdentityHashMap
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+data class PlayerInfo(val name: String, val via: String, val rttMs: Int? = null)
+
+data class SettingsContext(val backend: StorageBackend?, val cloudId: String?, val server: IntegratedServer?)
+
+data class StatusSnapshot(
+    val hosting: Boolean,
+    val worldName: String?,
+    val holderName: String?,
+    val generation: Long?,
+    val lastSyncMillis: Long?,
+    val lastSyncBytes: Long?,
+    val nextSyncInMillis: Long?,
+    val syncing: Boolean,
+    val transports: List<Transport>,
+    val players: List<PlayerInfo>,
+    val provider: String?,
+    val lastError: String?,
+    val p2pPeers: List<String> = emptyList(),
+)
+
+object HostController {
+    private const val LEASE_LOST_KICK_DELAY_MILLIS = 3_000L
+    private const val E4MC_PAGE_URL = "https://modrinth.com/mod/e4mc"
+    private const val E4MC_NUDGE_MIN_INTERVAL_MILLIS = 120_000L
+    private val lock = Any()
+    private val ignoringOwnSave = ThreadLocal.withInitial { false }
+
+    private var currentServer: IntegratedServer? = null
+    private var currentLevelId: String? = null
+    private var currentWorldName: String? = null
+    private var currentSession: HostSession? = null
+    private var currentTransports: HostTransports? = null
+    private var currentP2pHost: P2pHost? = null
+    private var currentP2pTransport: Transport? = null
+    private var currentBackend: StorageBackend? = null
+    private var currentCloudId: String? = null
+    private var currentProvider: String? = null
+    private var starting: Boolean = false
+
+    @Volatile
+    private var lastSyncMillis: Long? = null
+
+    @Volatile
+    private var lastSyncBytes: Long? = null
+
+    @Volatile
+    private var lastGeneration: Long? = null
+
+    @Volatile
+    private var lastError: String? = null
+
+    @Volatile
+    private var syncing: Boolean = false
+
+    @Volatile
+    private var lastE4mcNudgeMillis: Long = 0L
+
+    fun startFor(server: IntegratedServer, levelId: String) {
+        val store = PermaLanClient.store
+        val binding = store.ensureCloudId(levelId) ?: return
+        val cloudId = binding.cloudId ?: return
+        val account = store.account(binding.accountId)
+        if (account == null) {
+            PermaLan.LOG.error("Cloud account '{}' not found for world '{}'", binding.accountId, levelId)
+            showChat(Component.translatable("permalan.host.error", "Account not found"))
+            return
+        }
+
+        val mc = Minecraft.getInstance()
+        val backend = Backends.create(account)
+        val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)
+        val worldDir = (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT)
+        val self = Holder(mc.user.profileId.toString(), mc.user.name)
+        val mcVersion = SharedConstants.getCurrentVersion().name
+        val modsHash = PermaLan.modsHash()
+        val worldName = server.worldData.levelName.ifBlank { levelId }
+        val firstUpload = AtomicBoolean(true)
+        val consecutiveErrors = AtomicInteger(0)
+
+        val session = HostSession(
+            backend = backend,
+            cloudId = cloudId,
+            self = self,
+            modsHash = modsHash,
+            mcVersion = mcVersion,
+            cacheDir = cacheDir,
+            prepareStaging = { staging, freshSave -> prepareStaging(server, worldDir, staging, freshSave) },
+            events = { event -> handleEvent(event, firstUpload, consecutiveErrors, levelId, worldName) },
+            modList = PermaLan.worldModList(),
+            uploadIntervalMillis = uploadIntervalMillis(mc, cloudId),
+        )
+
+        val port = PermaLanClient.lanPort(levelId)
+        var transports: HostTransports? = null
+        if (port == null) {
+            PermaLan.LOG.warn("No LAN port recorded for world '{}'; skipping transport discovery", levelId)
+        } else {
+            transports = HostTransports(port) { list ->
+                val p2p = synchronized(lock) {
+                    if (currentSession === session) currentP2pTransport else null
+                }
+                session.updateTransports(mergeP2pTransport(list, p2p))
+            }
+        }
+
+        synchronized(lock) {
+            if (starting || currentSession?.active == true) {
+                return
+            }
+            starting = true
+            currentServer = server
+            currentLevelId = levelId
+            currentWorldName = worldName
+            currentSession = session
+            currentTransports = transports
+            currentP2pHost = null
+            currentP2pTransport = null
+            currentBackend = backend
+            currentCloudId = cloudId
+            currentProvider = account.label.ifBlank { account.provider }
+            lastSyncMillis = null
+            lastSyncBytes = null
+            lastGeneration = null
+            lastError = null
+            syncing = false
+            lastE4mcNudgeMillis = 0L
+        }
+
+        transports?.start()
+
+        if (port != null) {
+            Thread({
+                val p2pStartNanos = System.nanoTime()
+                val stillSame = synchronized(lock) { currentSession === session }
+                if (stillSame) {
+                    val keyFile = mc.gameDirectory.toPath().resolve("permalan").resolve("p2p-key")
+                    val p2pHost = P2pHost(backend, cloudId, port, keyFile, useUpnp = true)
+                    p2pHost.onGuestP2pFailed = { guestName -> onGuestP2pFailed(session, guestName) }
+                    val p2pTransport = try {
+                        p2pHost.start()
+                    } catch (e: Exception) {
+                        PermaLan.LOG.warn("Failed to start P2P host: {}", e.message)
+                        null
+                    }
+                    val keep = synchronized(lock) {
+                        if (currentSession === session && p2pTransport != null) {
+                            currentP2pHost = p2pHost
+                            currentP2pTransport = p2pTransport
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (!keep) {
+                        p2pHost.stop()
+                    } else {
+                        PermaLan.LOG.info("P2P host ready in {} ms", (System.nanoTime() - p2pStartNanos) / 1_000_000)
+                        session.updateTransports(mergeP2pTransport(transports?.current() ?: emptyList(), p2pTransport))
+                    }
+                }
+            }, "PermaLAN-P2PStart").apply { isDaemon = true }.start()
+        }
+
+        Thread({
+            var started = false
+            try {
+                // Apply the world settings BEFORE session.start() publishes the routes: until then the
+                // integrated server is in online mode, and a guest arriving in that window with a
+                // non-premium account is dropped at login (offline-mode worlds).
+                val settingsNanos = System.nanoTime()
+                val settings = try {
+                    val (fresh, _) = dev.permalan.world.WorldSettingsStore.read(backend, cloudId)
+                    dev.permalan.world.WorldSettingsStore.writeCache(mc.gameDirectory.toPath(), cloudId, fresh)
+                    fresh
+                } catch (e: Exception) {
+                    PermaLan.LOG.warn("Failed to load world settings, using the cached copy: {}", e.message)
+                    dev.permalan.world.WorldSettingsStore.readCache(mc.gameDirectory.toPath(), cloudId)
+                }
+                try {
+                    server.submit { dev.permalan.world.WorldSettingsApplier.apply(server, settings) }.join()
+                } catch (e: Exception) {
+                    PermaLan.LOG.warn("Failed to apply world settings: {}", e.message)
+                }
+                PermaLan.LOG.info("World settings applied in {} ms", (System.nanoTime() - settingsNanos) / 1_000_000)
+
+                val startNanos = System.nanoTime()
+                started = session.start()
+                PermaLan.LOG.info("Host session start took {} ms (started={})", (System.nanoTime() - startNanos) / 1_000_000, started)
+                if (started && session.active) {
+                    server.execute { SkinService.start(server, backend, cloudId, settings) }
+                }
+            } catch (e: Exception) {
+                PermaLan.LOG.error("Failed to start PermaLAN host session", e)
+                handleEvent(
+                    HostEvent.Error(e.message ?: e.javaClass.simpleName),
+                    firstUpload,
+                    consecutiveErrors,
+                    levelId,
+                    worldName,
+                )
+            } finally {
+                var failedTransports: HostTransports? = null
+                var failedP2p: P2pHost? = null
+                val stoppedEarly = synchronized(lock) {
+                    starting = false
+                    if (currentSession !== session) {
+                        true
+                    } else {
+                        if (!started || !session.active) {
+                            currentSession = null
+                            currentServer = null
+                            currentLevelId = null
+                            currentWorldName = null
+                            currentBackend = null
+                            currentCloudId = null
+                            currentProvider = null
+                            failedTransports = currentTransports
+                            currentTransports = null
+                            failedP2p = currentP2pHost
+                            currentP2pHost = null
+                            currentP2pTransport = null
+                        }
+                        false
+                    }
+                }
+                failedP2p?.stop()
+                failedTransports?.stop()
+                if (stoppedEarly && started) {
+                    session.stop(finalSync = false)
+                }
+            }
+        }, "PermaLAN-Start").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * A guest reported that P2P failed. If this host publishes no e4mc transport, tell the host
+     * (chat + toast) to install e4mc, at most once every 2 minutes per hosting session.
+     */
+    private fun onGuestP2pFailed(session: HostSession, guestName: String) {
+        val hasE4mc = synchronized(lock) {
+            if (currentSession !== session) return
+            currentTransports?.current().orEmpty().any { it.type == "e4mc" }
+        }
+        if (hasE4mc) return
+        val now = System.currentTimeMillis()
+        val allowed = synchronized(lock) {
+            if (lastE4mcNudgeMillis != 0L && now - lastE4mcNudgeMillis < E4MC_NUDGE_MIN_INTERVAL_MILLIS) {
+                false
+            } else {
+                lastE4mcNudgeMillis = now
+                true
+            }
+        }
+        if (!allowed) return
+        val mc = Minecraft.getInstance()
+        mc.execute {
+            if (mc.player == null) return@execute
+            val link = Component.translatable("permalan.e4mc.open_page").withStyle { style ->
+                style
+                    .withUnderlined(true)
+                    .withClickEvent(ClickEvent(ClickEvent.Action.OPEN_URL, E4MC_PAGE_URL))
+            }
+            mc.gui.chat.addMessage(
+                Component.translatable("permalan.e4mc.host_needs_e4mc", guestName).append(" ").append(link),
+            )
+            SystemToast.add(
+                mc.toasts,
+                SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                Component.translatable("permalan.e4mc.toast_title"),
+                Component.translatable("permalan.e4mc.toast_body"),
+            )
+        }
+    }
+
+    fun isHosting(): Boolean = synchronized(lock) {
+        currentSession?.active == true || starting
+    }
+
+    /** The world setting (5/10/15 min), unless [dev.permalan.DevFlags.UPLOAD_INTERVAL_SECONDS] forces another. */
+    private fun uploadIntervalMillis(mc: Minecraft, cloudId: String): Long {
+        dev.permalan.DevFlags.uploadIntervalMillis()?.let {
+            PermaLan.LOG.warn("Upload interval forced to {} s by -D{}", it / 1000, dev.permalan.DevFlags.UPLOAD_INTERVAL_SECONDS)
+            return it
+        }
+        val minutes = try {
+            dev.permalan.world.WorldSettingsStore.readCache(mc.gameDirectory.toPath(), cloudId).uploadIntervalMinutes
+        } catch (e: Exception) {
+            5
+        }
+        return minutes.coerceIn(1, 60) * 60_000L
+    }
+
+    fun settingsContext(): SettingsContext = synchronized(lock) {
+        SettingsContext(currentBackend, currentCloudId, currentServer)
+    }
+
+    fun onServerSaved(server: IntegratedServer) {
+        if (ignoringOwnSave.get()) return
+        val session = synchronized(lock) {
+            if (currentServer === server) currentSession else null
+        } ?: return
+        session.onWorldSaved()
+    }
+
+    @JvmStatic
+    fun onServerStopping(server: IntegratedServer) {
+        val active = synchronized(lock) {
+            currentServer === server && (currentSession?.active == true || starting)
+        }
+        if (!active) return
+        val playerList = server.playerList ?: return
+        val hasGuests = playerList.players.any { !server.isSingleplayerOwner(it.gameProfile) }
+        if (hasGuests) {
+            playerList.broadcastSystemMessage(Component.translatable("permalan.handoff.host_leaving"), false)
+        }
+    }
+
+    fun onServerStopped(server: IntegratedServer) {
+        val (sessionToStop, transportsToStop, p2pToStop) = synchronized(lock) {
+            if (currentServer !== server) return
+            val session = currentSession
+            val transports = currentTransports
+            val p2p = currentP2pHost
+            currentSession = null
+            currentServer = null
+            currentLevelId = null
+            currentWorldName = null
+            currentTransports = null
+            currentP2pHost = null
+            currentP2pTransport = null
+            currentBackend = null
+            currentCloudId = null
+            currentProvider = null
+            syncing = false
+            Triple(session, transports, p2p)
+        }
+        p2pToStop?.stop()
+        transportsToStop?.stop()
+        SkinService.stop()
+        if (sessionToStop != null && sessionToStop.active) {
+            ExitSync.begin()
+            sessionToStop.stopAsync {
+                ExitSync.complete()
+            }
+        } else {
+            sessionToStop?.stop(finalSync = false)
+        }
+    }
+
+    fun inviteChatLine(): Component? = inviteLine()
+
+    fun inviteText(): String? {
+        val (levelId, worldName) = synchronized(lock) {
+            if (currentSession?.active == true || starting) {
+                currentLevelId to currentWorldName
+            } else {
+                null to null
+            }
+        }
+        if (levelId == null || worldName == null) return null
+        val invite = PermaLanClient.store.inviteFor(levelId, worldName) ?: return null
+        return InviteCodec.encode(invite)
+    }
+
+    fun statusSnapshot(): StatusSnapshot {
+        val state = synchronized(lock) {
+            SnapshotState(
+                session = currentSession,
+                server = currentServer,
+                worldName = currentWorldName,
+                transports = mergeP2pTransport(currentTransports?.current() ?: emptyList(), currentP2pTransport),
+                provider = currentProvider,
+                p2pHost = currentP2pHost,
+            )
+        }
+        val session = state.session
+        val server = state.server
+        val hosting = session?.active == true
+        val mc = Minecraft.getInstance()
+        val holderName = if (hosting) mc.user.name else null
+        val p2pStats = if (hosting) state.p2pHost?.stats().orEmpty() else emptyList()
+        val players = if (hosting && server != null) collectPlayers(server, mc, p2pStats) else emptyList()
+        val p2pPeers = if (hosting) formatP2pPeers(p2pStats) else emptyList()
+        return StatusSnapshot(
+            hosting = hosting,
+            worldName = state.worldName,
+            holderName = holderName,
+            generation = lastGeneration ?: session?.currentGeneration(),
+            lastSyncMillis = lastSyncMillis,
+            lastSyncBytes = lastSyncBytes,
+            nextSyncInMillis = if (hosting) session?.nextSyncInMillis() else null,
+            syncing = hosting && syncing,
+            transports = state.transports,
+            players = players,
+            provider = if (hosting) state.provider else null,
+            lastError = lastError,
+            p2pPeers = p2pPeers,
+        )
+    }
+
+    fun fetchFreeSpace(callback: (freeBytes: Long?, totalBytes: Long?) -> Unit) {
+        val backend = synchronized(lock) { currentBackend }
+        val mc = Minecraft.getInstance()
+        if (backend == null) {
+            mc.execute { callback(null, null) }
+            return
+        }
+        Thread({
+            val (free, total) = try {
+                val quota = backend.quota()
+                quota.freeBytes to quota.totalBytes
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to fetch cloud quota: {}", e.message)
+                null to null
+            }
+            mc.execute { callback(free, total) }
+        }, "PermaLAN-Quota").apply { isDaemon = true }.start()
+    }
+
+    fun inviteLine(): Component? {
+        val (levelId, worldName) = synchronized(lock) {
+            if (currentSession?.active == true || starting) {
+                currentLevelId to currentWorldName
+            } else {
+                null to null
+            }
+        }
+        if (levelId == null || worldName == null) return null
+        return buildInviteComponent(levelId, worldName)
+    }
+
+    fun addressLines(): List<Component> {
+        val transports = synchronized(lock) {
+            if (currentSession?.active == true || starting) currentTransports else null
+        } ?: return emptyList()
+        val list = transports.current()
+        if (list.isEmpty()) return emptyList()
+        return buildList {
+            add(Component.translatable("permalan.net.list_header"))
+            for (t in list) {
+                add(Component.translatable("permalan.net.list_entry", t.type, t.addr))
+            }
+        }
+    }
+
+    fun syncNowAsync(): Boolean {
+        val session = synchronized(lock) {
+            val s = currentSession
+            if (s != null && s.active) s else null
+        } ?: return false
+
+        Thread({
+            session.syncNow()
+        }, "PermaLAN-Sync").apply { isDaemon = true }.start()
+        return true
+    }
+
+    private fun prepareStaging(server: IntegratedServer, worldDir: Path, staging: Path, freshSave: Boolean) {
+        if (!server.isRunning) {
+            StagingMirror.mirror(worldDir, staging)
+            return
+        }
+        val previousNoSave = IdentityHashMap<ServerLevel, Boolean>()
+        server.submit {
+            if (!freshSave) {
+                ignoringOwnSave.set(true)
+                try {
+                    server.saveEverything(true, true, true)
+                } finally {
+                    ignoringOwnSave.set(false)
+                }
+            }
+            for (level in server.allLevels) {
+                previousNoSave[level] = level.noSave
+                level.noSave = true
+            }
+        }.get(15, java.util.concurrent.TimeUnit.SECONDS)
+        try {
+            StagingMirror.mirror(worldDir, staging)
+        } finally {
+            if (previousNoSave.isNotEmpty() && server.isRunning) {
+                server.submit {
+                    for ((level, prev) in previousNoSave) {
+                        level.noSave = prev
+                    }
+                }.get(15, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+    }
+
+    private fun handleEvent(
+        event: HostEvent,
+        firstUpload: AtomicBoolean,
+        consecutiveErrors: AtomicInteger,
+        levelId: String,
+        worldName: String,
+    ) {
+        val debug = ClientSettings.debugMode
+        val exiting = ExitSync.running
+        when (event) {
+            is HostEvent.SyncStarted -> {
+                syncing = true
+                if (!exiting) {
+                    CloudIndicator.begin()
+                }
+            }
+            is HostEvent.Progress -> {
+                if (exiting) {
+                    ExitSync.updateProgress(event.doneBytes, event.totalBytes)
+                } else {
+                    CloudIndicator.progress(event.doneBytes, event.totalBytes)
+                    if (debug) {
+                        val pct = if (event.totalBytes > 0) {
+                            ((event.doneBytes * 100) / event.totalBytes).coerceIn(0L, 100L).toInt()
+                        } else {
+                            0
+                        }
+                        PermaLan.LOG.debug("Host upload progress: {}% ({}/{})", pct, event.doneBytes, event.totalBytes)
+                        showOverlay(Component.translatable("permalan.host.progress", pct, mb(event.doneBytes), mb(event.totalBytes)))
+                    }
+                }
+            }
+            is HostEvent.Uploaded -> {
+                syncing = false
+                consecutiveErrors.set(0)
+                lastSyncMillis = System.currentTimeMillis()
+                lastSyncBytes = event.bytes
+                lastGeneration = event.generation
+                lastError = null
+                val isFirst = firstUpload.compareAndSet(true, false)
+                PermaLan.LOG.info(
+                    "Host upload complete: generation={}, chunksChanged={}, bytes={}, millis={}, first={}",
+                    event.generation, event.chunksChanged, event.bytes, event.millis, isFirst,
+                )
+                if (!exiting) {
+                    CloudIndicator.done()
+                    if (debug) {
+                        when {
+                            event.generation == 1L ->
+                                showChat(Component.translatable("permalan.host.first_upload", event.generation, mb(event.bytes)))
+                            isFirst ->
+                                showChat(Component.translatable("permalan.host.resumed", event.generation, mb(event.bytes)))
+                            else ->
+                                showOverlay(Component.translatable("permalan.host.uploaded", event.generation, event.chunksChanged, mb(event.bytes)))
+                        }
+                    }
+                    if (isFirst) {
+                        buildInviteComponent(levelId, worldName)?.let { showChat(it) }
+                    }
+                }
+            }
+            is HostEvent.NothingChanged -> {
+                syncing = false
+                consecutiveErrors.set(0)
+                lastSyncMillis = System.currentTimeMillis()
+                lastError = null
+                PermaLan.LOG.info("Host sync: nothing changed")
+                if (!exiting) {
+                    CloudIndicator.done()
+                }
+            }
+            is HostEvent.HeldByOther -> {
+                PermaLan.LOG.warn("World is currently hosted by {}", event.holderName)
+                showChat(Component.translatable("permalan.host.held_by", event.holderName))
+            }
+            is HostEvent.RemoteIsNewer -> {
+                PermaLan.LOG.warn("Cloud has a newer version of this world; skipping host uploads")
+                showChat(Component.translatable("permalan.host.remote_newer"))
+            }
+            is HostEvent.LeaseLost -> {
+                syncing = false
+                PermaLan.LOG.warn("Host lease lost; uploads stopped")
+                var transportsToStop: HostTransports? = null
+                var p2pToStop: P2pHost? = null
+                var lostServer: IntegratedServer? = null
+                var lostWorldName: String? = null
+                var lostCloudId: String? = null
+                synchronized(lock) {
+                    if (currentSession?.active == false) {
+                        lostServer = currentServer
+                        lostWorldName = currentWorldName
+                        lostCloudId = currentCloudId
+                        currentSession = null
+                        currentServer = null
+                        currentLevelId = null
+                        currentWorldName = null
+                        currentBackend = null
+                        currentCloudId = null
+                        currentProvider = null
+                        transportsToStop = currentTransports
+                        currentTransports = null
+                        p2pToStop = currentP2pHost
+                        currentP2pHost = null
+                        currentP2pTransport = null
+                    }
+                }
+                p2pToStop?.stop()
+                transportsToStop?.stop()
+                showChat(Component.translatable("permalan.host.lease_lost"))
+                kickToLeaseLostScreen(lostServer, lostWorldName, lostCloudId)
+            }
+            is HostEvent.ModsMismatch -> {
+                val diff = event.diff
+                if (diff.blocking) {
+                    val missingStr = formatModSummary(diff.missing, 8)
+                    PermaLan.LOG.warn("Cannot host world due to missing mods: {}", diff.missing)
+                    showChat(Component.translatable("permalan.host.mods_blocking", missingStr))
+                } else {
+                    val extraStr = if (diff.extra.isEmpty()) "-" else formatModSummary(diff.extra, 6)
+                    val changedStr = if (diff.changed.isEmpty()) {
+                        "-"
+                    } else {
+                        formatModSummary(diff.changed.map { "${it.id} ${it.cloudVersion}→${it.localVersion}" }, 6)
+                    }
+                    PermaLan.LOG.warn("Mod mismatch warning: extra={}, changed={}", diff.extra, diff.changed)
+                    // No chat line: the player already confirmed this on ModMismatchScreen before opening.
+                }
+            }
+            is HostEvent.Error -> {
+                syncing = false
+                lastError = event.message
+                val errCount = consecutiveErrors.incrementAndGet()
+                PermaLan.LOG.warn("Host upload error: {}", event.message)
+                CloudIndicator.fail()
+                if (!exiting) {
+                    if (debug) {
+                        showChat(Component.translatable("permalan.host.error", event.message))
+                    } else if (errCount == 3) {
+                        showChat(Component.translatable("permalan.host.sync_failed_repeat", event.message))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun collectPlayers(server: IntegratedServer, mc: Minecraft, p2pStats: List<P2pSessionStats>): List<PlayerInfo> {
+        return try {
+            val hostId = mc.user.profileId
+            val p2pByName = p2pStats.filter { it.connected }.associateBy { it.peerName }
+            // Copy to an array first: this runs on the render thread while the server thread may modify the list.
+            server.playerList.players.toTypedArray().map { player ->
+                val via = if (server.isSingleplayerOwner(player.gameProfile) || player.uuid == hostId) {
+                    "local"
+                } else {
+                    classifyVia(player.connection.remoteAddress)
+                }
+                val rtt = if (via == "P2P directa") p2pByName[player.gameProfile.name]?.rttMs else null
+                PlayerInfo(name = player.gameProfile.name, via = via, rttMs = rtt)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun classifyVia(remote: java.net.SocketAddress?): String {
+        if (remote !is InetSocketAddress) {
+            return "e4mc/túnel"
+        }
+        val addr: InetAddress = remote.address ?: return "Internet"
+        if (addr.isLoopbackAddress) {
+            // Our own P2P bridge also reaches the server over loopback: tell it apart from e4mc.
+            return if (dev.permalan.p2p.P2pBridgePorts.contains(remote.port)) "P2P directa" else "e4mc/túnel"
+        }
+        if (addr is Inet4Address && isTailscaleIpv4(addr)) {
+            return "Tailscale"
+        }
+        if (addr.isSiteLocalAddress || addr.isLinkLocalAddress || isIpv6Ula(addr)) {
+            return "LAN"
+        }
+        return "Internet"
+    }
+
+    private fun isTailscaleIpv4(addr: Inet4Address): Boolean {
+        val b = addr.address
+        if (b.size != 4) return false
+        val first = b[0].toInt() and 0xFF
+        val second = b[1].toInt() and 0xFF
+        return first == 100 && (second and 0xC0) == 64
+    }
+
+    private fun isIpv6Ula(addr: InetAddress): Boolean {
+        if (addr !is Inet6Address) return false
+        val b = addr.address
+        return b.isNotEmpty() && (b[0].toInt() and 0xFE) == 0xFC
+    }
+
+    private data class SnapshotState(
+        val session: HostSession?,
+        val server: IntegratedServer?,
+        val worldName: String?,
+        val transports: List<Transport>,
+        val provider: String?,
+        val p2pHost: P2pHost?,
+    )
+
+    private fun mergeP2pTransport(list: List<Transport>, p2p: Transport?): List<Transport> {
+        if (p2p == null) return list
+        val withoutP2p = list.filterNot { it.type == "p2p" }
+        return listOf(p2p) + withoutP2p
+    }
+
+    private fun formatP2pPeers(stats: List<P2pSessionStats>): List<String> =
+        stats.filter { it.connected }.map { s ->
+            val viaLabel = when (s.pathKind) {
+                "stun" -> "STUN"
+                "upnp" -> "UPnP"
+                "local6" -> "IPv6"
+                "local4" -> "LAN"
+                else -> "P2P"
+            }
+            val rtt = s.rttMs
+            if (rtt != null) {
+                Component.translatable("permalan.p2p.peer", s.peerName, viaLabel, rtt).string
+            } else {
+                Component.translatable("permalan.p2p.peer_no_rtt", s.peerName, viaLabel).string
+            }
+        }
+
+    private fun formatModSummary(items: List<String>, limit: Int): String {
+        val head = items.take(limit).joinToString(", ")
+        val remaining = items.size - limit
+        return if (remaining > 0) "$head (+$remaining)" else head
+    }
+
+    /**
+     * R3: while a server is still running for the lost lease, tell everyone (guests included) that
+     * the server is closing, then after a short delay disconnect the local client to a screen
+     * explaining what happened. Guests are dropped when the integrated server stops.
+     */
+    private fun kickToLeaseLostScreen(server: IntegratedServer?, worldName: String?, cloudId: String?) {
+        val srv = server ?: return
+        if (srv.isRunning) {
+            try {
+                srv.execute {
+                    val playerList = srv.playerList
+                    playerList?.broadcastSystemMessage(
+                        Component.translatable("permalan.host.lease_lost_kick"),
+                        false,
+                    )
+                }
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to broadcast lease-lost message: {}", e.message)
+            }
+        }
+        val mc = Minecraft.getInstance()
+        Thread({
+            try {
+                Thread.sleep(LEASE_LOST_KICK_DELAY_MILLIS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return@Thread
+            }
+            mc.execute {
+                if (mc.level == null) return@execute
+                val localServer = mc.isLocalServer
+                mc.level?.disconnect()
+                val screen = LeaseLostScreen(worldName, cloudId)
+                if (localServer) {
+                    mc.disconnect(screen)
+                } else {
+                    mc.disconnect()
+                    mc.setScreen(screen)
+                }
+            }
+        }, "PermaLAN-LeaseLost-Kick").apply { isDaemon = true }.start()
+    }
+
+    private fun showOverlay(component: Component) {
+        val mc = Minecraft.getInstance()
+        mc.execute {
+            if (mc.player != null) {
+                mc.gui.setOverlayMessage(component, false)
+            }
+        }
+    }
+
+    internal fun showChat(component: Component) {
+        val mc = Minecraft.getInstance()
+        mc.execute {
+            if (mc.player != null) {
+                mc.gui.chat.addMessage(component)
+            }
+        }
+    }
+
+    private fun buildInviteComponent(levelId: String, worldName: String): Component? {
+        val invite = PermaLanClient.store.inviteFor(levelId, worldName) ?: return null
+        val encoded = InviteCodec.encode(invite)
+        val copyBtn = Component.translatable("permalan.invite.copy").withStyle { style ->
+            style
+                .withColor(ChatFormatting.GREEN)
+                .withClickEvent(ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, encoded))
+                .withHoverEvent(
+                    HoverEvent(
+                        HoverEvent.Action.SHOW_TEXT,
+                        Component.translatable("permalan.invite.copy_hover"),
+                    ),
+                )
+        }
+        return Component.translatable("permalan.invite.ready")
+            .append(" ")
+            .append(copyBtn)
+    }
+
+    private fun mb(bytes: Long): String = String.format(Locale.ROOT, "%.1f", bytes / (1024.0 * 1024.0))
+}

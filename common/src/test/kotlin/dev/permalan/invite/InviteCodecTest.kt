@@ -1,0 +1,98 @@
+package dev.permalan.invite
+
+import org.junit.jupiter.api.Test
+import java.util.Base64
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class InviteCodecTest {
+
+    private val validUuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174000").toString()
+
+    @Test
+    fun `round trip dropbox and gscript invites`() {
+        val dropbox = Invite(
+            provider = "dropbox",
+            appKey = "app-key-123",
+            refreshToken = "refresh-tok-xyz",
+            cloudId = validUuid,
+            name = "Survival World",
+        )
+        val encodedDropbox = InviteCodec.encode(dropbox)
+        assertTrue(encodedDropbox.startsWith(InviteCodec.PREFIX))
+        assertEquals(dropbox, InviteCodec.decode(encodedDropbox))
+
+        val gscript = Invite(
+            provider = "gscript",
+            appKey = "https://script.google.com/macros/s/abc/exec",
+            refreshToken = "",
+            cloudId = validUuid.uppercase(),
+            name = "Friends Realm",
+        )
+        val encodedGscript = InviteCodec.encode(gscript)
+        assertEquals(gscript, InviteCodec.decode(encodedGscript))
+    }
+
+    @Test
+    fun `whitespace and newlines around token are tolerated`() {
+        val invite = Invite("dropbox", "key", "tok", validUuid, "My World")
+        val encoded = InviteCodec.encode(invite)
+        assertEquals(invite, InviteCodec.decode("  \n\t $encoded \r\n "))
+    }
+
+    @Test
+    fun `name is trimmed to 64 characters`() {
+        val longName = "x".repeat(80)
+        val invite = Invite("dropbox", "key", "tok", validUuid, longName)
+        val decoded = InviteCodec.decode(InviteCodec.encode(invite))
+        assertNotNull(decoded)
+        assertEquals(64, decoded.name.length)
+        assertEquals("x".repeat(64), decoded.name)
+    }
+
+    @Test
+    fun `invalid inputs return null`() {
+        assertNull(InviteCodec.decode(""))
+        assertNull(InviteCodec.decode("   \n  "))
+        assertNull(InviteCodec.decode("not an invite"))
+        assertNull(InviteCodec.decode("other1:abc"))
+        assertNull(InviteCodec.decode(InviteCodec.PREFIX))
+        assertNull(InviteCodec.decode(InviteCodec.PREFIX + "!!!not-base64!!!"))
+
+        val badJson = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("{not valid json".toByteArray(Charsets.UTF_8))
+        assertNull(InviteCodec.decode(InviteCodec.PREFIX + badJson))
+
+        val badProvider = Invite("onedrive", "key", "tok", validUuid, "World")
+        assertNull(InviteCodec.decode(InviteCodec.encode(badProvider)))
+
+        val badUuid = Invite("dropbox", "key", "tok", "not-a-uuid", "World")
+        assertNull(InviteCodec.decode(InviteCodec.encode(badUuid)))
+
+        val nonCanonicalUuid = Invite("dropbox", "key", "tok", "1-2-3-4-5", "World")
+        assertNull(InviteCodec.decode(InviteCodec.encode(nonCanonicalUuid)))
+
+        val blankAppKey = Invite("dropbox", "   ", "tok", validUuid, "World")
+        assertNull(InviteCodec.decode(InviteCodec.encode(blankAppKey)))
+
+        val blankDropboxToken = Invite("dropbox", "key", "", validUuid, "World")
+        assertNull(InviteCodec.decode(InviteCodec.encode(blankDropboxToken)))
+
+        val missingFields = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"provider":"dropbox","cloudId":"$validUuid"}""".toByteArray(Charsets.UTF_8))
+        assertNull(InviteCodec.decode(InviteCodec.PREFIX + missingFields))
+    }
+
+    @Test
+    fun `trimToInvite cuts leftover text before a pasted invite`() {
+        val code = InviteCodec.PREFIX + "abc"
+        assertEquals(code, InviteCodec.trimToInvite("localhost$code"))
+        assertEquals(code, InviteCodec.trimToInvite("  play.example.net:25565$code  "))
+        assertNull(InviteCodec.trimToInvite(code))
+        assertNull(InviteCodec.trimToInvite("localhost"))
+        assertNull(InviteCodec.trimToInvite(""))
+    }
+}

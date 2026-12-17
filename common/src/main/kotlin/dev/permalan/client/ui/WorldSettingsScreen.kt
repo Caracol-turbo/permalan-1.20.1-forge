@@ -1,0 +1,1042 @@
+package dev.permalan.client.ui
+
+import com.mojang.blaze3d.platform.NativeImage
+import dev.permalan.PermaLan
+import dev.permalan.cloud.CasResult
+import dev.permalan.cloud.StorageBackend
+import dev.permalan.skins.SkinService
+import dev.permalan.world.ServerAppearance
+import dev.permalan.world.WorldSettings
+import dev.permalan.world.WorldSettingsApplier
+import dev.permalan.world.WorldSettingsStore
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.AbstractWidget
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.CycleButton
+import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.components.MultiLineLabel
+import net.minecraft.client.gui.components.MultiLineTextWidget
+import net.minecraft.client.gui.components.Tooltip
+import net.minecraft.client.gui.components.tabs.GridLayoutTab
+import net.minecraft.client.gui.components.tabs.Tab
+import net.minecraft.client.gui.components.tabs.TabManager
+import net.minecraft.client.gui.components.tabs.TabNavigationBar
+import net.minecraft.client.gui.narration.NarrationElementOutput
+import net.minecraft.client.gui.navigation.ScreenRectangle
+import net.minecraft.client.gui.screens.FaviconTexture
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.server.IntegratedServer
+import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.level.storage.LevelResource
+import org.lwjgl.system.MemoryStack
+import org.lwjgl.system.MemoryUtil
+import org.lwjgl.util.tinyfd.TinyFileDialogs
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * World settings, split into vanilla tabbed pages (Access, Game, Skins, Cloud and Appearance).
+ *
+ * The whole widget tree lives in a coordinate space shifted up by [TITLE_BAND] so that the vanilla
+ * [TabNavigationBar] (which always arranges itself at y = 0) can sit under the screen title: widgets
+ * are rendered translated down by [TITLE_BAND] and mouse coordinates are translated up by the same
+ * amount. The background is drawn untranslated so the dimming covers the title band too.
+ */
+class WorldSettingsScreen(
+    private val parent: Screen?,
+    private val backend: StorageBackend?,
+    private val cloudId: String?,
+    private val server: IntegratedServer?,
+    private val editable: Boolean,
+) : PermaLanScreen(Component.translatable("permalan.settings.title")) {
+
+    private var loading: Boolean = true
+    private var loadStarted: Boolean = false
+    private var saving: Boolean = false
+    private var draft: WorldSettings = WorldSettings()
+    private var loadedEtag: String? = null
+    private var statusMessage: Component? = null
+    private var statusColor: Int = COLOR_INFO
+
+    // Pending appearance changes
+    private var pendingIcon: ByteArray? = null
+    private var iconCleared: Boolean = false
+    private var storedIconBytes: ByteArray? = null
+    private var iconBusy: Boolean = false
+
+    // Live preview texture for the server-list-like preview box
+    private var previewFavicon: FaviconTexture? = null
+    private var faviconSource: ByteArray? = null
+
+    // Tab state (the TabManager survives rebuildWidgets so the current page is kept)
+    private val tabManager = TabManager({ widget -> addRenderableWidget(widget) }, { widget -> removeWidget(widget) })
+    private var tabNavigationBar: TabNavigationBar? = null
+    private var tabsList: List<Tab> = emptyList()
+    private var selectedTabIndex: Int = 0
+
+    override fun init() {
+        if (!loadStarted) {
+            loadStarted = true
+            startAsyncLoad()
+        }
+        tabNavigationBar = null
+
+        val centerX = width / 2
+        val btnY = height - TITLE_BAND - 26
+
+        if (loading) {
+            addRenderableWidget(
+                Button.builder(Component.translatable("permalan.settings.cancel")) {
+                    onClose()
+                }.bounds(centerX - 75, btnY, 150, BUTTON_HEIGHT).build()
+            )
+            return
+        }
+
+        val canEdit = editable && !saving && backend != null && cloudId != null
+        val columnWidth = columnWidth()
+        val left = (width - columnWidth) / 2
+        val halfW = (columnWidth - FOOTER_GAP) / 2
+        val rightCol = left + halfW + FOOTER_GAP
+        val topOffset = if (editable) TAB_TOP_OFFSET_EDITABLE else TAB_TOP_OFFSET_READONLY
+
+        val tabs = listOf(
+            buildAccessTab(columnWidth, canEdit, topOffset),
+            buildGameTab(columnWidth, canEdit, topOffset),
+            buildSkinsTab(columnWidth, canEdit, topOffset),
+            buildCloudTab(columnWidth, canEdit, topOffset),
+            buildAppearanceTab(columnWidth, canEdit, topOffset),
+        )
+
+        val previous = tabManager.currentTab
+        val previousIndex = tabsList.indexOf(previous).let { if (it >= 0) it else selectedTabIndex }
+        tabsList = tabs
+
+        val bar = TabNavigationBar.builder(tabManager, width).addTabs(*tabs.toTypedArray()).build()
+        bar.setWidth(width)
+        bar.arrangeElements()
+        tabNavigationBar = bar
+        addRenderableWidget(bar)
+
+        val index = previousIndex.coerceIn(0, tabs.size - 1)
+        selectedTabIndex = index
+        tabManager.setCurrentTab(tabs[index], false)
+
+        val contentBottom = contentBottom() // widget coordinate of the footer top
+        tabManager.setTabArea(
+            ScreenRectangle(0, TAB_BAR_HEIGHT, width, (contentBottom - TAB_BAR_HEIGHT).coerceAtLeast(0))
+        )
+
+        // Bottom buttons (fixed in the footer)
+        if (editable) {
+            val saveBtn = Button.builder(Component.translatable("permalan.settings.save")) {
+                startAsyncSave()
+            }.bounds(left, btnY, halfW, BUTTON_HEIGHT).build()
+            saveBtn.active = canEdit
+            addRenderableWidget(saveBtn)
+
+            addRenderableWidget(
+                Button.builder(Component.translatable("permalan.settings.cancel")) {
+                    onClose()
+                }.bounds(rightCol, btnY, halfW, BUTTON_HEIGHT).build()
+            )
+        } else {
+            addRenderableWidget(
+                Button.builder(Component.translatable("permalan.settings.cancel")) {
+                    onClose()
+                }.bounds(centerX - 75, btnY, 150, BUTTON_HEIGHT).build()
+            )
+        }
+    }
+
+    override fun setInitialFocus() {
+        // Do not grab the keyboard on open (tabs and edit boxes stay unfocused until clicked).
+    }
+
+    override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        // Called from super.render while the widget pose is shifted down by TITLE_BAND; undo that shift
+        // so the vanilla background and the dimming fill cover the full physical screen.
+        guiGraphics.pose().pushPose()
+        guiGraphics.pose().translate(0.0f, -TITLE_BAND.toFloat(), 0.0f)
+        super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
+        guiGraphics.pose().popPose()
+    }
+
+    override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        guiGraphics.pose().pushPose()
+        guiGraphics.pose().translate(0.0f, TITLE_BAND.toFloat(), 0.0f)
+        super.render(guiGraphics, mouseX, mouseY - TITLE_BAND, partialTick)
+        guiGraphics.pose().popPose()
+
+        val centerX = width / 2
+        guiGraphics.drawCenteredString(font, title, centerX, 6, COLOR_TITLE)
+
+        if (loading) {
+            guiGraphics.drawCenteredString(
+                font,
+                Component.translatable("permalan.settings.loading"),
+                centerX,
+                height / 2 - font.lineHeight / 2,
+                0xAAAAAA,
+            )
+            return
+        }
+
+        if (!editable) {
+            guiGraphics.drawCenteredString(
+                font,
+                Component.translatable("permalan.settings.read_only"),
+                centerX,
+                TITLE_BAND + TAB_BAR_HEIGHT + 2,
+                COLOR_WARN,
+            )
+        }
+
+        val status = statusMessage
+        if (status != null) {
+            MultiLineLabel.create(font, columnWidth(), 2, status)
+                .renderCentered(guiGraphics, centerX, height - FOOTER_HEIGHT + 1, LINE_HEIGHT, statusColor)
+        }
+    }
+
+    override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean =
+        super.mouseClicked(mouseX, mouseY - TITLE_BAND, button)
+
+    override fun mouseReleased(mouseX: Double, mouseY: Double, button: Int): Boolean =
+        super.mouseReleased(mouseX, mouseY - TITLE_BAND, button)
+
+    override fun mouseDragged(mouseX: Double, mouseY: Double, button: Int, dragX: Double, dragY: Double): Boolean =
+        super.mouseDragged(mouseX, mouseY - TITLE_BAND, button, dragX, dragY)
+
+    override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean =
+        super.mouseScrolled(mouseX, mouseY - TITLE_BAND, scrollX, scrollY)
+
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        val bar = tabNavigationBar
+        if (bar != null && !loading && bar.keyPressed(keyCode)) return true
+        return super.keyPressed(keyCode, scanCode, modifiers)
+    }
+
+    override fun onClose() {
+        Minecraft.getInstance().setScreen(parent)
+    }
+
+    override fun removed() {
+        previewFavicon?.let {
+            try {
+                it.close()
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to release settings icon preview texture: {}", e.message)
+            }
+        }
+        previewFavicon = null
+        faviconSource = null
+        super.removed()
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Tabs
+    // ---------------------------------------------------------------------------------------------
+
+    private fun buildAccessTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
+        val rows = mutableListOf<List<Cell>>()
+
+        val onlineBtn = CycleButton.builder<Boolean> { allowNonPremium ->
+            Component.translatable(
+                if (allowNonPremium) "permalan.settings.online_mode.allow" else "permalan.settings.online_mode.disallow"
+            )
+        }.withValues(listOf(true, false))
+            .withInitialValue(!draft.onlineMode)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.online_mode"),
+            ) { _, allowNonPremium ->
+                draft = draft.copy(onlineMode = !allowNonPremium)
+            }
+        onlineBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.online_mode")))
+        onlineBtn.active = canEdit
+        rows.add(listOf(Cell(onlineBtn, 1)))
+
+        // Non-premium warning, wrapped to the column width (never overflows the screen).
+        val warning = DrawWidget(columnWidth, WARNING_HEIGHT) { g, x, y, w, _ ->
+            if (!draft.onlineMode) {
+                MultiLineLabel.create(
+                    font,
+                    w,
+                    2,
+                    Component.translatable("permalan.settings.online_mode.warning"),
+                ).renderCentered(g, x + w / 2, y, LINE_HEIGHT, COLOR_WARN)
+            }
+        }
+        rows.add(listOf(Cell(warning, 1)))
+
+        val whitelistBtn = yesNoBuilder()
+            .withInitialValue(draft.whitelistEnabled)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.whitelist"),
+            ) { _, enabled ->
+                draft = draft.copy(whitelistEnabled = enabled)
+            }
+        whitelistBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.whitelist")))
+        whitelistBtn.active = canEdit
+        rows.add(listOf(Cell(whitelistBtn, 1)))
+
+        val editWhitelistBtn = Button.builder(Component.translatable("permalan.settings.whitelist.edit")) {
+            Minecraft.getInstance().setScreen(
+                NameListScreen(
+                    parent = this,
+                    backend = backend,
+                    cloudId = cloudId,
+                    server = server,
+                    editable = editable && !saving,
+                    kind = NameListScreen.ListKind.WHITELIST,
+                    initialNames = draft.whitelist,
+                ) { updated ->
+                    draft = draft.copy(whitelist = updated)
+                }
+            )
+        }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
+        editWhitelistBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.whitelist.edit")))
+        editWhitelistBtn.active = !saving
+        rows.add(listOf(Cell(editWhitelistBtn, 1)))
+
+        val passwordsBtn = yesNoBuilder()
+            .withInitialValue(draft.passwordsEnabled)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.passwords"),
+            ) { _, enabled ->
+                draft = draft.copy(passwordsEnabled = enabled)
+            }
+        passwordsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.passwords")))
+        passwordsBtn.active = canEdit
+        rows.add(listOf(Cell(passwordsBtn, 1)))
+
+        if (editable) {
+            val resetPasswordsBtn = Button.builder(Component.translatable("permalan.settings.passwords_reset")) {
+                Minecraft.getInstance().setScreen(PasswordResetScreen(parent = this))
+            }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
+            resetPasswordsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.passwords_reset")))
+            resetPasswordsBtn.active = !saving
+            rows.add(listOf(Cell(resetPasswordsBtn, 1)))
+        }
+
+        return SettingsTab("permalan.settings.tab.access", 1, rows, topOffset)
+    }
+
+    private fun buildGameTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
+        val rows = mutableListOf<List<Cell>>()
+
+        val difficultyBtn = CycleButton.builder<String> { diff ->
+            Component.translatable("permalan.settings.difficulty.$diff")
+        }.withValues(WorldSettingsStore.VALID_DIFFICULTIES)
+            .withInitialValue(draft.difficulty)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.difficulty"),
+            ) { _, diff ->
+                draft = draft.copy(difficulty = diff)
+            }
+        difficultyBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.difficulty")))
+        difficultyBtn.active = canEdit
+        rows.add(listOf(Cell(difficultyBtn, 1)))
+
+        val gameModeBtn = CycleButton.builder<String> { mode ->
+            Component.translatable("permalan.settings.gamemode.$mode")
+        }.withValues(WorldSettingsStore.VALID_GAME_MODES)
+            .withInitialValue(draft.defaultGameMode)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.gamemode"),
+            ) { _, mode ->
+                draft = draft.copy(defaultGameMode = mode)
+            }
+        gameModeBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.gamemode")))
+        gameModeBtn.active = canEdit
+        rows.add(listOf(Cell(gameModeBtn, 1)))
+
+        val pvpBtn = yesNoBuilder()
+            .withInitialValue(draft.pvp)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.pvp"),
+            ) { _, pvp ->
+                draft = draft.copy(pvp = pvp)
+            }
+        pvpBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.pvp")))
+        pvpBtn.active = canEdit
+        rows.add(listOf(Cell(pvpBtn, 1)))
+
+        val commandsBtn = yesNoBuilder()
+            .withInitialValue(draft.commandsForPlayers)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.commands"),
+            ) { _, allowed ->
+                draft = draft.copy(commandsForPlayers = allowed)
+            }
+        commandsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.commands")))
+        commandsBtn.active = canEdit
+        rows.add(listOf(Cell(commandsBtn, 1)))
+
+        return SettingsTab("permalan.settings.tab.game", 1, rows, topOffset)
+    }
+
+    private fun buildSkinsTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
+        val rows = mutableListOf<List<Cell>>()
+
+        val skinsBtn = yesNoBuilder()
+            .withInitialValue(draft.skinsEnabled)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.skins"),
+            ) { _, enabled ->
+                draft = draft.copy(skinsEnabled = enabled)
+            }
+        skinsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.skins")))
+        skinsBtn.active = canEdit
+        rows.add(listOf(Cell(skinsBtn, 1)))
+
+        val autoSkinsBtn = yesNoBuilder()
+            .withInitialValue(draft.autoSkins)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.auto_skins"),
+            ) { _, enabled ->
+                draft = draft.copy(autoSkins = enabled)
+            }
+        autoSkinsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.auto_skins")))
+        autoSkinsBtn.active = canEdit
+        rows.add(listOf(Cell(autoSkinsBtn, 1)))
+
+        val skinCommandsBtn = yesNoBuilder()
+            .withInitialValue(draft.customSkinCommands)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.skin_commands"),
+            ) { _, allowed ->
+                draft = draft.copy(customSkinCommands = allowed)
+            }
+        skinCommandsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.skin_commands")))
+        skinCommandsBtn.active = canEdit
+        rows.add(listOf(Cell(skinCommandsBtn, 1)))
+
+        return SettingsTab("permalan.settings.tab.skins", 1, rows, topOffset)
+    }
+
+    private fun buildCloudTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
+        val rows = mutableListOf<List<Cell>>()
+
+        val intervalBtn = CycleButton.builder<Int> { minutes ->
+            Component.translatable("permalan.settings.upload_interval.value", minutes)
+        }.withValues(WorldSettingsStore.VALID_UPLOAD_INTERVALS)
+            .withInitialValue(draft.uploadIntervalMinutes)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.upload_interval"),
+            ) { _, minutes ->
+                draft = draft.copy(uploadIntervalMinutes = minutes)
+            }
+        intervalBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.upload_interval")))
+        intervalBtn.active = canEdit
+        rows.add(listOf(Cell(intervalBtn, 1)))
+
+        val priorityHostsBtn = Button.builder(Component.translatable("permalan.settings.priority_hosts")) {
+            Minecraft.getInstance().setScreen(
+                NameListScreen(
+                    parent = this,
+                    backend = backend,
+                    cloudId = cloudId,
+                    server = server,
+                    editable = editable && !saving,
+                    kind = NameListScreen.ListKind.PRIORITY_HOSTS,
+                    initialNames = draft.priorityHosts,
+                ) { updated ->
+                    draft = draft.copy(priorityHosts = updated)
+                }
+            )
+        }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
+        priorityHostsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.priority_hosts")))
+        priorityHostsBtn.active = !saving
+        rows.add(listOf(Cell(priorityHostsBtn, 1)))
+
+        return SettingsTab("permalan.settings.tab.cloud", 1, rows, topOffset)
+    }
+
+    private fun buildAppearanceTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
+        val columns = 3
+        val colW = ((columnWidth - 2 * COLUMN_GAP) / columns).coerceAtLeast(40)
+        val editW = 2 * colW + COLUMN_GAP
+        val rows = mutableListOf<List<Cell>>()
+
+        // Live preview styled like a server-list entry
+        val preview = DrawWidget(columnWidth, PREVIEW_HEIGHT) { g, x, y, w, h ->
+            drawPreview(g, x, y, w, h)
+        }
+        rows.add(listOf(Cell(preview, columns)))
+
+        val motd1Edit = EditBox(font, 0, 0, editW, BUTTON_HEIGHT, Component.translatable("permalan.settings.appearance.motd1"))
+        motd1Edit.setMaxLength(MOTD_MAX_RAW)
+        motd1Edit.setValue(draft.motdLine1)
+        motd1Edit.setResponder { value -> draft = draft.copy(motdLine1 = value) }
+        motd1Edit.setEditable(canEdit)
+        motd1Edit.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.motd")))
+        rows.add(listOf(Cell(motd1Edit, 2), Cell(motdCounterWidget(colW) { draft.motdLine1 }, 1)))
+
+        val motd2Edit = EditBox(font, 0, 0, editW, BUTTON_HEIGHT, Component.translatable("permalan.settings.appearance.motd2"))
+        motd2Edit.setMaxLength(MOTD_MAX_RAW)
+        motd2Edit.setValue(draft.motdLine2)
+        motd2Edit.setResponder { value -> draft = draft.copy(motdLine2 = value) }
+        motd2Edit.setEditable(canEdit)
+        motd2Edit.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.motd")))
+        rows.add(listOf(Cell(motd2Edit, 2), Cell(motdCounterWidget(colW) { draft.motdLine2 }, 1)))
+
+        val help = MultiLineTextWidget(0, 0, Component.translatable("permalan.settings.appearance.help"), font)
+            .setMaxWidth(columnWidth)
+            .setColor(COLOR_MUTED)
+        rows.add(listOf(Cell(help, columns)))
+
+        val chooseIconBtn = Button.builder(Component.translatable("permalan.settings.appearance.choose_icon")) {
+            startIconPickDialog()
+        }.bounds(0, 0, colW, BUTTON_HEIGHT).build()
+        chooseIconBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.appearance.choose_icon")))
+        chooseIconBtn.active = canEdit && !iconBusy
+
+        val worldIconBtn = Button.builder(Component.translatable("permalan.settings.appearance.use_world_icon")) {
+            startLoadWorldIcon()
+        }.bounds(0, 0, colW, BUTTON_HEIGHT).build()
+        worldIconBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.appearance.use_world_icon")))
+        worldIconBtn.active = canEdit && !iconBusy && server != null
+
+        val removeIconBtn = Button.builder(Component.translatable("permalan.settings.appearance.remove_icon")) {
+            pendingIcon = null
+            iconCleared = true
+        }.bounds(0, 0, colW, BUTTON_HEIGHT).build()
+        removeIconBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.appearance.remove_icon")))
+        removeIconBtn.active = canEdit && hasCustomIcon()
+
+        rows.add(listOf(Cell(chooseIconBtn, 1), Cell(worldIconBtn, 1), Cell(removeIconBtn, 1)))
+
+        return SettingsTab("permalan.settings.tab.appearance", columns, rows, topOffset)
+    }
+
+    private fun yesNoBuilder(): CycleButton.Builder<Boolean> =
+        CycleButton.builder<Boolean> { value ->
+            Component.translatable(if (value) "permalan.settings.yes" else "permalan.settings.no")
+        }.withValues(listOf(true, false))
+
+    private fun motdCounterWidget(width: Int, text: () -> String): DrawWidget =
+        DrawWidget(width, BUTTON_HEIGHT) { g, x, y, w, _ ->
+            val len = ServerAppearance.visibleLength(text())
+            val max = ServerAppearance.MAX_MOTD_VISIBLE
+            val label = Component.translatable("permalan.settings.appearance.counter", len, max)
+            val color = if (len > max) COLOR_ERROR else COLOR_MUTED
+            g.drawString(font, label, x + w - font.width(label), y + (BUTTON_HEIGHT - font.lineHeight) / 2 + 1, color, false)
+        }
+
+    private fun hasCustomIcon(): Boolean =
+        pendingIcon != null || (!iconCleared && (draft.iconHash != null || storedIconBytes != null))
+
+    private fun currentPreviewIcon(): ByteArray? =
+        pendingIcon ?: if (iconCleared) null else storedIconBytes
+
+    private fun previewWorldName(): String =
+        server?.worldData?.levelName?.takeIf { it.isNotBlank() }
+            ?: Component.translatable("permalan.settings.appearance.default_world_name").getString()
+
+    private fun previewIconLocation(): ResourceLocation {
+        val mc = Minecraft.getInstance()
+        val favicon = previewFavicon ?: FaviconTexture.forServer(mc.textureManager, PREVIEW_FAVICON_KEY)
+            .also { previewFavicon = it }
+        val bytes = currentPreviewIcon()
+        if (bytes !== faviconSource) {
+            faviconSource = bytes
+            if (bytes == null) {
+                favicon.clear()
+            } else {
+                try {
+                    favicon.upload(NativeImage.read(bytes))
+                } catch (e: Exception) {
+                    PermaLan.LOG.warn("Failed to decode settings icon preview: {}", e.message)
+                    favicon.clear()
+                }
+            }
+        }
+        return favicon.textureLocation()
+    }
+
+    private fun drawPreview(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int) {
+        g.fill(x, y, x + w, y + h, PREVIEW_BACKGROUND)
+        val border = COLOR_BORDER
+        g.fill(x, y, x + w, y + 1, border)
+        g.fill(x, y + h - 1, x + w, y + h, border)
+        g.fill(x, y, x + 1, y + h, border)
+        g.fill(x + w - 1, y, x + w, y + h, border)
+
+        val iconX = x + 4
+        val iconY = y + (h - 32) / 2
+        g.blit(previewIconLocation(), iconX, iconY, 0.0f, 0.0f, 32, 32, 32, 32)
+
+        val textX = x + 4 + 32 + 3
+        val maxTextWidth = (x + w - 5 - textX).coerceAtLeast(24)
+
+        val name = previewWorldName()
+        if (name.isNotEmpty()) {
+            font.split(Component.literal(name), maxTextWidth).firstOrNull()?.let {
+                g.drawString(font, it, textX, y + 4, COLOR_NAME, false)
+            }
+        }
+        if (draft.motdLine1.isNotEmpty()) {
+            font.split(ServerAppearance.formatMotd(draft.motdLine1), maxTextWidth).firstOrNull()?.let {
+                g.drawString(font, it, textX, y + 14, COLOR_MOTD, false)
+            }
+        }
+        if (draft.motdLine2.isNotEmpty()) {
+            font.split(ServerAppearance.formatMotd(draft.motdLine2), maxTextWidth).firstOrNull()?.let {
+                g.drawString(font, it, textX, y + 24, COLOR_MOTD, false)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Icon actions
+    // ---------------------------------------------------------------------------------------------
+
+    private fun startIconPickDialog() {
+        if (saving || iconBusy) return
+        iconBusy = true
+        val dialogTitle = Component.translatable("permalan.settings.appearance.choose_icon_title").getString()
+        val filterDesc = Component.translatable("permalan.settings.appearance.images_filter").getString()
+        updateStatus(Component.translatable("permalan.settings.appearance.choosing"), COLOR_INFO)
+        val mc = Minecraft.getInstance()
+        Thread({
+            var newIcon: ByteArray? = null
+            var resultStatus: Component? = null
+            var resultColor: Int = COLOR_INFO
+            try {
+                val path = MemoryStack.stackPush().use { stack ->
+                    val patterns = stack.pointers(
+                        MemoryUtil.memAddress(stack.UTF8("*.png")),
+                        MemoryUtil.memAddress(stack.UTF8("*.jpg")),
+                        MemoryUtil.memAddress(stack.UTF8("*.jpeg")),
+                    )
+                    TinyFileDialogs.tinyfd_openFileDialog(dialogTitle, null, patterns, filterDesc, false)
+                }
+                if (!path.isNullOrBlank()) {
+                    val bytes = Files.readAllBytes(Path.of(path))
+                    newIcon = ServerAppearance.normalizeIcon(bytes)
+                    resultStatus = Component.translatable("permalan.settings.appearance.icon_ok")
+                }
+            } catch (e: IllegalArgumentException) {
+                resultStatus = Component.translatable(
+                    "permalan.settings.appearance.icon_failed",
+                    e.message ?: e.javaClass.simpleName,
+                )
+                resultColor = COLOR_ERROR
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to use the chosen icon file: {}", e.message)
+                resultStatus = Component.translatable(
+                    "permalan.settings.appearance.icon_failed",
+                    e.message ?: e.javaClass.simpleName,
+                )
+                resultColor = COLOR_ERROR
+            }
+            mc.execute {
+                if (mc.screen !== this) return@execute
+                iconBusy = false
+                if (newIcon != null) {
+                    pendingIcon = newIcon
+                    iconCleared = false
+                }
+                updateStatus(resultStatus, resultColor)
+            }
+        }, "PermaLAN-Icon-Pick").apply { isDaemon = true }.start()
+    }
+
+    private fun startLoadWorldIcon() {
+        val srv = server ?: return
+        if (saving || iconBusy || !editable) return
+        iconBusy = true
+        val iconPath: Path? = try {
+            srv.getWorldPath(LevelResource.ICON_FILE)
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Failed to resolve world icon path: {}", e.message)
+            null
+        }
+        updateStatus(Component.translatable("permalan.settings.appearance.world_icon_loading"), COLOR_INFO)
+        val mc = Minecraft.getInstance()
+        Thread({
+            var newIcon: ByteArray? = null
+            var resultStatus: Component? = null
+            var resultColor: Int = COLOR_INFO
+            try {
+                if (iconPath == null || !Files.isRegularFile(iconPath)) {
+                    resultStatus = Component.translatable("permalan.settings.appearance.world_icon_missing")
+                    resultColor = COLOR_WARN
+                } else {
+                    newIcon = ServerAppearance.normalizeIcon(Files.readAllBytes(iconPath))
+                    resultStatus = Component.translatable("permalan.settings.appearance.icon_ok")
+                }
+            } catch (e: IllegalArgumentException) {
+                resultStatus = Component.translatable(
+                    "permalan.settings.appearance.icon_failed",
+                    e.message ?: e.javaClass.simpleName,
+                )
+                resultColor = COLOR_ERROR
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to read world icon: {}", e.message)
+                resultStatus = Component.translatable(
+                    "permalan.settings.appearance.icon_failed",
+                    e.message ?: e.javaClass.simpleName,
+                )
+                resultColor = COLOR_ERROR
+            }
+            mc.execute {
+                if (mc.screen !== this) return@execute
+                iconBusy = false
+                if (newIcon != null) {
+                    pendingIcon = newIcon
+                    iconCleared = false
+                }
+                updateStatus(resultStatus, resultColor)
+            }
+        }, "PermaLAN-Icon-World").apply { isDaemon = true }.start()
+    }
+
+    private fun updateStatus(message: Component?, color: Int) {
+        statusMessage = message
+        statusColor = color
+        rebuildWidgets()
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Async load / save
+    // ---------------------------------------------------------------------------------------------
+
+    private fun startAsyncLoad() {
+        val b = backend
+        val id = cloudId
+        if (b == null || id == null) {
+            loading = false
+            statusMessage = Component.translatable("permalan.settings.unavailable")
+            statusColor = COLOR_ERROR
+            return
+        }
+        val mc = Minecraft.getInstance()
+        Thread({
+            try {
+                val (settings, etag) = WorldSettingsStore.read(b, id)
+                cacheSettings(id, settings)
+                mc.execute {
+                    if (mc.screen !== this) return@execute
+                    draft = settings
+                    loadedEtag = etag
+                    pendingIcon = null
+                    iconCleared = false
+                    storedIconBytes = null
+                    loading = false
+                    rebuildWidgets()
+                    loadStoredIcon(settings)
+                }
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to load world settings: {}", e.message)
+                mc.execute {
+                    if (mc.screen !== this) return@execute
+                    loading = false
+                    statusMessage = Component.translatable(
+                        "permalan.settings.load_failed",
+                        e.message ?: e.javaClass.simpleName,
+                    )
+                    statusColor = COLOR_ERROR
+                    rebuildWidgets()
+                }
+            }
+        }, "PermaLAN-Settings-Load").apply { isDaemon = true }.start()
+    }
+
+    /** Loads the stored world icon bytes for the live preview (may download once). Never blocks the render thread. */
+    private fun loadStoredIcon(settings: WorldSettings) {
+        val b = backend ?: return
+        val id = cloudId ?: return
+        val hash = settings.iconHash ?: return
+        val mc = Minecraft.getInstance()
+        val gameDir = mc.gameDirectory.toPath()
+        Thread({
+            val bytes = try {
+                ServerAppearance.iconFor(b, id, hash, gameDir)
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to load world icon: {}", e.message)
+                null
+            }
+            mc.execute {
+                if (mc.screen !== this) return@execute
+                if (draft.iconHash == hash && pendingIcon == null && !iconCleared) {
+                    storedIconBytes = bytes
+                }
+            }
+        }, "PermaLAN-Icon-Load").apply { isDaemon = true }.start()
+    }
+
+    private fun startAsyncSave() {
+        val b = backend ?: return
+        val id = cloudId ?: return
+        if (!editable || saving) return
+
+        if (ServerAppearance.visibleLength(draft.motdLine1) > ServerAppearance.MAX_MOTD_VISIBLE) {
+            statusMessage = Component.translatable("permalan.settings.appearance.too_long", 1)
+            statusColor = COLOR_ERROR
+            rebuildWidgets()
+            return
+        }
+        if (ServerAppearance.visibleLength(draft.motdLine2) > ServerAppearance.MAX_MOTD_VISIBLE) {
+            statusMessage = Component.translatable("permalan.settings.appearance.too_long", 2)
+            statusColor = COLOR_ERROR
+            rebuildWidgets()
+            return
+        }
+
+        saving = true
+        statusMessage = Component.translatable("permalan.settings.saving")
+        statusColor = COLOR_INFO
+        rebuildWidgets()
+
+        val toSaveBase = WorldSettingsStore.normalize(draft)
+        val iconToUpload = pendingIcon
+        val clearIcon = iconCleared
+        val expectedEtag = loadedEtag
+        val mc = Minecraft.getInstance()
+
+        Thread({
+            try {
+                var toSave = toSaveBase
+                var uploaded: ByteArray? = null
+                if (iconToUpload != null) {
+                    val hash = ServerAppearance.uploadIcon(b, id, iconToUpload)
+                    toSave = toSave.copy(iconHash = hash)
+                    uploaded = iconToUpload
+                } else if (clearIcon) {
+                    toSave = toSave.copy(iconHash = null)
+                }
+                val finalToSave = toSave
+
+                when (val result = WorldSettingsStore.write(b, id, finalToSave, expectedEtag)) {
+                    is CasResult.Ok -> {
+                        cacheSettings(id, finalToSave)
+                        val srv = server
+                        if (srv != null && !srv.isStopped) {
+                            srv.execute {
+                                val unresolved = WorldSettingsApplier.apply(srv, finalToSave)
+                                SkinService.applySettings(srv, finalToSave)
+                                mc.execute {
+                                    if (mc.screen !== this) return@execute
+                                    saving = false
+                                    draft = finalToSave
+                                    loadedEtag = result.etag
+                                    pendingIcon = null
+                                    iconCleared = false
+                                    if (uploaded != null) {
+                                        storedIconBytes = uploaded
+                                    } else if (finalToSave.iconHash == null) {
+                                        storedIconBytes = null
+                                    }
+                                    if (unresolved.isNotEmpty()) {
+                                        statusMessage = Component.translatable(
+                                            "permalan.settings.whitelist.unresolved",
+                                            unresolved.joinToString(", "),
+                                        )
+                                        statusColor = COLOR_WARN
+                                        rebuildWidgets()
+                                    } else {
+                                        mc.setScreen(parent)
+                                    }
+                                }
+                            }
+                        } else {
+                            mc.execute {
+                                if (mc.screen !== this) return@execute
+                                saving = false
+                                draft = finalToSave
+                                loadedEtag = result.etag
+                                pendingIcon = null
+                                iconCleared = false
+                                if (uploaded != null) {
+                                    storedIconBytes = uploaded
+                                } else if (finalToSave.iconHash == null) {
+                                    storedIconBytes = null
+                                }
+                                mc.setScreen(parent)
+                            }
+                        }
+                    }
+                    is CasResult.Conflict -> {
+                        val (reloaded, newEtag) = WorldSettingsStore.read(b, id)
+                        cacheSettings(id, reloaded)
+                        mc.execute {
+                            if (mc.screen !== this) return@execute
+                            draft = reloaded
+                            loadedEtag = newEtag
+                            saving = false
+                            storedIconBytes = null
+                            statusMessage = Component.translatable("permalan.settings.conflict")
+                            statusColor = COLOR_WARN
+                            rebuildWidgets()
+                            if (pendingIcon == null && !iconCleared) loadStoredIcon(reloaded)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to save world settings: {}", e.message)
+                mc.execute {
+                    if (mc.screen !== this) return@execute
+                    saving = false
+                    statusMessage = Component.translatable(
+                        "permalan.settings.save_failed",
+                        e.message ?: e.javaClass.simpleName,
+                    )
+                    statusColor = COLOR_ERROR
+                    rebuildWidgets()
+                }
+            }
+        }, "PermaLAN-Settings-Save").apply { isDaemon = true }.start()
+    }
+
+    private fun cacheSettings(cloudId: String?, settings: WorldSettings) {
+        if (cloudId == null) return
+        try {
+            WorldSettingsStore.writeCache(Minecraft.getInstance().gameDirectory.toPath(), cloudId, settings)
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Failed to write world settings cache: {}", e.message)
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Layout helpers
+    // ---------------------------------------------------------------------------------------------
+
+    private fun columnWidth(): Int = COLUMN_WIDTH.coerceAtMost(width - 20).coerceAtLeast(160)
+
+    /** Widget-coordinate Y of the footer top (the footer occupies the bottom [FOOTER_HEIGHT] of the screen). */
+    private fun contentBottom(): Int = height - TITLE_BAND - FOOTER_HEIGHT
+
+    /** Usable height of the tab content area in widget coordinates. */
+    private fun contentAreaHeight(): Int =
+        (height - TITLE_BAND - FOOTER_HEIGHT - TAB_BAR_HEIGHT).coerceAtLeast(0)
+
+    private class Cell(val widget: AbstractWidget, val span: Int)
+
+    /** Passive widget that draws itself through a lambda (labels, counters, the server-list preview). */
+    private class DrawWidget(
+        width: Int,
+        height: Int,
+        private val drawer: (GuiGraphics, Int, Int, Int, Int) -> Unit,
+    ) : AbstractWidget(0, 0, width, height, Component.empty()) {
+        init {
+            active = false
+        }
+
+        override fun renderWidget(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+            drawer.invoke(guiGraphics, x, y, width, height)
+        }
+
+        override fun updateWidgetNarration(narrationElementOutput: NarrationElementOutput) {
+        }
+    }
+
+    /**
+     * A [GridLayoutTab] whose rows are laid out top-down under the tab bar instead of at vanilla's
+     * fixed 16.7% vertical alignment. Row spacing shrinks on short windows so every tab fits at
+     * 720p and 1080p GUI scales.
+     */
+    private inner class SettingsTab(
+        titleKey: String,
+        private val columns: Int,
+        rows: List<List<Cell>>,
+        private val topOffset: Int,
+    ) : GridLayoutTab(Component.translatable(titleKey)) {
+
+        init {
+            val available = contentAreaHeight() - topOffset
+            val gaps = (rows.size - 1).coerceAtLeast(0)
+            val base = rows.sumOf { row -> row.maxOfOrNull { it.widget.height } ?: 0 }
+            val spacing = SPACING_CANDIDATES.firstOrNull { s -> base + gaps * s <= available } ?: 0
+            layout.rowSpacing(spacing)
+            if (columns > 1) layout.columnSpacing(COLUMN_GAP)
+            for ((r, row) in rows.withIndex()) {
+                var col = 0
+                for (cell in row) {
+                    layout.addChild(cell.widget, r, col, 1, cell.span)
+                    col += cell.span
+                }
+            }
+        }
+
+        override fun doLayout(rectangle: ScreenRectangle) {
+            layout.arrangeElements()
+            layout.setX((width - layout.width) / 2)
+            layout.setY(rectangle.top() + topOffset)
+        }
+    }
+
+    private companion object {
+        private const val COLUMN_WIDTH = 360
+        private const val FOOTER_GAP = 8
+        private const val COLUMN_GAP = 6
+        private const val BUTTON_HEIGHT = 20
+        private const val LINE_HEIGHT = 10
+        private const val WARNING_HEIGHT = 20
+        private const val PREVIEW_HEIGHT = 42
+        private const val MOTD_MAX_RAW = 200
+        private const val TITLE_BAND = 20
+        private const val TAB_BAR_HEIGHT = 24
+        private const val FOOTER_HEIGHT = 50
+        private const val TAB_TOP_OFFSET_EDITABLE = 6
+        private const val TAB_TOP_OFFSET_READONLY = 16
+        private const val PREVIEW_FAVICON_KEY = "permalan-settings-preview"
+        private val SPACING_CANDIDATES = intArrayOf(8, 6, 4, 2, 0)
+        private const val COLOR_TITLE = 0xFFFFFF
+        private const val COLOR_NAME = 0xFFFFFF
+        private const val COLOR_MOTD = -8355712 // 0xFF808080, the vanilla server-list MOTD gray
+        private const val COLOR_MUTED = 0xA0A0A0
+        private const val COLOR_BORDER = 0xFF3A3A3A.toInt()
+        private const val PREVIEW_BACKGROUND = 0x66000000
+        private const val COLOR_INFO = 0xFFFFFF
+        private const val COLOR_WARN = 0xFFFF55
+        private const val COLOR_ERROR = 0xFF5555
+    }
+}

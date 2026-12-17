@@ -1,0 +1,116 @@
+package dev.permalan.config
+
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PermaLanStoreTest {
+
+    @field:TempDir
+    lateinit var root: Path
+
+    @Test
+    fun accountRoundTrip() {
+        val store = PermaLanStore(root)
+        assertEquals(emptyList(), store.accounts())
+
+        val added = store.addAccount("dropbox", "abcdefghij12345", "tok-1", "Dropbox")
+        val listed = store.accounts()
+        assertEquals(listOf(added), listed)
+        assertEquals(added, store.account(added.id))
+        assertNull(store.account("missing-id"))
+
+        val reloaded = PermaLanStore(root)
+        assertEquals(listOf(added), reloaded.accounts())
+        assertEquals(added, reloaded.account(added.id))
+    }
+
+    @Test
+    fun addAccountSameAppKeyReplacesTokenAndKeepsId() {
+        val store = PermaLanStore(root)
+        val first = store.addAccount("dropbox", "abcdefghij12345", "tok-1", "Dropbox")
+        val second = store.addAccount("dropbox", "abcdefghij12345", "tok-2", "Dropbox Work")
+
+        assertEquals(first.id, second.id)
+        assertEquals("tok-2", second.refreshToken)
+        assertEquals("Dropbox Work", second.label)
+        assertEquals(listOf(second), store.accounts())
+    }
+
+    @Test
+    fun bindBindingAndUnbind() {
+        val store = PermaLanStore(root)
+        assertNull(store.binding("MyWorld"))
+
+        val created = store.bind("MyWorld", "acc-123")
+        assertEquals("MyWorld", created.levelId)
+        assertEquals("acc-123", created.accountId)
+
+        val loaded = store.binding("MyWorld")
+        assertNotNull(loaded)
+        assertEquals(created, loaded)
+
+        assertTrue(store.unbind("MyWorld"))
+        assertNull(store.binding("MyWorld"))
+        assertFalse(store.unbind("MyWorld"))
+    }
+
+    @Test
+    fun distinctLevelIdsDoNotCollide() {
+        val store = PermaLanStore(root)
+        store.bind("Mundo nuevo", "acc-1")
+        store.bind("Mundo/nuevo", "acc-2")
+
+        val b1 = store.binding("Mundo nuevo")
+        val b2 = store.binding("Mundo/nuevo")
+        assertNotNull(b1)
+        assertNotNull(b2)
+        assertEquals("acc-1", b1.accountId)
+        assertEquals("acc-2", b2.accountId)
+
+        val worldFiles = Files.list(root.resolve("worlds")).use { it.toList() }
+        assertEquals(2, worldFiles.size)
+        assertNotEquals(worldFiles[0].fileName, worldFiles[1].fileName)
+    }
+
+    @Test
+    fun corruptAccountsJsonReturnsEmptyList() {
+        Files.writeString(root.resolve("accounts.json"), "{not valid json")
+        val store = PermaLanStore(root)
+        assertEquals(emptyList(), store.accounts())
+    }
+
+    @Test
+    fun ensureCloudIdAssignsAndPersistsForLegacyBinding() {
+        val store = PermaLanStore(root)
+        assertNull(store.ensureCloudId("MissingWorld"))
+
+        val bound = store.bind("FreshWorld", "acc-1")
+        assertNotNull(bound.cloudId)
+        assertEquals(bound, store.ensureCloudId("FreshWorld"))
+
+        // Write a legacy binding without cloudId
+        val worldsDir = root.resolve("worlds")
+        val existingFile = Files.list(worldsDir).use { it.findFirst().orElseThrow() }
+        Files.writeString(
+            existingFile,
+            """{"levelId":"FreshWorld","accountId":"acc-1","enabledAt":12345}""",
+        )
+        val legacy = store.binding("FreshWorld")
+        assertNotNull(legacy)
+        assertNull(legacy.cloudId)
+
+        val upgraded = store.ensureCloudId("FreshWorld")
+        assertNotNull(upgraded)
+        assertNotNull(upgraded.cloudId)
+        assertEquals(upgraded, store.binding("FreshWorld"))
+        assertEquals(upgraded, store.ensureCloudId("FreshWorld"))
+    }
+}

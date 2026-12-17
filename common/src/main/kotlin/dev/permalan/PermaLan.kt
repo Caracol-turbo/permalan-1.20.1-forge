@@ -1,0 +1,71 @@
+package dev.permalan
+
+import org.slf4j.LoggerFactory
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.function.Supplier
+
+object PermaLan {
+    const val MOD_ID = "permalan"
+    val LOG = LoggerFactory.getLogger("PermaLAN")
+
+    val CLIENT_ONLY_MODS = setOf(
+        // Network/performance mods that are optional on each side (never required by the world).
+        "krypton",
+        "e4mc", "e4mc_minecraft",
+        "sodium", "iris", "embeddium", "oculus", "rubidium", "modmenu",
+        "xaerominimap", "xaerominimapfair", "xaeroworldmap", "journeymap",
+        "betterf3", "entityculling", "immediatelyfast", "lambdynlights",
+        "dynamiclights", "continuity", "indium", "reeses-sodium-options",
+        "sodium-extra", "controlling", "mousetweaks", "appleskin", "jade",
+        "wthit", "emi", "jei", "rei", "roughlyenoughitems", "skinlayers3d",
+        "notenoughanimations", "fpsreducer", "cullleaves", "zoomify",
+        "ok_zoomer", "shulkerboxtooltip", "inventoryprofilesnext",
+        "itemscroller", "tweakeroo", "minihud", "litematica", "malilib",
+        "worldedit-cui", "replaymod", "voicechat",
+        // Menu mods (their packets are optional; a guest without them can still join).
+        "dreamsmenu"
+    )
+
+    @JvmStatic
+    var modListProvider: () -> List<String> = { emptyList() }
+
+    @JvmField
+    var nestedModIdsProvider: () -> Set<String> = { emptySet() }
+
+    @JvmStatic
+    fun setModList(supplier: Supplier<List<String>>) {
+        modListProvider = { supplier.get() }
+    }
+
+    fun nestedModIds(): Set<String> = try {
+        nestedModIdsProvider()
+    } catch (e: Exception) {
+        emptySet()
+    }
+
+    /** This mod's own version (from the loader), e.g. "1.0.1"; "?" if unknown. */
+    @JvmField
+    var versionProvider: () -> String? = { null }
+
+    fun modVersion(): String = try {
+        versionProvider() ?: modListProvider().firstOrNull { it.substringBefore('@') == MOD_ID }?.substringAfter('@') ?: "?"
+    } catch (_: Exception) {
+        "?"
+    }
+
+    fun worldModList(): List<String> = modListProvider().filter { entry ->
+        val id = entry.substringBefore('@')
+        id != "java" && id !in CLIENT_ONLY_MODS
+    }
+
+    fun init(platform: String) {
+        LOG.info("PermaLAN init on {}", platform)
+    }
+
+    fun modsHash(): String {
+        val joined = modListProvider().sorted().joinToString("\n")
+        val digest = MessageDigest.getInstance("SHA-256").digest(joined.toByteArray(StandardCharsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+}

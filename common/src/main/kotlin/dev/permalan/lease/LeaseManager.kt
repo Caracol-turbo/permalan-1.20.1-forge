@@ -1,0 +1,244 @@
+package dev.permalan.lease
+
+import dev.permalan.cloud.CasResult
+import dev.permalan.cloud.StorageBackend
+
+sealed class LeaseStatus {
+    object Absent : LeaseStatus()
+    data class Alive(val lease: Lease) : LeaseStatus()      // HOSTING or STARTING and heartbeat fresh
+    data class Expired(val lease: Lease) : LeaseStatus()    // expired HOSTING, or expired HANDOFF
+    data class Handoff(val lease: Lease) : LeaseStatus()    // HANDOFF and fresh
+    data class Idle(val lease: Lease) : LeaseStatus()
+}
+
+sealed class AcquireResult {
+    data class Acquired(val lease: Lease) : AcquireResult()
+    data class HeldBy(val lease: Lease) : AcquireResult()
+    object LostRace : AcquireResult()          // CAS conflict: someone wrote in between; caller may re-check status
+}
+
+class LeaseManager(
+    private val backend: StorageBackend,
+    private val leasePath: String,               // e.g. "<worldId>/lease.json"
+    private val self: Holder,
+    private val ttlMillis: Long = 120_000,
+    private val clock: () -> Long = { backend.serverTimeMillis() },
+) {
+    private var heldLease: Lease? = null
+    private var heldEtag: String? = null
+
+    val currentLease: Lease?
+        get() = heldLease
+
+    @Synchronized
+    fun status(): LeaseStatus {
+        val v = backend.readSmall(leasePath) ?: return LeaseStatus.Absent
+        return classify(LeaseJson.fromJson(v.bytes))
+    }
+
+    @Synchronized
+    fun tryAcquire(transports: List<Transport>, modsHash: String, mcVersion: String): AcquireResult =
+        acquire(transports, LeaseState.HOSTING, modsHash, mcVersion)
+
+    @Synchronized
+    fun claimForStart(modsHash: String, mcVersion: String): AcquireResult =
+        acquire(emptyList(), LeaseState.STARTING, modsHash, mcVersion)
+
+    private fun acquire(
+        transports: List<Transport>,
+        state: LeaseState,
+        modsHash: String,
+        mcVersion: String,
+    ): AcquireResult {
+        val now = clock()
+        val v = backend.readSmall(leasePath)
+        if (v == null) {
+            val lease = Lease(
+                epoch = 1,
+                head = null,
+                holder = self,
+                state = state,
+                handoffTo = null,
+                transports = transports,
+                heartbeatMillis = now,
+                modsHash = modsHash,
+                mcVersion = mcVersion,
+                hostingSinceMillis = if (state == LeaseState.HOSTING) now else null,
+                startPhase = null,
+                startProgress = null,
+            )
+            return when (val r = backend.writeIfMatch(leasePath, LeaseJson.toJson(lease), null)) {
+                is CasResult.Ok -> {
+                    heldLease = lease
+                    heldEtag = r.etag
+                    AcquireResult.Acquired(lease)
+                }
+                is CasResult.Conflict -> AcquireResult.LostRace
+            }
+        }
+        val current = LeaseJson.fromJson(v.bytes)
+        val allowed = when (classify(current)) {
+            is LeaseStatus.Idle -> true
+            is LeaseStatus.Expired -> true
+            is LeaseStatus.Handoff -> current.handoffTo?.id == self.id
+            else -> false
+        } || current.holder?.id == self.id
+        if (!allowed) return AcquireResult.HeldBy(current)
+
+        val next = current.copy(
+            epoch = current.epoch + 1,
+            head = current.head,
+            holder = self,
+            state = state,
+            handoffTo = null,
+            transports = transports,
+            heartbeatMillis = now,
+            modsHash = modsHash,
+            mcVersion = mcVersion,
+            hostingSinceMillis = if (state == LeaseState.HOSTING) now else current.hostingSinceMillis,
+            startPhase = null,
+            startProgress = null,
+        )
+        return when (val r = backend.writeIfMatch(leasePath, LeaseJson.toJson(next), v.etag)) {
+            is CasResult.Ok -> {
+                heldLease = next
+                heldEtag = r.etag
+                AcquireResult.Acquired(next)
+            }
+            is CasResult.Conflict -> {
+                heldLease = null
+                heldEtag = null
+                AcquireResult.LostRace
+            }
+        }
+    }
+
+    @Synchronized
+    fun heartbeat(transports: List<Transport>? = null): Boolean {
+        val held = heldLease ?: return false
+        val v = backend.readSmall(leasePath)
+        if (v == null) {
+            forget()
+            return false
+        }
+        val current = LeaseJson.fromJson(v.bytes)
+        if (current.epoch != held.epoch || current.holder?.id != self.id) {
+            forget()
+            return false
+        }
+        val next = current.copy(
+            heartbeatMillis = clock(),
+            transports = transports ?: current.transports,
+            startPhase = if (current.state == LeaseState.HOSTING) null else current.startPhase,
+            startProgress = if (current.state == LeaseState.HOSTING) null else current.startProgress,
+        )
+        return writeCas(next, v.etag)
+    }
+
+    /**
+     * Publishes how far the caller's claimed start is (downloading / confirming / opening), refreshing the
+     * heartbeat at the same time. Returns false when the lease is no longer held by this manager.
+     */
+    @Synchronized
+    fun setStartPhase(phase: String?, progress: Int?): Boolean {
+        val held = heldLease ?: return false
+        val v = backend.readSmall(leasePath)
+        if (v == null) {
+            forget()
+            return false
+        }
+        val current = LeaseJson.fromJson(v.bytes)
+        if (current.epoch != held.epoch || current.holder?.id != self.id) {
+            forget()
+            return false
+        }
+        val next = current.copy(
+            startPhase = phase,
+            startProgress = progress?.coerceIn(0, 100),
+            heartbeatMillis = clock(),
+        )
+        return writeCas(next, v.etag)
+    }
+
+    @Synchronized
+    fun commitHead(newHead: String): Boolean {
+        val held = heldLease ?: return false
+        val v = backend.readSmall(leasePath)
+        if (v == null) {
+            forget()
+            return false
+        }
+        val current = LeaseJson.fromJson(v.bytes)
+        if (current.epoch != held.epoch || current.holder?.id != self.id) {
+            forget()
+            return false
+        }
+        val next = current.copy(head = newHead, heartbeatMillis = clock())
+        return writeCas(next, v.etag)
+    }
+
+    @Synchronized
+    fun release(handoffTo: Holder? = null): Boolean {
+        val held = heldLease ?: return false
+        val v = backend.readSmall(leasePath)
+        if (v == null) {
+            forget()
+            return false
+        }
+        val current = LeaseJson.fromJson(v.bytes)
+        if (current.epoch != held.epoch || current.holder?.id != self.id) {
+            forget()
+            return false
+        }
+        val next = current.copy(
+            state = if (handoffTo != null) LeaseState.HANDOFF else LeaseState.IDLE,
+            handoffTo = handoffTo,
+            heartbeatMillis = clock(),
+            startPhase = null,
+            startProgress = null,
+        )
+        return when (val r = backend.writeIfMatch(leasePath, LeaseJson.toJson(next), v.etag)) {
+            is CasResult.Ok -> {
+                forget()
+                true
+            }
+            is CasResult.Conflict -> false
+        }
+    }
+
+    private fun writeCas(next: Lease, expectedEtag: String): Boolean {
+        return when (val r = backend.writeIfMatch(leasePath, LeaseJson.toJson(next), expectedEtag)) {
+            is CasResult.Ok -> {
+                heldLease = next
+                heldEtag = r.etag
+                true
+            }
+            is CasResult.Conflict -> {
+                // A retried write whose first attempt landed (response lost) reports Conflict
+                // against our own data: accept it if the stored lease is exactly what we wrote.
+                val stored = try { backend.readSmall(leasePath) } catch (_: Exception) { null }
+                if (stored != null && runCatching { LeaseJson.fromJson(stored.bytes) }.getOrNull() == next) {
+                    heldLease = next
+                    heldEtag = stored.etag
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    private fun classify(lease: Lease): LeaseStatus {
+        val fresh = clock() - lease.heartbeatMillis <= ttlMillis
+        return when (lease.state) {
+            LeaseState.HOSTING, LeaseState.STARTING -> if (fresh) LeaseStatus.Alive(lease) else LeaseStatus.Expired(lease)
+            LeaseState.HANDOFF -> if (fresh) LeaseStatus.Handoff(lease) else LeaseStatus.Expired(lease)
+            LeaseState.IDLE -> LeaseStatus.Idle(lease)
+        }
+    }
+
+    private fun forget() {
+        heldLease = null
+        heldEtag = null
+    }
+}

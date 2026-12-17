@@ -1,0 +1,126 @@
+# PermaLAN
+
+[![Minecraft 1.21.1](https://img.shields.io/badge/Minecraft-1.21.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+> A singleplayer world that stays online with your friends: hosted by whoever is playing, saved in your own cloud.
+
+**Español:** [README.es.md](README.es.md)
+
+## Why
+
+Running a Minecraft server for a few friends usually means renting a host, forwarding ports, or at least swapping IP addresses whenever someone's connection changes. PermaLAN turns a normal singleplayer/LAN world into a **permanent world** stored in your own cloud storage. Whoever is playing hosts it; when the host leaves, another online player takes over. There is no server to rent and no IP to exchange: friends join with a single invite code.
+
+## Features
+
+- ☁️ **Your cloud, not ours.** The world lives in your own Dropbox, Google Drive (through a Google Apps Script bridge) or any S3-compatible bucket such as Cloudflare R2. No central server: the mod never talks to a server of ours.
+- 🔁 **Automatic handoff.** When the host leaves, the world is uploaded and another online player is offered "keep playing?" and becomes the new host.
+- 🔗 **Invite codes instead of IPs.** The host shares a code starting with `permalan1:`. Friends paste it in **Multiplayer → Direct Connection** or **Add Server**. Permanent worlds leave the Singleplayer list and appear in the server list.
+- 📦 **Incremental uploads.** Only changed chunks are uploaded, periodically (every 5, 10 or 15 minutes, a world setting) and on exit. Distant Horizons LOD cache files are not uploaded.
+- 🛰️ **Several connection paths.** Direct first (LAN, UPnP or a shared VPN), then P2P hole punching, then e4mc if the host has it installed.
+- 🪪 **Stable player identities.** Each player keeps one identity per world: the host's own data is never given to the next host, and offline/cracked accounts keep their inventory.
+- 🔐 **Optional player passwords.** Per world, off by default and recommended when the world allows non-premium accounts.
+- 🎨 **Skins and player heads.** Skins are synced between players, and the Tab list shows player heads.
+- 🧩 **Mod check.** Before joining, the guest's mod list is compared with the world's.
+- 🖼️ **Server appearance.** Give your world a custom two-line MOTD with colors and its own server-list icon.
+- ⚙️ **World settings.** Stored with the world in the cloud and managed by the current host: online/offline mode, whitelist, difficulty, default game mode, PvP, commands for players, upload interval and preferred hosts.
+- ⚠️ **Mod warnings on the title screen.** See [Compatibility notes](#compatibility-notes).
+- 🗂️ **Local backups, managed.** When a download replaces your local copy (or PermaLAN saves unsynced progress or removes mods), the old copy goes to **PermaLAN backups** (Singleplayer, or the in-game PermaLAN menu): recover it as a Singleplayer world, keep it, delete it, or let it auto-delete after 15 days (7–90 or never).
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Host plays"] --> B["World uploads to the cloud"]
+    B --> C["Host leaves"]
+    C --> D["Another online player is offered<br/>'keep playing?' and takes over"]
+    D --> A
+    E["Friends join with the invite code"] --> A
+```
+
+Whoever is playing hosts the world. While playing, the world is uploaded incrementally to the cloud folder (periodically and on exit). When the host leaves and the final upload is done, the players still online are offered to keep playing and one of them becomes the new host. Friends join at any time by pasting the invite code in the game.
+
+## Compared with similar mods
+
+There are other mods that keep a world in the cloud or let friends take turns hosting. In short:
+
+| | **PermaLAN** | SharedWorld | HostHop | Share World / World Sync | Cloud-save mods ¹ |
+|---|---|---|---|---|---|
+| Needs a server run by the mod author | **No** | Yes | Yes | No | No |
+| World stored in your own cloud | **Yes** (Dropbox, Google Drive, S3/R2) | Google Drive or S3 | Google Drive | Google Drive, WebDAV | Yes |
+| Stops two players hosting at once | **Yes**, atomic lease in your own storage | Yes, via their server | Yes, via their server | No | No |
+| Google Drive permission | **Only the files it creates** | App data folder | Only the files it creates | Whole Drive | Varies |
+| Works with non-premium accounts | **Yes** (optional passwords) | No | — | — | — |
+
+¹ Game Sync, Google Drive Resync, Recrive, Mat's Cloud Saves: they sync a save between your own PCs but do not host or coordinate players. “—” means not documented. See the [wiki](https://github.com/Gnevoo/permalan/wiki/Comparison) for details.
+
+## Documentation
+
+The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works in depth: cloud providers, connection paths, the host lease and handoff, the storage format and backups.
+
+## Requirements
+
+- **Minecraft Java Edition 1.21.1**
+- **Fabric** (Fabric API and Fabric Language Kotlin, Fabric Loader 0.16 or newer) or **NeoForge**
+- **Java 21**
+- Every player needs the mod
+- A Dropbox account, a Google Drive account (through a Google Apps Script bridge) or an S3-compatible bucket (Cloudflare R2, Backblaze B2, MinIO…)
+
+## Getting started
+
+1. **Install PermaLAN** on every player's game: download the jar for your loader from [Releases](https://github.com/Gnevoo/permalan/releases) and put it in the `mods` folder.
+2. **Open a singleplayer world to LAN** (Singleplayer → Open to LAN).
+3. **Accept "Make permanent"** when asked.
+4. **Pick your cloud** — Dropbox, Google Drive or S3/R2 — and connect your account.
+5. **Share the invite** once the first upload is done: the invite code starts with `permalan1:`. Friends paste it in **Multiplayer → Direct Connection** or **Add Server**.
+
+Step-by-step setup with screenshots: [docs/GUIDE.md](docs/GUIDE.md).
+
+## Connection paths
+
+A guest tries these paths in order and uses the first one that works:
+
+| # | Path | What it tries |
+|---|---|---|
+| 1 | **Direct** | Same local network (LAN), an open port on the host's router (UPnP) or a VPN both players share, such as Tailscale; all tried at once |
+| 2 | **P2P** | UDP hole punching; the encrypted join request goes through ntfy, or through the cloud folder if ntfy is unreachable |
+| 3 | **e4mc** | Only if the host has the e4mc mod installed |
+
+## Compatibility notes
+
+- **Mod check.** Before a guest joins, their mod list is compared with the world's.
+- **Mods that crash together.** PermaLAN warns on the title screen about known conflicts: **e4mc + Krypton** and **e4mc + Custom LAN**.
+- **Mods you do not need.** It also warns about other mods that open the world to players — **Custom LAN**, **LAN World Plug-n-Play**, **World Host** and **Essential** — because they are unnecessary with PermaLAN.
+- **e4mc** is optional: it is only used as a fallback when the host has it installed.
+- **Distant Horizons.** LOD cache files are not uploaded to the cloud.
+- **Menu mods** that replace the Singleplayer/Multiplayer screens (e.g. **Dreams Menu**) work: permanent worlds stay out of Singleplayer, invites stay masked, and joining goes through PermaLAN.
+
+## JVM system properties
+
+For testing and unusual networks, PermaLAN reads these Java system properties (add them to the instance's JVM arguments):
+
+| Property (example) | Effect |
+|---|---|
+| `-Dpermalan.transports=e4mc,p2p` | A joining guest only tries these transport types. |
+| `-Dpermalan.host.transports=p2p` | A host only publishes these transport types. |
+| `-Dpermalan.uploadIntervalSeconds=60` | Periodic upload every N seconds (minimum 30). |
+| `-Dpermalan.ntfy.base=https://ntfy.example.org` | Use your own ntfy server for P2P signaling. |
+
+## Building from source
+
+```sh
+git clone https://github.com/Gnevoo/permalan.git
+cd permalan
+./gradlew build
+```
+
+The jars end up in `fabric/build/libs` and `neoforge/build/libs`.
+
+## Security notes
+
+- **An invite is a key.** It gives read, write and delete access to the world's folder in the cloud — not to other files, but to the whole world. Share it only with trusted people.
+- **Consider a dedicated cloud account.** Ideally, use a cloud account made just for this.
+- **No server of ours, no telemetry.** PermaLAN only talks to your cloud, to public STUN servers and, optionally, to ntfy.sh (with an encrypted payload). Details in the [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
+
+## License
+
+PermaLAN is released under the [MIT License](LICENSE) © 2026 **Gnevoo**. You may use, modify and redistribute it (also in modpacks), as long as you keep the copyright notice and credit Gnevoo as the original author.

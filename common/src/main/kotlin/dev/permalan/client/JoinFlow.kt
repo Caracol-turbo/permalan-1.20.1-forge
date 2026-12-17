@@ -1,0 +1,774 @@
+package dev.permalan.client
+
+import com.google.gson.Gson
+import dev.permalan.PermaLan
+import dev.permalan.cloud.StorageBackend
+import dev.permalan.config.PermaLanStore
+import dev.permalan.join.HandoffElection
+import dev.permalan.join.JoinDecision
+import dev.permalan.join.WorldDownloader
+import dev.permalan.lease.AcquireResult
+import dev.permalan.lease.Holder
+import dev.permalan.lease.LeaseManager
+import dev.permalan.lease.LeaseStatus
+import dev.permalan.lease.Transport
+import dev.permalan.mods.ModCheck
+import dev.permalan.mods.ModVerdict
+import dev.permalan.client.ui.ModMismatchScreen
+import dev.permalan.client.ui.RemoveModsConfirmScreen
+import dev.permalan.join.WorldBackup
+import dev.permalan.join.UnsyncedGuard
+import net.minecraft.network.chat.ClickEvent
+import dev.permalan.p2p.P2pClient
+import dev.permalan.p2p.P2pSignal
+import dev.permalan.sync.UnsupportedWorldFormatException
+import net.minecraft.SharedConstants
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.ConnectScreen
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.multiplayer.ServerData
+import net.minecraft.client.multiplayer.resolver.ServerAddress
+import net.minecraft.network.chat.Component
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+sealed class HostResult {
+    object Started : HostResult()
+    data class LostClaim(val holderName: String) : HostResult()
+    object Failed : HostResult()
+}
+
+object JoinFlow {
+    private const val PROGRESS_UPDATE_INTERVAL_MS = 150L
+    private const val P2P_CONNECT_TIMEOUT_MS = 15_000L
+    private const val TCP_PROBE_TIMEOUT_MS = 3_000
+    private const val DEFAULT_PORT = 25565
+    private const val CLAIM_HEARTBEAT_INTERVAL_MS = 30_000L
+    private const val CLAIM_MAX_MS = 15 * 60 * 1000L
+    private const val CLAIM_POLL_MS = 500L
+    private const val DIRECT_PROBE_TIMEOUT_MS = 2_500L
+    private const val CLAIM_PHASE_UPDATE_INTERVAL_MS = 4_000L
+    private const val CLAIM_PHASE_MIN_PROGRESS_STEP = 5
+    private val DIRECT_TRANSPORT_TYPES = setOf("lan", "tailscale", "upnp")
+
+    /** [dev.permalan.DevFlags.GUEST_TRANSPORTS]: a guest only tries the listed transport types. */
+    private fun allowedTransports(all: List<dev.permalan.lease.Transport>): List<dev.permalan.lease.Transport> {
+        val only = dev.permalan.DevFlags.typeList(dev.permalan.DevFlags.GUEST_TRANSPORTS) ?: return all
+        val kept = all.filter { it.type in only }
+        PermaLan.LOG.warn("Join: only trying transports {} ({} of {} offered)", only, kept.size, all.size)
+        return kept
+    }
+
+    private val gson = Gson()
+    private data class CachedState(val lastHead: String? = null)
+
+    private val p2pLock = Any()
+    private var activeP2pClient: P2pClient? = null
+
+    fun connect(
+        mc: Minecraft,
+        backend: StorageBackend,
+        cloudId: String,
+        accountId: String,
+        worldName: String,
+        hostId: String?,
+        decision: JoinDecision.Connect,
+        parentScreen: Screen?,
+        isCancelled: () -> Boolean,
+        onStatus: (Component) -> Unit,
+        onP2pClient: (P2pClient?) -> Unit = {},
+        onBeforeConnect: () -> Unit = {},
+        onFailure: (Component) -> Unit,
+        /** Called instead of onFailure when the player stopped at the mod check (not a network failure). */
+        onModsDeclined: ((Component) -> Unit)? = null,
+    ): Boolean {
+        if (confirmMods(mc, backend, cloudId, forHost = false, isCancelled = isCancelled, onFailure = onModsDeclined ?: onFailure) == null) {
+            return false
+        }
+        onStatus(Component.translatable("permalan.join.connecting", decision.holderName))
+        val transports = allowedTransports(decision.transports)
+
+        // Phase 1 — direct paths (lan/tailscale/upnp) probed in parallel, best by preference order wins.
+        val direct = transports.filter { it.type in DIRECT_TRANSPORT_TYPES }
+        if (direct.isNotEmpty()) {
+            val probes = direct.map { transport ->
+                transport to CompletableFuture.supplyAsync { tryConnectTransport(transport) }
+            }
+            try {
+                CompletableFuture.allOf(*probes.map { it.second }.toTypedArray())
+                    .get(DIRECT_PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            } catch (_: Exception) {
+                // Not all probes answered in time; use the ones that did.
+            }
+            if (isCancelled()) return false
+            val winner = probes.firstNotNullOfOrNull { (transport, future) ->
+                runCatching { future.getNow(null) }.getOrNull()?.let { transport to it }
+            }
+            if (winner != null) {
+                PermaLan.LOG.info("Join: direct path ok via {}", winner.first.type)
+                startGuestConnect(
+                    mc = mc,
+                    parentScreen = parentScreen,
+                    addr = winner.second,
+                    worldName = worldName,
+                    cloudId = cloudId,
+                    accountId = accountId,
+                    hostId = hostId,
+                    isCancelled = isCancelled,
+                    onBeforeConnect = onBeforeConnect,
+                )
+                return true
+            }
+            PermaLan.LOG.info("Join: no direct path (lan/tailscale/upnp) answered in 2.5 s")
+        }
+
+        // Phase 2 — p2p.
+        for (transport in transports) {
+            if (transport.type != P2pSignal.TRANSPORT_TYPE) continue
+            if (isCancelled()) return false
+            onStatus(Component.translatable("permalan.join.p2p", decision.holderName))
+            val p2pClient = P2pClient(
+                backend = backend,
+                cloudId = cloudId,
+                offer = transport,
+                peerName = mc.user.name,
+            )
+            onP2pClient(p2pClient)
+            val localPort = p2pClient.connect(P2P_CONNECT_TIMEOUT_MS)
+            onP2pClient(null)
+            if (isCancelled() || localPort == null) {
+                p2pClient.close()
+                continue
+            }
+            val addr = ServerAddress("127.0.0.1", localPort)
+            val serverLabel = worldName.ifBlank { "PermaLAN" }
+            mc.execute {
+                if (isCancelled()) {
+                    p2pClient.close()
+                    return@execute
+                }
+                setActiveP2p(p2pClient)
+                onBeforeConnect()
+                ActiveJoin.set(
+                    cloudId = cloudId,
+                    accountId = accountId,
+                    worldName = worldName,
+                    selfName = mc.user.name,
+                    role = ActiveJoin.ROLE_GUEST,
+                    hostId = hostId,
+                )
+                ConnectScreen.startConnecting(
+                    parentScreen,
+                    mc,
+                    addr,
+                    ServerData(serverLabel, "127.0.0.1:$localPort", ServerData.Type.OTHER),
+                    false,
+                    null,
+                )
+            }
+            return true
+        }
+
+        // Phase 3 — remaining transports (e4mc, unknown types) sequentially.
+        for (transport in transports) {
+            if (transport.type == P2pSignal.TRANSPORT_TYPE || transport.type in DIRECT_TRANSPORT_TYPES) continue
+            if (isCancelled()) return false
+            onStatus(Component.translatable("permalan.join.connecting", decision.holderName))
+            val addr = tryConnectTransport(transport)
+            if (isCancelled()) return false
+            if (addr != null) {
+                startGuestConnect(
+                    mc = mc,
+                    parentScreen = parentScreen,
+                    addr = addr,
+                    worldName = worldName,
+                    cloudId = cloudId,
+                    accountId = accountId,
+                    hostId = hostId,
+                    isCancelled = isCancelled,
+                    onBeforeConnect = onBeforeConnect,
+                )
+                return true
+            }
+        }
+        if (!isCancelled()) {
+            onFailure(Component.translatable("permalan.join.unreachable", decision.holderName))
+        }
+        return false
+    }
+
+    fun host(
+        mc: Minecraft,
+        store: PermaLanStore,
+        accountId: String,
+        backend: StorageBackend,
+        cloudId: String,
+        worldName: String,
+        head: String?,
+        fallbackScreen: Screen?,
+        isCancelled: () -> Boolean,
+        onStatus: (Component) -> Unit,
+        onBeforeOpen: () -> Unit = {},
+        onFailure: (Component) -> Unit,
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): HostResult {
+        if (head == null) {
+            onFailure(Component.translatable("permalan.join.empty_world"))
+            return HostResult.Failed
+        }
+
+        val self = Holder(mc.user.profileId.toString(), mc.user.name)
+        val leaseManager = LeaseManager(backend, "worlds/$cloudId/lease.json", self)
+        val modsHash = PermaLan.modsHash()
+        val mcVersion = SharedConstants.getCurrentVersion().name
+        var claim = leaseManager.claimForStart(modsHash, mcVersion)
+        if (claim is AcquireResult.LostRace) {
+            claim = leaseManager.claimForStart(modsHash, mcVersion)
+        }
+        when (claim) {
+            is AcquireResult.Acquired -> Unit
+            is AcquireResult.HeldBy -> return HostResult.LostClaim(claim.lease.holder?.name ?: "?")
+            is AcquireResult.LostRace -> {
+                val status = leaseManager.status()
+                val holderName = (status as? LeaseStatus.Alive)?.lease?.holder?.name ?: "?"
+                return HostResult.LostClaim(holderName)
+            }
+        }
+
+        // Keep the claim alive from now on: the mod confirmation below can take the host player minutes.
+        val claimStop = AtomicBoolean(false)
+        startClaimKeeper(leaseManager, cloudId, claimStop)
+
+        // Before opening the world without its mods would delete their blocks. The claim is already held,
+        // so waiting guests see that the host has to confirm something on their screen.
+        val removeIds = confirmMods(
+            mc,
+            backend,
+            cloudId,
+            forHost = true,
+            isCancelled = isCancelled,
+            onFailure = onFailure,
+            onBeforeConfirm = { publishClaimPhase(leaseManager, "confirming", null) },
+        )
+        if (removeIds == null) {
+            claimStop.set(true)
+            leaseManager.release()
+            return HostResult.Failed
+        }
+
+        var result: HostResult = HostResult.Failed
+        try {
+            result = hostAfterClaim(
+                mc = mc,
+                store = store,
+                accountId = accountId,
+                backend = backend,
+                cloudId = cloudId,
+                worldName = worldName,
+                head = head,
+                fallbackScreen = fallbackScreen,
+                isCancelled = isCancelled,
+                onStatus = onStatus,
+                onBeforeOpen = onBeforeOpen,
+                leaseManager = leaseManager,
+                claimStop = claimStop,
+                removeIds = removeIds,
+                onFailure = onFailure,
+                onProgress = onProgress,
+            )
+        } finally {
+            if (result !== HostResult.Started) {
+                claimStop.set(true)
+            }
+        }
+        return result
+    }
+
+    private fun hostAfterClaim(
+        mc: Minecraft,
+        store: PermaLanStore,
+        accountId: String,
+        backend: StorageBackend,
+        cloudId: String,
+        worldName: String,
+        head: String,
+        fallbackScreen: Screen?,
+        isCancelled: () -> Boolean,
+        onStatus: (Component) -> Unit,
+        onBeforeOpen: () -> Unit,
+        leaseManager: LeaseManager,
+        claimStop: AtomicBoolean,
+        removeIds: Set<String> = emptySet(),
+        onFailure: (Component) -> Unit = {},
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): HostResult {
+        val savesDir = mc.levelSource.baseDir
+        val existingBinding = store.bindingForCloud(cloudId)
+        val levelId = existingBinding?.levelId ?: uniqueLevelId(
+            savesDir,
+            "PermaLAN-${sanitizeWorldName(worldName)}-${cloudId.take(8)}",
+        )
+        val targetDir = savesDir.resolve(levelId)
+        val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)
+
+        val skipDownload = existingBinding != null &&
+            Files.isDirectory(targetDir) &&
+            cachedHead(cacheDir) == head
+        var unsyncedBackup: Path? = null
+        if (!skipDownload) {
+            if (existingBinding != null && Files.isDirectory(targetDir) &&
+                UnsyncedGuard.hasUnsyncedChanges(targetDir, cacheDir.resolve("state.json"))) {
+                onStatus(Component.translatable("permalan.unsynced.backing_up"))
+                try {
+                    unsyncedBackup = UnsyncedGuard.backupUnsynced(mc.gameDirectory.toPath(), worldName, targetDir)
+                    PermaLan.LOG.info("Local world had progress never uploaded; backup saved before replacing it")
+                } catch (e: Exception) {
+                    PermaLan.LOG.error("Backup of unsynced local world failed; not replacing it", e)
+                    onFailure(Component.translatable("permalan.unsynced.backup_failed", e.message ?: e.javaClass.simpleName))
+                    return HostResult.Failed
+                }
+            }
+            publishClaimPhase(leaseManager, "downloading", 0)
+            onStatus(Component.translatable("permalan.join.downloading_world", "0.0", "0.0"))
+            var lastProgressUpdateMs = 0L
+            val phaseReporter = StartPhaseReporter(leaseManager)
+            try {
+                WorldDownloader(backend, cloudId, cacheDir) { replaced ->
+                    Backups.store(mc).adoptReplaced(replaced, worldName)
+                }.download(head, targetDir) { doneBytes, totalBytes ->
+                    if (isCancelled()) {
+                        throw InterruptedException("Cancelled")
+                    }
+                    phaseReporter.onProgress(doneBytes, totalBytes)
+                    val now = System.currentTimeMillis()
+                    if (now - lastProgressUpdateMs >= PROGRESS_UPDATE_INTERVAL_MS || (totalBytes > 0L && doneBytes >= totalBytes)) {
+                        lastProgressUpdateMs = now
+                        onProgress(doneBytes, totalBytes)
+                        onStatus(
+                            Component.translatable("permalan.join.downloading_world", mb(doneBytes), mb(totalBytes)),
+                        )
+                    }
+                }
+            } catch (e: UnsupportedWorldFormatException) {
+                if (isCancelled()) return HostResult.Failed
+                PermaLan.LOG.info(
+                    "World manifest formatVersion {} is newer than supported {}; an update is required",
+                    e.formatVersion,
+                    dev.permalan.sync.SUPPORTED_FORMAT_VERSION,
+                )
+                onFailure(Component.translatable("permalan.join.update_required"))
+                return HostResult.Failed
+            } finally {
+                phaseReporter.close()
+            }
+        }
+        if (isCancelled()) return HostResult.Failed
+
+        // Removing mods: back the (just updated) world up locally BEFORE Minecraft opens it and drops
+        // their blocks. No backup = no removal (the claim is released by the caller on Failed).
+        var backupPath: Path? = null
+        if (removeIds.isNotEmpty()) {
+            onStatus(Component.translatable("permalan.mods.remove.backing_up"))
+            val dest = WorldBackup.defaultDest(mc.gameDirectory.toPath(), worldName)
+            try {
+                val bytes = WorldBackup.zip(targetDir, dest)
+                PermaLan.LOG.info("World backup before removing mods {}: {} bytes", removeIds, bytes)
+                backupPath = dest
+            } catch (e: Exception) {
+                PermaLan.LOG.error("World backup failed; mods not removed", e)
+                onFailure(Component.translatable("permalan.mods.remove.backup_failed", e.message ?: e.javaClass.simpleName))
+                return HostResult.Failed
+            }
+            try {
+                ModCheck.removeFromCloud(backend, cloudId, removeIds)
+            } catch (e: Exception) {
+                PermaLan.LOG.error("Could not update mods.json", e)
+                onFailure(Component.literal(e.message ?: e.javaClass.simpleName))
+                return HostResult.Failed
+            }
+            if (isCancelled()) return HostResult.Failed
+        }
+
+        if (existingBinding == null || store.account(existingBinding.accountId) == null) {
+            store.bindRemote(levelId, accountId, cloudId)
+        }
+
+        // Housekeeping only: never make the player wait for it.
+        Thread({
+            try {
+                HandoffElection.cleanupExpiredEntries(backend, cloudId)
+            } catch (_: Exception) {
+            }
+        }, "PermaLAN-Handoff-Cleanup").apply { isDaemon = true }.start()
+        if (isCancelled()) return HostResult.Failed
+
+        publishClaimPhase(leaseManager, "opening", null)
+        mc.execute {
+            if (isCancelled()) {
+                claimStop.set(true)
+                leaseManager.release()
+                return@execute
+            }
+            onStatus(Component.translatable("permalan.join.opening"))
+            onBeforeOpen()
+            ActiveJoin.set(
+                cloudId = cloudId,
+                accountId = accountId,
+                worldName = worldName,
+                selfName = mc.user.name,
+                role = ActiveJoin.ROLE_HOST,
+                hostId = mc.user.profileId.toString(),
+            )
+            PermaLanClient.requestAutoPublish(levelId)
+            mc.createWorldOpenFlows().openWorld(levelId) {
+                mc.setScreen(fallbackScreen)
+            }
+            val backup = backupPath
+            if (backup != null) {
+                val link = Component.literal(backup.toString()).withStyle { st ->
+                    st.withUnderlined(true).withClickEvent(ClickEvent(ClickEvent.Action.OPEN_FILE, backup.parent.toString()))
+                }
+                mc.gui.chat.addMessage(Component.translatable("permalan.mods.remove.done", removeIds.sorted().joinToString(", ")))
+                mc.gui.chat.addMessage(Component.translatable("permalan.mods.remove.backup_saved", link))
+            }
+        }
+        unsyncedBackup?.let { backup ->
+            mc.execute {
+                val link = Component.literal(backup.fileName.toString()).withStyle { st ->
+                    st.withUnderlined(true).withClickEvent(ClickEvent(ClickEvent.Action.OPEN_FILE, backup.parent.toString()))
+                }
+                mc.gui.chat.addMessage(Component.translatable("permalan.unsynced.replaced", link))
+            }
+        }
+        return HostResult.Started
+    }
+
+    private fun startClaimKeeper(leaseManager: LeaseManager, cloudId: String, stop: AtomicBoolean) {
+        val thread = Thread({
+            var released = false
+            fun releaseOnce() {
+                if (!released) {
+                    released = true
+                    leaseManager.release()
+                }
+            }
+            val deadline = System.currentTimeMillis() + CLAIM_MAX_MS
+            try {
+                while (true) {
+                    if (stop.get()) {
+                        releaseOnce()
+                        return@Thread
+                    }
+                    if (HostController.settingsContext().cloudId == cloudId) {
+                        return@Thread
+                    }
+                    if (System.currentTimeMillis() >= deadline) {
+                        releaseOnce()
+                        return@Thread
+                    }
+                    val heartbeatAt = System.currentTimeMillis() + CLAIM_HEARTBEAT_INTERVAL_MS
+                    while (true) {
+                        if (stop.get()) {
+                            releaseOnce()
+                            return@Thread
+                        }
+                        if (HostController.settingsContext().cloudId == cloudId) {
+                            return@Thread
+                        }
+                        val now = System.currentTimeMillis()
+                        if (now >= deadline) {
+                            releaseOnce()
+                            return@Thread
+                        }
+                        if (now >= heartbeatAt) break
+                        Thread.sleep(minOf(CLAIM_POLL_MS, heartbeatAt - now))
+                    }
+                    if (!leaseManager.heartbeat()) return@Thread
+                }
+            } catch (_: InterruptedException) {
+                releaseOnce()
+            }
+        }, "PermaLAN-Claim").apply { isDaemon = true }
+        thread.start()
+    }
+
+    /**
+     * Compares the local mods with the world's cloud mods.json (see MODS_SPEC.md). Runs on a worker
+     * thread and blocks it while the player decides. Returns null to stop, an empty set to go on, or
+     * (host only) the mod ids the player confirmed removing from the world.
+     */
+    private fun confirmMods(
+        mc: Minecraft,
+        backend: StorageBackend,
+        cloudId: String,
+        forHost: Boolean,
+        isCancelled: () -> Boolean,
+        onFailure: (Component) -> Unit,
+        /** Called on the worker thread right before a confirmation screen is shown to the player. */
+        onBeforeConfirm: () -> Unit = {},
+    ): Set<String>? {
+        val cloud = ModCheck.readCloud(backend, cloudId)
+        val hidden = (cloud?.nested ?: emptySet()) + PermaLan.nestedModIds()
+        val local = PermaLan.worldModList()
+        val verdict = if (forHost) ModCheck.forHost(cloud?.mods, local, hidden) else ModCheck.forJoin(cloud?.mods, local, hidden)
+        if (verdict is ModVerdict.Ok) return emptySet()
+        PermaLan.LOG.info("Mod check ({}): {}", if (forHost) "host" else "join", verdict.javaClass.simpleName)
+        onBeforeConfirm()
+        val removable = if (forHost && verdict is ModVerdict.Block) verdict.missingIds.toSet() else emptySet()
+        // 0 = cancel, 1 = continue anyway (warnings), 2 = remove the missing mods (host block)
+        val choice = CompletableFuture<Int>()
+        mc.execute {
+            val behind = mc.screen
+            val onRemove: (() -> Unit)? = if (removable.isEmpty()) null else {
+                {
+                    mc.setScreen(
+                        RemoveModsConfirmScreen(
+                            behind,
+                            removable.sorted().joinToString(", "),
+                            onConfirmed = { mc.setScreen(behind); choice.complete(2) },
+                            onCancel = { mc.setScreen(behind); choice.complete(0) },
+                        ),
+                    )
+                }
+            }
+            mc.setScreen(
+                ModMismatchScreen(
+                    behind,
+                    verdict,
+                    onContinue = { mc.setScreen(behind); choice.complete(1) },
+                    onCancel = { mc.setScreen(behind); choice.complete(0) },
+                    onRemove = onRemove,
+                ),
+            )
+        }
+        if (verdict is ModVerdict.Block && removable.isEmpty()) {
+            onFailure(verdict.title)
+            return null
+        }
+        while (true) {
+            if (isCancelled()) {
+                mc.execute {
+                    val sc = mc.screen
+                    if (sc is ModMismatchScreen) sc.onClose()
+                    if (sc is RemoveModsConfirmScreen) sc.onClose()
+                }
+                return null
+            }
+            val r = try {
+                choice.get(250, TimeUnit.MILLISECONDS)
+            } catch (_: java.util.concurrent.TimeoutException) {
+                null
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return null
+            }
+            when (r) {
+                null -> Unit
+                1 -> return emptySet()
+                2 -> return removable
+                else -> {
+                    onFailure(
+                        if (verdict is ModVerdict.Block) verdict.title else Component.translatable("permalan.mods.cancelled"),
+                    )
+                    return null
+                }
+            }
+        }
+    }
+
+    private fun publishClaimPhase(leaseManager: LeaseManager, phase: String?, progress: Int?) {
+        try {
+            if (!leaseManager.setStartPhase(phase, progress)) {
+                PermaLan.LOG.debug("Start phase {} ({}) not published: claim no longer held", phase, progress)
+            }
+        } catch (e: Exception) {
+            PermaLan.LOG.debug("Could not publish start phase {} ({}): {}", phase, progress, e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * Publishes the download percentage to the lease from its own daemon thread, at most once every
+     * [CLAIM_PHASE_UPDATE_INTERVAL_MS] and only when it moved by at least [CLAIM_PHASE_MIN_PROGRESS_STEP]
+     * points, so the download callback never waits on the network. After [close] nothing more is written.
+     */
+    private class StartPhaseReporter(private val leaseManager: LeaseManager) {
+        private val lock = Any()
+        private var closed = false
+        private val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "PermaLAN-StartPhase").apply { isDaemon = true }
+        }
+        private var lastSentAt = System.currentTimeMillis()
+        private var lastSentPct = 0
+
+        fun onProgress(doneBytes: Long, totalBytes: Long) {
+            if (closed || totalBytes <= 0L) return
+            val pct = ((doneBytes.coerceIn(0L, totalBytes) * 100) / totalBytes).toInt().coerceIn(0, 100)
+            val now = System.currentTimeMillis()
+            if (now - lastSentAt < CLAIM_PHASE_UPDATE_INTERVAL_MS) return
+            if (pct - lastSentPct < CLAIM_PHASE_MIN_PROGRESS_STEP) return
+            lastSentPct = pct
+            lastSentAt = now
+            executor.execute {
+                synchronized(lock) {
+                    if (!closed) publishClaimPhase(leaseManager, "downloading", pct)
+                }
+            }
+        }
+
+        /** Stops accepting updates and waits for one in flight to finish, so later phases cannot be overwritten. */
+        fun close() {
+            synchronized(lock) { closed = true }
+            executor.shutdown()
+        }
+    }
+
+    private fun cachedHead(cacheDir: Path): String? {
+        val stateFile = cacheDir.resolve("state.json")
+        if (!Files.isRegularFile(stateFile)) return null
+        return try {
+            gson.fromJson(Files.readString(stateFile, Charsets.UTF_8), CachedState::class.java)?.lastHead
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun extractHead(status: LeaseStatus): String? = when (status) {
+        is LeaseStatus.Absent -> null
+        is LeaseStatus.Alive -> status.lease.head
+        is LeaseStatus.Expired -> status.lease.head
+        is LeaseStatus.Handoff -> status.lease.head
+        is LeaseStatus.Idle -> status.lease.head
+    }
+
+    fun setActiveP2p(client: P2pClient) {
+        val prev = synchronized(p2pLock) {
+            val old = activeP2pClient
+            activeP2pClient = client
+            old
+        }
+        if (prev !== client) {
+            prev?.close()
+        }
+    }
+
+    fun closeActiveP2pIfDisconnected() {
+        val mc = Minecraft.getInstance()
+        if (mc.level != null || mc.player != null) return
+        closeActiveP2p()
+    }
+
+    fun closeActiveP2p() {
+        val prev = synchronized(p2pLock) {
+            val old = activeP2pClient
+            activeP2pClient = null
+            old
+        }
+        prev?.close()
+    }
+
+    private fun startGuestConnect(
+        mc: Minecraft,
+        parentScreen: Screen?,
+        addr: ServerAddress,
+        worldName: String,
+        cloudId: String,
+        accountId: String,
+        hostId: String?,
+        isCancelled: () -> Boolean,
+        onBeforeConnect: () -> Unit,
+    ) {
+        val serverLabel = worldName.ifBlank { "PermaLAN" }
+        mc.execute {
+            if (isCancelled()) {
+                return@execute
+            }
+            onBeforeConnect()
+            ActiveJoin.set(
+                cloudId = cloudId,
+                accountId = accountId,
+                worldName = worldName,
+                selfName = mc.user.name,
+                role = ActiveJoin.ROLE_GUEST,
+                hostId = hostId,
+            )
+            ConnectScreen.startConnecting(
+                parentScreen,
+                mc,
+                addr,
+                ServerData(serverLabel, "${addr.host}:${addr.port}", ServerData.Type.OTHER),
+                false,
+                null,
+            )
+        }
+    }
+
+    private fun tryConnectTransport(transport: Transport): ServerAddress? {
+        val (host, port) = parseHostPort(transport.addr, DEFAULT_PORT) ?: return null
+        if (!probeTcp(host, port)) return null
+        return ServerAddress(host, port)
+    }
+
+    private fun probeTcp(host: String, port: Int): Boolean = try {
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress(host, port), TCP_PROBE_TIMEOUT_MS)
+            true
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun parseHostPort(raw: String, defaultPort: Int): Pair<String, Int>? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val host: String
+        val port: Int
+        if (trimmed.startsWith("[")) {
+            val closeIdx = trimmed.indexOf(']')
+            if (closeIdx <= 1) return null
+            host = trimmed.substring(1, closeIdx)
+            val rest = trimmed.substring(closeIdx + 1)
+            port = when {
+                rest.isEmpty() -> defaultPort
+                rest.startsWith(":") -> rest.substring(1).toIntOrNull() ?: return null
+                else -> return null
+            }
+        } else {
+            val colonIdx = trimmed.lastIndexOf(':')
+            if (colonIdx >= 0 && trimmed.indexOf(':') == colonIdx) {
+                host = trimmed.substring(0, colonIdx)
+                port = trimmed.substring(colonIdx + 1).toIntOrNull() ?: return null
+            } else {
+                host = trimmed
+                port = defaultPort
+            }
+        }
+        if (host.isBlank() || port !in 1..65535) return null
+        return host to port
+    }
+
+    private fun sanitizeWorldName(name: String): String {
+        val cleaned = name.trim()
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .replace(Regex("_+"), "_")
+            .trim('_')
+        return cleaned.ifEmpty { "world" }.take(32)
+    }
+
+    private fun uniqueLevelId(savesDir: Path, base: String): String {
+        if (!Files.exists(savesDir.resolve(base))) return base
+        var n = 2
+        while (Files.exists(savesDir.resolve("$base-$n"))) {
+            n++
+        }
+        return "$base-$n"
+    }
+
+    private fun mb(bytes: Long): String = String.format(Locale.ROOT, "%.1f", bytes / (1024.0 * 1024.0))
+}

@@ -1,0 +1,164 @@
+package dev.permalan.cloud
+
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+class LocalFolderBackend(
+    root: Path,
+    private val totalBytes: Long = 5L shl 30,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : StorageBackend {
+
+    private val root: Path = root.toAbsolutePath().normalize()
+    private val lock: Any = locks.computeIfAbsent(this.root) { Any() }
+
+    init {
+        Files.createDirectories(this.root)
+    }
+
+    override val id: String
+        get() = "local"
+
+    override fun readSmall(path: String): Versioned? {
+        val file = resolve(path)
+        if (!Files.isRegularFile(file)) return null
+        val bytes = Files.readAllBytes(file)
+        return Versioned(bytes, sha256Hex(bytes))
+    }
+
+    override fun writeIfMatch(path: String, bytes: ByteArray, expectedEtag: String?): CasResult {
+        val target = resolve(path)
+        synchronized(lock) {
+            val currentEtag = if (Files.isRegularFile(target)) sha256Hex(Files.readAllBytes(target)) else null
+            if (currentEtag != expectedEtag) return CasResult.Conflict(currentEtag)
+            Files.createDirectories(target.parent)
+            val tmp = target.parent.resolve(TMP_PREFIX + UUID.randomUUID())
+            try {
+                Files.write(tmp, bytes)
+                moveAtomic(tmp, target)
+            } finally {
+                Files.deleteIfExists(tmp)
+            }
+            return CasResult.Ok(sha256Hex(bytes))
+        }
+    }
+
+    override fun upload(path: String, file: Path, progress: (Long) -> Unit) {
+        val target = resolve(path)
+        val total = Files.size(file)
+        synchronized(lock) {
+            Files.createDirectories(target.parent)
+            val tmp = target.parent.resolve(TMP_PREFIX + UUID.randomUUID())
+            try {
+                Files.copy(file, tmp, StandardCopyOption.REPLACE_EXISTING)
+                moveAtomic(tmp, target)
+            } finally {
+                Files.deleteIfExists(tmp)
+            }
+        }
+        progress(total)
+    }
+
+    override fun readRange(path: String, offset: Long, length: Int): ByteArray {
+        val file = resolve(path)
+        FileChannel.open(file, StandardOpenOption.READ).use { ch ->
+            val size = ch.size()
+            if (length <= 0 || offset >= size) return ByteArray(0)
+            val start = offset.coerceAtLeast(0L)
+            val len = minOf(length.toLong(), size - start).toInt()
+            val buf = ByteBuffer.allocate(len)
+            ch.position(start)
+            while (buf.hasRemaining()) {
+                if (ch.read(buf) < 0) break
+            }
+            val out = ByteArray(buf.position())
+            buf.flip()
+            buf.get(out)
+            return out
+        }
+    }
+
+    override fun download(path: String, target: Path) {
+        val source = resolve(path)
+        target.toAbsolutePath().parent?.let { Files.createDirectories(it) }
+        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    override fun list(prefix: String): List<RemoteFile> {
+        if (!Files.exists(root)) return emptyList()
+        val out = ArrayList<RemoteFile>()
+        Files.walk(root).use { stream ->
+            stream.filter { Files.isRegularFile(it) }.forEach { f ->
+                if (f.fileName.toString().startsWith(TMP_PREFIX)) return@forEach
+                val rel = root.relativize(f).joinToString("/") { it.toString() }
+                if (rel.startsWith(prefix)) {
+                    val bytes = Files.readAllBytes(f)
+                    out.add(RemoteFile(rel, bytes.size.toLong(), sha256Hex(bytes)))
+                }
+            }
+        }
+        out.sortBy { it.path }
+        return out
+    }
+
+    override fun delete(path: String) {
+        synchronized(lock) {
+            Files.deleteIfExists(resolve(path))
+        }
+    }
+
+    override fun quota(): Quota {
+        var used = 0L
+        if (Files.exists(root)) {
+            Files.walk(root).use { stream ->
+                stream.filter { Files.isRegularFile(it) }.forEach { f ->
+                    if (!f.fileName.toString().startsWith(TMP_PREFIX)) {
+                        used += Files.size(f)
+                    }
+                }
+            }
+        }
+        return Quota(totalBytes, used)
+    }
+
+    override fun serverTimeMillis(): Long = clock()
+
+    private fun resolve(path: String): Path {
+        val p = root.resolve(path).normalize()
+        require(p.startsWith(root)) { "path escapes root: $path" }
+        return p
+    }
+
+    private fun moveAtomic(tmp: Path, target: Path) {
+        try {
+            Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    companion object {
+        private const val TMP_PREFIX = ".tmp-"
+        private val locks = ConcurrentHashMap<Path, Any>()
+
+        private fun sha256Hex(bytes: ByteArray): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            val sb = StringBuilder(digest.size * 2)
+            for (b in digest) {
+                sb.append(HEX[(b.toInt() ushr 4) and 0xF])
+                sb.append(HEX[b.toInt() and 0xF])
+            }
+            return sb.toString()
+        }
+
+        private val HEX = "0123456789abcdef".toCharArray()
+    }
+}

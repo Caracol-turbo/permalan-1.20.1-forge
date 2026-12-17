@@ -1,0 +1,289 @@
+package dev.permalan.join
+
+import com.google.gson.GsonBuilder
+import dev.permalan.PermaLan
+import dev.permalan.cloud.RemoteFile
+import dev.permalan.cloud.StorageBackend
+import dev.permalan.sync.BlobHashMismatchException
+import dev.permalan.sync.LocalPackStore
+import dev.permalan.sync.Manifest
+import dev.permalan.sync.ManifestJson
+import dev.permalan.sync.PackCache
+import dev.permalan.sync.WorldMaterializer
+import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicInteger
+import net.minecraft.nbt.NbtAccounter
+import net.minecraft.nbt.NbtIo
+
+class WorldDownloader(
+    private val backend: StorageBackend,
+    private val cloudId: String,
+    private val cacheDir: Path,
+    /** Receives the replaced local copy after a successful swap (moved into the backup manager); null = keep it as <levelId>.permalan-old. */
+    private val onReplaced: ((Path) -> Unit)? = null,
+) {
+    private val root = "worlds/$cloudId"
+    private val packsPrefix = "$root/packs/"
+    private val packsDir = cacheDir.resolve("packs")
+    private val stateFile = cacheDir.resolve("state.json")
+
+    private data class PackDownload(val name: String, val remotePath: String, val localFile: Path, val size: Long)
+    private data class LocalState(val lastHead: String? = null)
+
+    fun download(headPath: String, targetDir: Path, progress: (doneBytes: Long, totalBytes: Long) -> Unit): Manifest {
+        val startedAt = System.currentTimeMillis()
+        val manifestBytes = backend.readSmall(headPath)?.bytes
+            ?: throw IllegalStateException("Missing head manifest: $headPath")
+        val manifest = ManifestJson.fromJson(String(manifestBytes, Charsets.UTF_8))
+
+        val requiredPacks = PackCache.referencedPacks(manifest)
+        val remotePacks = if (requiredPacks.isEmpty()) {
+            emptyMap()
+        } else {
+            backend.list(packsPrefix).associateBy { it.path }
+        }
+
+        Files.createDirectories(packsDir)
+
+        var totalBytes = 0L
+        var cachedBytes = 0L
+        val missing = ArrayList<PackDownload>()
+        for (pack in requiredPacks) {
+            val remotePath = "$packsPrefix$pack"
+            val remote = remotePacks[remotePath]
+                ?: throw IllegalStateException("Missing pack in cloud: $remotePath")
+            totalBytes += remote.size
+            val localFile = packsDir.resolve(pack)
+            if (Files.isRegularFile(localFile) && Files.size(localFile) == remote.size) {
+                cachedBytes += remote.size
+            } else {
+                missing.add(PackDownload(pack, remotePath, localFile, remote.size))
+            }
+        }
+
+        progress(cachedBytes, totalBytes)
+        downloadPacks(missing, cachedBytes, totalBytes, progress)
+
+        try {
+            materializeAndSwap(manifest, targetDir)
+        } catch (e: BlobHashMismatchException) {
+            recoverFromCorruptPack(manifest, targetDir, e, remotePacks, cachedBytes, totalBytes, progress)
+        }
+        saveState(LocalState(lastHead = headPath))
+        PackCache.prune(packsDir, manifest)
+        PermaLan.LOG.info(
+            "Downloaded world {} ({} bytes) in {} ms",
+            headPath.substringAfterLast('/'),
+            totalBytes,
+            System.currentTimeMillis() - startedAt,
+        )
+        return manifest
+    }
+
+    private fun downloadPacks(
+        packs: List<PackDownload>,
+        initialDoneBytes: Long,
+        totalBytes: Long,
+        progress: (doneBytes: Long, totalBytes: Long) -> Unit,
+    ) {
+        if (packs.isEmpty()) return
+
+        val progressLock = Any()
+        var doneBytes = initialDoneBytes
+
+        val parallelism = backend.uploadParallelism.coerceAtLeast(1)
+        val threadCounter = AtomicInteger(1)
+        val pool = Executors.newFixedThreadPool(parallelism) { r ->
+            Thread(r, "PermaLAN-Download-${threadCounter.getAndIncrement()}").apply { isDaemon = true }
+        }
+        val futures = ArrayList<Future<Unit>>(packs.size)
+        try {
+            val ecs = ExecutorCompletionService<Unit>(pool)
+            for (pack in packs) {
+                futures.add(
+                    ecs.submit(
+                        Callable {
+                            if (Thread.currentThread().isInterrupted) {
+                                throw InterruptedException("Download cancelled")
+                            }
+                            val tmp = packsDir.resolve(".tmp-${pack.name}-${UUID.randomUUID()}")
+                            try {
+                                backend.download(pack.remotePath, tmp)
+                                moveReplacing(tmp, pack.localFile)
+                            } finally {
+                                Files.deleteIfExists(tmp)
+                            }
+                            synchronized(progressLock) {
+                                doneBytes += pack.size
+                                progress(doneBytes.coerceIn(0L, totalBytes), totalBytes)
+                            }
+                        },
+                    ),
+                )
+            }
+            repeat(futures.size) {
+                try {
+                    ecs.take().get()
+                } catch (e: ExecutionException) {
+                    futures.forEach { it.cancel(true) }
+                    val cause = e.cause
+                    if (cause is Throwable) throw cause
+                    throw e
+                }
+            }
+        } finally {
+            futures.forEach { it.cancel(true) }
+            pool.shutdownNow()
+        }
+    }
+
+    /**
+     * A pack failed its per-item hash check during materialization. The local copy is corrupt
+     * (its size can still match the remote, so the size check alone cannot catch it), so delete
+     * it from the local pack cache, re-download it and retry materialization exactly once.
+     * The swap into targetDir only happens after a successful materialization, so the previous
+     * world is never touched, neither by the failed attempt nor by the retry.
+     */
+    private fun recoverFromCorruptPack(
+        manifest: Manifest,
+        targetDir: Path,
+        firstFailure: BlobHashMismatchException,
+        remotePacks: Map<String, RemoteFile>,
+        cachedBytes: Long,
+        totalBytes: Long,
+        progress: (doneBytes: Long, totalBytes: Long) -> Unit,
+    ) {
+        val pack = firstFailure.pack
+        val remotePath = "$packsPrefix$pack"
+        val remote = remotePacks[remotePath]
+            ?: throw IOException(
+                "Corrupt cached pack $pack cannot be re-fetched: missing in cloud at $remotePath",
+                firstFailure,
+            )
+        PermaLan.LOG.warn("Cached pack {} failed its hash check; deleting it and re-downloading", pack)
+        val localFile = packsDir.resolve(pack)
+        Files.deleteIfExists(localFile)
+        downloadPacks(
+            listOf(PackDownload(pack, remotePath, localFile, remote.size)),
+            initialDoneBytes = 0L,
+            totalBytes = remote.size,
+        ) { done, _ ->
+            progress((cachedBytes - remote.size + done).coerceIn(0L, totalBytes), totalBytes)
+        }
+        try {
+            materializeAndSwap(manifest, targetDir)
+        } catch (retry: BlobHashMismatchException) {
+            throw IOException(
+                "World pack ${retry.pack} is still corrupt after re-downloading it; " +
+                    "join aborted and the previous world was left untouched",
+                retry,
+            )
+        }
+    }
+
+    private fun materializeAndSwap(manifest: Manifest, targetDir: Path) {
+        val normalizedTarget = targetDir.toAbsolutePath().normalize()
+        val parent = normalizedTarget.parent
+            ?: throw IllegalArgumentException("Target directory must have a parent: $targetDir")
+        Files.createDirectories(parent)
+
+        val tempDir = Files.createTempDirectory(parent, ".${normalizedTarget.fileName}-tmp-")
+        try {
+            WorldMaterializer.materialize(manifest, tempDir, LocalPackStore(packsDir))
+
+            val oldDir = parent.resolve("${normalizedTarget.fileName}.permalan-old")
+            val hadTarget = Files.exists(normalizedTarget)
+            if (hadTarget) {
+                deleteRecursively(oldDir)
+                Files.move(normalizedTarget, oldDir)
+            }
+
+            try {
+                Files.move(tempDir, normalizedTarget)
+            } catch (e: Exception) {
+                if (hadTarget && Files.exists(oldDir) && !Files.exists(normalizedTarget)) {
+                    try {
+                        Files.move(oldDir, normalizedTarget)
+                    } catch (restoreError: Exception) {
+                        e.addSuppressed(restoreError)
+                    }
+                }
+                throw e
+            }
+
+            if (hadTarget && Files.exists(oldDir)) {
+                val adopt = onReplaced
+                if (adopt != null) {
+                    try {
+                        adopt(oldDir)
+                    } catch (e: Exception) {
+                        PermaLan.LOG.warn("Could not move the replaced world into backups; kept as {}: {}", oldDir.fileName, e.toString())
+                        renameBackupDisplayName(oldDir)
+                    }
+                } else {
+                    renameBackupDisplayName(oldDir)
+                }
+            }
+        } finally {
+            deleteRecursively(tempDir)
+        }
+    }
+
+    private fun renameBackupDisplayName(oldDir: Path) {
+        try {
+            val levelDat = oldDir.resolve("level.dat")
+            if (!Files.isRegularFile(levelDat)) return
+            val root = NbtIo.readCompressed(levelDat, NbtAccounter.unlimitedHeap())
+            val data = root.getCompound("Data")
+            val name = data.getString("LevelName")
+            if (!name.endsWith(" (copia anterior)")) {
+                data.putString("LevelName", "$name (copia anterior)")
+                root.put("Data", data)
+                NbtIo.writeCompressed(root, levelDat)
+            }
+        } catch (e: Throwable) {
+            PermaLan.LOG.warn("Could not rename backup world display name: {}", e.toString())
+        }
+    }
+
+    private fun saveState(state: LocalState) {
+        Files.createDirectories(cacheDir)
+        val tmp = stateFile.resolveSibling("${stateFile.fileName}.tmp")
+        try {
+            Files.writeString(tmp, gson.toJson(state), Charsets.UTF_8)
+            moveReplacing(tmp, stateFile)
+        } finally {
+            Files.deleteIfExists(tmp)
+        }
+    }
+
+    private fun moveReplacing(source: Path, target: Path) {
+        try {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private fun deleteRecursively(dir: Path) {
+        if (!Files.exists(dir)) return
+        Files.walk(dir).use { stream ->
+            stream.sorted(Comparator.reverseOrder())
+                .forEach { Files.deleteIfExists(it) }
+        }
+    }
+
+    companion object {
+        private val gson = GsonBuilder().serializeNulls().disableHtmlEscaping().create()
+    }
+}

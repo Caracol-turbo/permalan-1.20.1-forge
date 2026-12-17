@@ -1,0 +1,242 @@
+package dev.permalan.config
+
+import com.google.gson.GsonBuilder
+import dev.permalan.PermaLan
+import dev.permalan.invite.Invite
+import java.nio.charset.StandardCharsets
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.UUID
+
+data class CloudAccount(
+    val id: String,            // UUID string, generated on save
+    val provider: String,      // "dropbox"
+    val appKey: String,
+    val refreshToken: String,
+    val label: String,         // human label, e.g. "Dropbox"
+    val createdAt: Long,       // epoch millis
+)
+
+data class WorldBinding(
+    val levelId: String,       // world folder name
+    val accountId: String,
+    val enabledAt: Long,       // epoch millis
+    val cloudId: String? = null,
+)
+
+private data class AccountsFile(
+    val version: Int = 1,
+    val accounts: List<CloudAccount> = emptyList(),
+)
+
+class PermaLanStore(private val baseDir: Path) {
+    private val gson = GsonBuilder().setPrettyPrinting().create()
+    private val accountsFile: Path = baseDir.resolve("accounts.json")
+    private val worldsDir: Path = baseDir.resolve("worlds")
+
+    @Synchronized
+    fun accounts(): List<CloudAccount> {
+        if (!Files.exists(accountsFile)) return emptyList()
+        return try {
+            Files.newBufferedReader(accountsFile, StandardCharsets.UTF_8).use { reader ->
+                val parsed = gson.fromJson(reader, AccountsFile::class.java)
+                val list: List<CloudAccount>? = parsed?.accounts
+                if (list == null) {
+                    PermaLan.LOG.warn("Invalid accounts file format at {}", accountsFile)
+                    emptyList()
+                } else {
+                    list
+                }
+            }
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Failed to read accounts from {}", accountsFile, e)
+            emptyList()
+        }
+    }
+
+    @Synchronized
+    fun addAccount(provider: String, appKey: String, refreshToken: String, label: String): CloudAccount {
+        val current = accounts()
+        val existing = current.find { it.provider == provider && it.appKey == appKey }
+        val saved: CloudAccount
+        val updated: List<CloudAccount>
+        if (existing != null) {
+            saved = existing.copy(refreshToken = refreshToken, label = label)
+            updated = current.map { if (it.id == existing.id) saved else it }
+        } else {
+            saved = CloudAccount(
+                id = UUID.randomUUID().toString(),
+                provider = provider,
+                appKey = appKey,
+                refreshToken = refreshToken,
+                label = label,
+                createdAt = System.currentTimeMillis(),
+            )
+            updated = current + saved
+        }
+        writeAtomic(accountsFile, gson.toJson(AccountsFile(version = 1, accounts = updated)))
+        return saved
+    }
+
+    @Synchronized
+    fun account(id: String): CloudAccount? = accounts().find { it.id == id }
+
+    private val guestWorldsFile: Path = baseDir.resolve("guest-worlds.json")
+
+    private fun guestWorlds(): Map<String, String> = try {
+        if (!Files.exists(guestWorldsFile)) emptyMap() else
+            Files.newBufferedReader(guestWorldsFile, StandardCharsets.UTF_8).use { reader ->
+                @Suppress("UNCHECKED_CAST")
+                (gson.fromJson(reader, Map::class.java) as? Map<String, String>).orEmpty()
+            }
+    } catch (e: Exception) {
+        PermaLan.LOG.warn("Failed to read {}", guestWorldsFile, e)
+        emptyMap()
+    }
+
+    /** Remembers which saved account reaches [cloudId], for a guest who joined with an invite. */
+    @Synchronized
+    fun rememberGuestWorld(cloudId: String, accountId: String) {
+        val current = guestWorlds()
+        if (current[cloudId] == accountId) return
+        writeAtomic(guestWorldsFile, gson.toJson(current + (cloudId to accountId)))
+    }
+
+    /** The saved account that reaches [cloudId]: a world this PC hosted, or one it joined with an invite. */
+    @Synchronized
+    fun accountForCloud(cloudId: String): String? =
+        (bindingForCloud(cloudId)?.accountId ?: guestWorlds()[cloudId])?.takeIf { account(it) != null }
+
+    @Synchronized
+    fun binding(levelId: String): WorldBinding? {
+        val file = worldFile(levelId)
+        if (!Files.exists(file)) return null
+        return try {
+            Files.newBufferedReader(file, StandardCharsets.UTF_8).use { reader ->
+                gson.fromJson(reader, WorldBinding::class.java)
+            }
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Failed to read world binding from {}", file, e)
+            null
+        }
+    }
+
+    @Synchronized
+    fun bind(levelId: String, accountId: String): WorldBinding {
+        val binding = WorldBinding(
+            levelId = levelId,
+            accountId = accountId,
+            enabledAt = System.currentTimeMillis(),
+            cloudId = UUID.randomUUID().toString(),
+        )
+        writeAtomic(worldFile(levelId), gson.toJson(binding))
+        return binding
+    }
+
+    @Synchronized
+    fun bindRemote(levelId: String, accountId: String, cloudId: String): WorldBinding {
+        val binding = WorldBinding(
+            levelId = levelId,
+            accountId = accountId,
+            enabledAt = System.currentTimeMillis(),
+            cloudId = cloudId,
+        )
+        writeAtomic(worldFile(levelId), gson.toJson(binding))
+        return binding
+    }
+
+    @Synchronized
+    fun bindingForCloud(cloudId: String): WorldBinding? {
+        if (!Files.isDirectory(worldsDir)) return null
+        Files.newDirectoryStream(worldsDir, "*.json").use { stream ->
+            for (file in stream) {
+                if (!Files.isRegularFile(file)) continue
+                val parsed = try {
+                    Files.newBufferedReader(file, StandardCharsets.UTF_8).use { reader ->
+                        gson.fromJson(reader, WorldBinding::class.java)
+                    }
+                } catch (e: Exception) {
+                    PermaLan.LOG.warn("Failed to read world binding from {}", file, e)
+                    null
+                }
+                if (parsed?.cloudId == cloudId) return parsed
+            }
+        }
+        return null
+    }
+
+    /** Worlds this PC can join again with one click: (levelId, cloudId) bindings with a valid account. */
+    @Synchronized
+    fun knownRemoteWorlds(): List<Pair<String, String>> {
+        if (!Files.isDirectory(worldsDir)) return emptyList()
+        val result = mutableListOf<Pair<String, String>>()
+        Files.newDirectoryStream(worldsDir, "*.json").use { stream ->
+            for (file in stream) {
+                if (!Files.isRegularFile(file)) continue
+                val parsed = try {
+                    Files.newBufferedReader(file, StandardCharsets.UTF_8).use { reader ->
+                        gson.fromJson(reader, WorldBinding::class.java)
+                    }
+                } catch (e: Exception) {
+                    PermaLan.LOG.warn("Failed to read world binding from {}", file, e)
+                    null
+                } ?: continue
+                val cloudId = parsed.cloudId?.takeIf { it.isNotBlank() } ?: continue
+                if (account(parsed.accountId) == null) continue
+                result.add(parsed.levelId to cloudId)
+            }
+        }
+        return result
+    }
+
+    @Synchronized
+    fun inviteFor(levelId: String, worldName: String): Invite? {
+        val binding = binding(levelId) ?: return null
+        val cloudId = binding.cloudId?.takeIf { it.isNotBlank() } ?: return null
+        val account = account(binding.accountId) ?: return null
+        return Invite(
+            provider = account.provider,
+            appKey = account.appKey,
+            refreshToken = account.refreshToken,
+            cloudId = cloudId,
+            name = worldName,
+        )
+    }
+
+    @Synchronized
+    fun ensureCloudId(levelId: String): WorldBinding? {
+        val existing = binding(levelId) ?: return null
+        if (existing.cloudId != null) return existing
+        val updated = existing.copy(cloudId = UUID.randomUUID().toString())
+        writeAtomic(worldFile(levelId), gson.toJson(updated))
+        return updated
+    }
+
+    @Synchronized
+    fun unbind(levelId: String): Boolean = Files.deleteIfExists(worldFile(levelId))
+
+    private fun worldFile(levelId: String): Path {
+        val safe = levelId.replace(INVALID_FILENAME_CHARS, "_")
+        val digest = MessageDigest.getInstance("SHA-256").digest(levelId.toByteArray(StandardCharsets.UTF_8))
+        val hash = digest.take(4).joinToString("") { "%02x".format(it) }
+        return worldsDir.resolve("$safe-$hash.json")
+    }
+
+    private fun writeAtomic(file: Path, content: String) {
+        Files.createDirectories(file.parent)
+        val tmp = file.resolveSibling("${file.fileName}.tmp")
+        Files.writeString(tmp, content, StandardCharsets.UTF_8)
+        try {
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private companion object {
+        val INVALID_FILENAME_CHARS = Regex("[^A-Za-z0-9._-]")
+    }
+}

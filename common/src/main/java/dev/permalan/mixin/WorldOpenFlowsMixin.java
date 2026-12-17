@@ -1,0 +1,20 @@
+package dev.permalan.mixin;
+
+import dev.permalan.client.PermaLanClient;
+import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Worlds bound to a PermaLAN cloud go through the join flow even when opened from the singleplayer list. */
+@Mixin(WorldOpenFlows.class)
+public abstract class WorldOpenFlowsMixin {
+
+    @Inject(method = "openWorld(Ljava/lang/String;Ljava/lang/Runnable;)V", at = @At("HEAD"), cancellable = true)
+    private void permalan$joinCheck(String levelId, Runnable onFail, CallbackInfo ci) {
+        if (PermaLanClient.interceptOpenWorld(levelId)) {
+            ci.cancel();
+        }
+    }
+}

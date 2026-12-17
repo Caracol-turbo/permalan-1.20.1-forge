@@ -1,0 +1,45 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.permalan.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "MinecraftServerStatusIconAccessor",
+    "ServerLoginRemapMixin"
+  ],
+  "client": [
+    "ChatComponentMixin",
+    "ConnectScreenMixin",
+    "LevelStorageSourceMixin",
+    "ServerAddressMixin",
+    "ServerListMixin",
+    "SelectWorldScreenMixin",
+    "EditBoxMixin",
+    "PlayerTabOverlayMixin",
+    "ClientDisconnectMixin",
+    "DirectJoinServerScreenMixin",
+    "DisconnectedScreenAccessor",
+    "EditServerScreenMixin",
+    "GuiMixin",
+    "IntegratedServerMixin",
+    "JoinMultiplayerScreenMixin",
+    "MinecraftClientTickMixin",
+    "MinecraftServerAccessor",
+    "MinecraftServerStopMixin",
+    "MinecraftServerStoppingMixin",
+    "MinecraftStopMixin",
+    "PauseScreenDisconnectMixin",
+    "PauseScreenMixin",
+    "PlayerInfoSkinMixin",
+    "PlayerListMixin",
+    "PrimaryLevelDataAccessor",
+    "ServerSaveMixin",
+    "ServerStatusPingerMixin",
+    "WorldOpenFlowsMixin",
+    "WorldSelectionListMixin"
+  ],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

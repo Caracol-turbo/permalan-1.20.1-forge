@@ -1,0 +1,237 @@
+package dev.permalan.client
+
+import dev.permalan.PermaLan
+import dev.permalan.cloud.Backends
+import dev.permalan.join.HandoffElection
+import dev.permalan.join.HandoffOutcome
+import dev.permalan.join.HandoffStatus
+import dev.permalan.lease.Holder
+import dev.permalan.p2p.P2pClient
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.MultiLineLabel
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.gui.screens.TitleScreen
+import net.minecraft.network.chat.Component
+
+class HandoffScreen(
+    private val activeJoin: ActiveJoin.Session,
+) : dev.permalan.client.ui.PermaLanScreen(Component.translatable("permalan.handoff.title")) {
+
+    private enum class Phase { PROMPT, RUNNING, FAILED }
+
+    private var phase: Phase = Phase.PROMPT
+    private var attemptId: Int = 0
+    private var status: Component = Component.translatable("permalan.handoff.question")
+    private var statusColor: Int = COLOR_NORMAL
+
+    @Volatile
+    private var workerThread: Thread? = null
+
+    @Volatile
+    private var connectingP2pClient: P2pClient? = null
+
+    override fun shouldCloseOnEsc(): Boolean = false
+
+    override fun init() {
+        val centerX = width / 2
+        val centerY = height / 2
+        val buttonsY = centerY + 18
+
+        when (phase) {
+            Phase.PROMPT -> {
+                val totalWidth = BUTTON_WIDTH * 2 + BUTTON_GAP
+                val startX = centerX - totalWidth / 2
+                addRenderableWidget(
+                    Button.builder(Component.translatable("permalan.handoff.yes")) {
+                        startElection()
+                    }.bounds(startX, buttonsY, BUTTON_WIDTH, BUTTON_HEIGHT).build(),
+                )
+                addRenderableWidget(
+                    Button.builder(Component.translatable("permalan.handoff.no")) {
+                        quitToTitle()
+                    }.bounds(startX + BUTTON_WIDTH + BUTTON_GAP, buttonsY, BUTTON_WIDTH, BUTTON_HEIGHT).build(),
+                )
+            }
+            Phase.RUNNING -> {
+                addRenderableWidget(
+                    Button.builder(Component.translatable("gui.cancel")) {
+                        quitToTitle()
+                    }.bounds(centerX - BUTTON_WIDTH / 2, buttonsY, BUTTON_WIDTH, BUTTON_HEIGHT).build(),
+                )
+            }
+            Phase.FAILED -> {
+                addRenderableWidget(
+                    Button.builder(Component.translatable("gui.back")) {
+                        quitToTitle()
+                    }.bounds(centerX - BUTTON_WIDTH / 2, buttonsY, BUTTON_WIDTH, BUTTON_HEIGHT).build(),
+                )
+            }
+        }
+    }
+
+    override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        super.render(guiGraphics, mouseX, mouseY, partialTick)
+        val centerX = width / 2
+        val centerY = height / 2
+        val lineHeight = font.lineHeight + 2
+
+        guiGraphics.drawCenteredString(font, title, centerX, maxOf(20, centerY - 46), COLOR_NORMAL)
+        MultiLineLabel.create(font, status, MAX_TEXT_WIDTH)
+            .renderCentered(guiGraphics, centerX, centerY - 18, lineHeight, statusColor)
+    }
+
+    private fun startElection() {
+        if (phase == Phase.RUNNING) return
+        val mc = Minecraft.getInstance()
+        val myAttempt = ++attemptId
+        phase = Phase.RUNNING
+        status = Component.translatable("permalan.handoff.waiting_release")
+        statusColor = COLOR_NORMAL
+        rebuildWidgets()
+
+        val self = Holder(mc.user.profileId.toString(), activeJoin.selfName)
+
+        val thread = Thread({
+            var hostFailureReported = false
+            try {
+                val account = PermaLanClient.store.account(activeJoin.accountId)
+                if (account == null) {
+                    failWithComponent(mc, myAttempt, Component.translatable("permalan.handoff.failed", "Account not found"))
+                    return@Thread
+                }
+                val backend = Backends.create(account)
+                val outcome = HandoffElection.run(
+                    backend = backend,
+                    cloudId = activeJoin.cloudId,
+                    self = self,
+                    oldHolderId = activeJoin.hostId,
+                    isCancelled = { isCancelled(myAttempt) },
+                    onStatus = { st ->
+                        val comp = when (st) {
+                            is HandoffStatus.WaitingRelease ->
+                                if (!st.hostName.isNullOrBlank()) {
+                                    Component.translatable("permalan.handoff.waiting_release_named", st.hostName)
+                                } else {
+                                    Component.translatable("permalan.handoff.waiting_release")
+                                }
+                            is HandoffStatus.Collecting -> Component.translatable("permalan.handoff.collecting")
+                            is HandoffStatus.YouHost -> Component.translatable("permalan.handoff.you_host")
+                            is HandoffStatus.WaitingHost -> Component.translatable("permalan.handoff.waiting_host", st.hostName)
+                        }
+                        setStatusOnClient(mc, myAttempt, comp)
+                    },
+                    onBecomeHost = { head ->
+                        when (
+                            JoinFlow.host(
+                            mc = mc,
+                            store = PermaLanClient.store,
+                            accountId = activeJoin.accountId,
+                            backend = backend,
+                            cloudId = activeJoin.cloudId,
+                            worldName = activeJoin.worldName,
+                            head = head,
+                            fallbackScreen = TitleScreen(),
+                            isCancelled = { isCancelled(myAttempt) },
+                            onStatus = { comp -> setStatusOnClient(mc, myAttempt, comp) },
+                            onBeforeOpen = {
+                                workerThread = null
+                            },
+                            onFailure = { comp ->
+                                hostFailureReported = true
+                                failWithComponent(mc, myAttempt, comp)
+                            },
+                        )) {
+                            HostResult.Started -> true
+                            else -> false
+                        }
+                    },
+                    onConnect = { newHostId, decision ->
+                        JoinFlow.connect(
+                            mc = mc,
+                            backend = backend,
+                            cloudId = activeJoin.cloudId,
+                            accountId = activeJoin.accountId,
+                            worldName = activeJoin.worldName,
+                            hostId = newHostId,
+                            decision = decision,
+                            parentScreen = TitleScreen(),
+                            isCancelled = { isCancelled(myAttempt) },
+                            onStatus = { comp -> setStatusOnClient(mc, myAttempt, comp) },
+                            onP2pClient = { client -> connectingP2pClient = client },
+                            onBeforeConnect = {
+                                workerThread = null
+                            },
+                            onFailure = { _ ->
+                                // Wait/retry within the 90s takeover window in case P2P transport is still starting.
+                            },
+                        )
+                    },
+                )
+                if (outcome is HandoffOutcome.Failed && !hostFailureReported && !isCancelled(myAttempt)) {
+                    failWithComponent(
+                        mc,
+                        myAttempt,
+                        Component.translatable("permalan.handoff.failed", outcome.reason),
+                    )
+                }
+            } catch (_: InterruptedException) {
+            } catch (e: Exception) {
+                if (!isCancelled(myAttempt)) {
+                    PermaLan.LOG.warn("Handoff election failed: {}", e.javaClass.simpleName)
+                    failWithComponent(
+                        mc,
+                        myAttempt,
+                        Component.translatable("permalan.handoff.failed", e.message ?: e.javaClass.simpleName),
+                    )
+                }
+            }
+        }, "PermaLAN-Handoff").apply { isDaemon = true }
+        workerThread = thread
+        thread.start()
+    }
+
+    private fun quitToTitle() {
+        attemptId++
+        connectingP2pClient?.close()
+        connectingP2pClient = null
+        workerThread?.interrupt()
+        workerThread = null
+        JoinFlow.closeActiveP2p()
+        ActiveJoin.clear()
+        Minecraft.getInstance().setScreen(TitleScreen())
+    }
+
+    private fun isCancelled(myAttempt: Int): Boolean =
+        attemptId != myAttempt || Thread.currentThread().isInterrupted
+
+    private fun setStatusOnClient(mc: Minecraft, myAttempt: Int, component: Component) {
+        mc.execute {
+            if (attemptId == myAttempt) {
+                status = component
+                statusColor = COLOR_NORMAL
+            }
+        }
+    }
+
+    private fun failWithComponent(mc: Minecraft, myAttempt: Int, component: Component) {
+        mc.execute {
+            if (attemptId != myAttempt) return@execute
+            workerThread = null
+            phase = Phase.FAILED
+            status = component
+            statusColor = COLOR_ERROR
+            rebuildWidgets()
+        }
+    }
+
+    companion object {
+        private const val MAX_TEXT_WIDTH = 310
+        private const val BUTTON_WIDTH = 130
+        private const val BUTTON_HEIGHT = 20
+        private const val BUTTON_GAP = 10
+        private const val COLOR_NORMAL = 0xFFFFFF
+        private const val COLOR_ERROR = 0xFF5555
+    }
+}

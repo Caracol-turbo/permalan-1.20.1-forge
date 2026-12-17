@@ -1,0 +1,425 @@
+package dev.permalan.client
+
+import dev.permalan.PermaLan
+import dev.permalan.client.setup.SetupIntroScreen
+import dev.permalan.client.ui.StatusScreen
+import dev.permalan.config.PermaLanStore
+import dev.permalan.mixin.MinecraftServerAccessor
+import dev.permalan.transport.E4mcWatcher
+import dev.permalan.world.WorldSettingsStore
+import net.minecraft.core.UUIDUtil
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.ConfirmScreen
+import net.minecraft.client.gui.screens.DisconnectedScreen
+import net.minecraft.client.gui.screens.GenericMessageScreen
+import net.minecraft.client.gui.screens.TitleScreen
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
+import net.minecraft.client.server.IntegratedServer
+import net.minecraft.network.chat.Component
+import net.minecraft.server.MinecraftServer
+import net.minecraft.util.HttpUtil
+import net.minecraft.world.level.storage.LevelResource
+import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
+
+object PermaLanClient {
+    /** True when this game runs the world (singleplayer or PermaLAN host), i.e. not a guest. */
+    @JvmStatic
+    fun isLocalHost(): Boolean = Minecraft.getInstance().singleplayerServer != null
+
+    private const val AUTO_PUBLISH_TIMEOUT_MS = 120_000L
+
+    // world folder names for which the player declined the prompt during this game session
+    private val declined = mutableSetOf<String>()
+    private val lanPorts = ConcurrentHashMap<String, Int>()
+
+    @Volatile
+    private var pendingAutoPublishLevelId: String? = null
+
+    @Volatile
+    private var pendingAutoPublishExpiresAt: Long = 0L
+
+    @Volatile
+    private var allowingStop: Boolean = false
+
+    val store by lazy {
+        PermaLanStore(Minecraft.getInstance().gameDirectory.toPath().resolve("config").resolve("permalan"))
+    }
+
+    private fun currentLevelId(): String? =
+        Minecraft.getInstance().singleplayerServer?.let { (it as MinecraftServerAccessor).storageSource.levelId }
+
+    /** Called from the mixin on the SERVER thread after a successful publishServer. */
+    @JvmStatic
+    fun onLanOpened(server: IntegratedServer, port: Int) {
+        val id = (server as MinecraftServerAccessor).storageSource.levelId
+        lanPorts[id] = port
+        PermaLan.LOG.info("LAN world '{}' opened on port {}", id, port)
+        val mc = Minecraft.getInstance()
+        mc.execute {
+            if (store.binding(id) != null) {
+                HostController.startFor(server, id)
+                return@execute
+            }
+            if (id in declined) return@execute
+            mc.setScreen(dev.permalan.client.ui.PermaLanConfirmScreen(
+                { accepted: Boolean ->
+                    if (accepted) {
+                        if (store.binding(id) != null) {
+                            mc.setScreen(null)
+                            mc.gui.chat.addMessage(Component.translatable("permalan.enable.already"))
+                        } else {
+                            mc.setScreen(SetupIntroScreen(null, id, store))
+                        }
+                    } else {
+                        mc.setScreen(null)
+                        declined.add(id)
+                        mc.gui.chat.addMessage(Component.translatable("permalan.prompt.declined"))
+                    }
+                },
+                Component.translatable("permalan.prompt.title"),
+                Component.translatable("permalan.prompt.message"),
+                Component.translatable("permalan.prompt.yes"),
+                Component.translatable("permalan.prompt.no")
+            ))
+        }
+    }
+
+    @JvmStatic
+    fun lanPort(levelId: String): Int? = lanPorts[levelId]
+
+    /** Records the LAN port of a world that is already published but whose publish we did not see. */
+    @JvmStatic
+    fun recordLanPortIfMissing(levelId: String, port: Int) {
+        if (port > 0 && lanPorts.putIfAbsent(levelId, port) == null) {
+            PermaLan.LOG.info("LAN port {} recovered for already-published world '{}'", port, levelId)
+        }
+    }
+
+    @Volatile
+    private var allowOpenLevelId: String? = null
+
+    /** Lets the next openWorld(levelId) through without the PermaLAN join check. */
+    @JvmStatic
+    fun allowOpenOnce(levelId: String) {
+        allowOpenLevelId = levelId
+    }
+
+    /**
+     * Called from WorldOpenFlowsMixin. A world bound to a PermaLAN cloud opened from the singleplayer list goes
+     * through the same flow as an invite (connect to the live master, or claim → update → open → LAN).
+     * Returns true when the open was taken over.
+     */
+    @JvmStatic
+    fun interceptOpenWorld(levelId: String): Boolean {
+        if (allowOpenLevelId == levelId) {
+            allowOpenLevelId = null
+            return false
+        }
+        if (pendingAutoPublishLevelId == levelId) return false
+        val invite = try {
+            store.inviteFor(levelId, levelId)
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("PermaLAN open check skipped for '{}': {}", levelId, e.message)
+            null
+        } ?: return false
+        val mc = Minecraft.getInstance()
+        mc.setScreen(JoinPermaLanScreen(mc.screen, invite, levelId))
+        return true
+    }
+
+    @JvmStatic
+    fun requestAutoPublish(levelId: String) {
+        pendingAutoPublishLevelId = levelId
+        pendingAutoPublishExpiresAt = System.currentTimeMillis() + AUTO_PUBLISH_TIMEOUT_MS
+    }
+
+    private var backupMaintenanceStarted = false
+
+    @JvmStatic
+    fun onClientTick() {
+        val mc = Minecraft.getInstance()
+        ModConflicts.tick(mc)
+        if (!backupMaintenanceStarted) {
+            backupMaintenanceStarted = true
+            Backups.startupMaintenance(mc)
+        }
+        if (ExitSync.running) {
+            if (ExitSync.checkTimeout()) {
+                if (ExitSync.quitAfterSync) {
+                    ExitSync.quitAfterSync = false
+                    ExitSync.consumeFinished()
+                    allowStopNow()
+                    mc.stop()
+                    return
+                }
+            } else if (mc.screen !is CloudSaveScreen) {
+                val current = mc.screen
+                val next = when {
+                    ExitSync.quitAfterSync -> null
+                    current is GenericMessageScreen -> TitleScreen()
+                    current != null -> current
+                    mc.level == null -> TitleScreen()
+                    else -> null
+                }
+                if (ExitSync.quitAfterSync || current != null || mc.level == null) {
+                    mc.setScreen(CloudSaveScreen(next))
+                }
+            }
+        } else if (ExitSync.quitAfterSync) {
+            ExitSync.quitAfterSync = false
+            ExitSync.consumeFinished()
+            allowStopNow()
+            mc.stop()
+            return
+        }
+
+        val active = ActiveJoin.current()
+        if (active != null && active.role == ActiveJoin.ROLE_GUEST) {
+            if (mc.level != null && !mc.isLocalServer) {
+                ActiveJoin.markInWorld()
+            } else if (mc.level == null) {
+                val screen = mc.screen
+                if (screen is DisconnectedScreen && active.inWorld) {
+                    ActiveJoin.markPrompting()
+                    JoinFlow.closeActiveP2p()
+                    mc.setScreen(HandoffScreen(active))
+                    return
+                } else if (screen is TitleScreen || screen is JoinMultiplayerScreen) {
+                    ActiveJoin.clear()
+                }
+            }
+        }
+
+        val levelId = pendingAutoPublishLevelId ?: return
+        if (System.currentTimeMillis() > pendingAutoPublishExpiresAt) {
+            pendingAutoPublishLevelId = null
+            return
+        }
+        val server = mc.singleplayerServer ?: return
+        if (!server.isRunning) return
+        val runningId = (server as MinecraftServerAccessor).storageSource.levelId
+        if (runningId != levelId) return
+        if (mc.player == null) return
+        pendingAutoPublishLevelId = null
+        if (!server.isPublished) {
+            try {
+                server.publishServer(server.defaultGameType, false, HttpUtil.getAvailablePort())
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to auto-publish world '{}': {}", levelId, e.message)
+            }
+        }
+    }
+
+    @JvmStatic
+    fun invite() {
+        val line = HostController.inviteLine()
+        if (line == null) {
+            HostController.showChat(Component.translatable("permalan.net.none"))
+        } else {
+            HostController.showChat(line)
+        }
+    }
+
+    @JvmStatic
+    fun address() {
+        val lines = HostController.addressLines()
+        if (lines.isEmpty()) {
+            HostController.showChat(Component.translatable("permalan.net.none"))
+        } else {
+            for (line in lines) {
+                HostController.showChat(line)
+            }
+        }
+    }
+
+    @Volatile
+    private var lastEnableMillis = 0L
+    private const val ENABLE_DEBOUNCE_MILLIS = 3_000L
+
+    @JvmStatic
+    fun enable(): Component {
+        val id = currentLevelId() ?: return Component.translatable("permalan.enable.no_world")
+        if (store.binding(id) != null) {
+            return Component.translatable("permalan.enable.already")
+        }
+        val mc = Minecraft.getInstance()
+        // Lock: only once the world has fully loaded, and never twice at the same time.
+        val server = mc.singleplayerServer
+        if (server == null || !server.isRunning || mc.player == null || mc.level == null) {
+            return Component.translatable("permalan.enable.not_ready")
+        }
+        val now = System.currentTimeMillis()
+        if (HostController.isHosting() || now - lastEnableMillis < ENABLE_DEBOUNCE_MILLIS) {
+            return Component.translatable("permalan.enable.busy")
+        }
+        lastEnableMillis = now
+        mc.tell { mc.setScreen(SetupIntroScreen(null, id, store)) }
+        return Component.translatable("permalan.enable.opening")
+    }
+
+    @JvmStatic
+    fun status(): Component {
+        val id = currentLevelId() ?: return Component.translatable("permalan.enable.no_world")
+        val binding = store.binding(id) ?: return Component.translatable("permalan.status.not_permanent")
+        val label = store.account(binding.accountId)?.label ?: "?"
+        return Component.translatable("permalan.status.permanent", label, id)
+    }
+
+    @JvmStatic
+    fun openStatus() {
+        val mc = Minecraft.getInstance()
+        mc.tell { mc.setScreen(StatusScreen(null)) }
+    }
+
+    @JvmStatic
+    fun syncNow(): Component {
+        return if (HostController.syncNowAsync()) {
+            Component.translatable("permalan.host.sync_started")
+        } else {
+            Component.translatable("permalan.host.not_hosting")
+        }
+    }
+
+    @JvmStatic
+    fun isPermanentWorld(server: IntegratedServer): Boolean {
+        return try {
+            val id = (server as MinecraftServerAccessor).storageSource.levelId
+            store.binding(id) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @JvmStatic
+    fun onServerSaved(server: MinecraftServer, suppressLog: Boolean, flush: Boolean, force: Boolean) {
+        if (server is IntegratedServer) {
+            HostController.onServerSaved(server)
+        }
+    }
+
+    /**
+     * Clears skins received from a remote PermaLAN host once the client leaves that world.
+     * Call this wherever the client disconnects (pause-screen disconnect button, server kick, quit).
+     */
+    @JvmStatic
+    fun onClientDisconnect() {
+        SkinCache.clear()
+    }
+
+    @JvmStatic
+    fun allowStopNow() {
+        allowingStop = true
+    }
+
+    @JvmStatic
+    fun shouldDeferStop(mc: Minecraft): Boolean {
+        if (allowingStop) return false
+        val hosting = HostController.isHosting()
+        val syncingExit = ExitSync.running
+        val alreadyDeferred = ExitSync.quitAfterSync
+        if (!hosting && !syncingExit && !alreadyDeferred) {
+            return false
+        }
+        if (!alreadyDeferred) {
+            ExitSync.quitAfterSync = true
+            if (mc.level != null) {
+                val localServer = mc.isLocalServer
+                mc.level?.disconnect()
+                if (localServer) {
+                    mc.disconnect(GenericMessageScreen(Component.translatable("menu.savingLevel")))
+                } else {
+                    mc.disconnect()
+                }
+            }
+            if (!ExitSync.running) {
+                ExitSync.quitAfterSync = false
+                ExitSync.consumeFinished()
+                allowingStop = true
+                return false
+            }
+            if (mc.screen !is CloudSaveScreen) {
+                mc.setScreen(CloudSaveScreen(null))
+            }
+        }
+        return true
+    }
+
+    @JvmStatic
+    fun onServerStopped(server: IntegratedServer) {
+        lanPorts.clear()
+        E4mcWatcher.clear()
+        dev.permalan.world.PermaLanIdentity.deactivate()
+        if (ActiveJoin.current()?.role == ActiveJoin.ROLE_HOST) {
+            ActiveJoin.clear()
+        }
+        HostController.onServerStopped(server)
+    }
+
+    /**
+     * In a permanent world the host changes between accounts, but level.dat keeps the player of
+     * whoever hosted last. Vanilla and some mods (character mods, for example) hand that player to
+     * whoever opens the world, so a new host would inherit the previous host's inventory and position.
+     * Every player is also saved under playerdata/<uuid>.dat, so the level.dat copy is not needed.
+     */
+    private fun dropLevelDatPlayer(server: IntegratedServer) {
+        try {
+            val data = server.worldData
+            if (data is net.minecraft.world.level.storage.PrimaryLevelData && data.loadedPlayerTag != null) {
+                (data as dev.permalan.mixin.PrimaryLevelDataAccessor).`permalan$setLoadedPlayerTag`(null)
+                PermaLan.LOG.info("Ignoring the host player stored in level.dat of a permanent world")
+            }
+        } catch (e: Throwable) {
+            PermaLan.LOG.warn("Could not drop the level.dat player: {}", e.toString())
+        }
+    }
+
+    /**
+     * A world made permanent while it is open never went through [onIntegratedServerCreated], so its
+     * identity registry is not active and the players already inside (the host above all) are not
+     * recorded. Without that, the host joining later as a guest of an offline-mode world arrives with
+     * an offline UUID and is treated as a new player, losing their inventory and position.
+     */
+    @JvmStatic
+    fun activateIdentitiesAfterEnable(server: IntegratedServer) {
+        if (dev.permalan.world.PermaLanIdentity.activeRegistry() == null) {
+            onIntegratedServerCreated(server)
+        }
+        val registry = dev.permalan.world.PermaLanIdentity.activeRegistry() ?: return
+        val profiles = server.playerList.players.map { it.gameProfile }
+        val t = Thread({
+            for (profile in profiles) {
+                try {
+                    val premium = dev.permalan.world.PermaLanIdentity.isPremium(server, profile)
+                    val canonical = registry.seedHost(profile, premium)
+                    PermaLan.LOG.info("Recorded {} in the identity registry after enabling (same UUID: {})", profile.name, canonical.id == profile.id)
+                } catch (e: Throwable) {
+                    PermaLan.LOG.warn("Could not record {} in the identity registry: {}", profile.name, e.toString())
+                }
+            }
+        }, "PermaLAN-IdentitySeed")
+        t.isDaemon = true
+        t.start()
+    }
+
+    /**
+     * Called from IntegratedServerMixin at the end of the IntegratedServer constructor, before any player logs in.
+     * For a PermaLAN-bound world it activates the per-world identity registry, so every login (the host's own
+     * included) is remapped to the player's stable UUID for this world. See IDENTITY_SPEC.md.
+     */
+    @JvmStatic
+    fun onIntegratedServerCreated(server: IntegratedServer) {
+        try {
+            val levelId = (server as MinecraftServerAccessor).storageSource.levelId
+            val binding = store.binding(levelId) ?: return
+            dropLevelDatPlayer(server)
+            val cloudId = binding.cloudId ?: return
+            val account = store.account(binding.accountId) ?: return
+            val registry = dev.permalan.world.IdentityRegistry(dev.permalan.cloud.Backends.create(account), cloudId)
+            dev.permalan.world.PermaLanIdentity.activate(levelId, registry)
+            registry.loadAsync()
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("PermaLAN identity registry not activated: {}", e.message)
+        }
+    }
+}

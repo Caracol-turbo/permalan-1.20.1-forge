@@ -1,0 +1,126 @@
+# PermaLAN
+
+[![Minecraft 1.21.1](https://img.shields.io/badge/Minecraft-1.21.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+> Un mundo de un jugador que sigue en marcha con tus amigos: lo aloja quien esté jugando y se guarda en tu propia nube.
+
+**English:** [README.md](README.md)
+
+## Por qué
+
+Montar un servidor de Minecraft para unos amigos suele implicar alquilar un host, abrir puertos o, como mínimo, intercambiar direcciones IP cada vez que cambia la conexión de alguien. PermaLAN convierte un mundo normal de un jugador o de LAN en un **mundo permanente** guardado en tu propia nube. Lo aloja quien esté jugando y, cuando el anfitrión se va, otro jugador conectado toma el relevo. No hay servidor que alquilar ni IPs que intercambiar: tus amigos se unen con un único código de invitación.
+
+## Características
+
+- ☁️ **Tu nube, no la nuestra.** El mundo vive en tu propio Dropbox, en Google Drive (mediante un puente con Google Apps Script) o en cualquier bucket compatible con S3, como Cloudflare R2. Sin servidor central: el mod nunca habla con un servidor nuestro.
+- 🔁 **Relevo automático.** Cuando el anfitrión se va, el mundo se sube y a otro jugador conectado se le ofrece «¿Seguir jugando?» y pasa a ser el nuevo anfitrión.
+- 🔗 **Códigos de invitación en lugar de IPs.** El anfitrión comparte un código que empieza por `permalan1:`. Los amigos lo pegan en **Multijugador → Conexión directa** o **Añadir servidor**. Los mundos permanentes salen de la lista de un jugador y aparecen en la lista de servidores.
+- 📦 **Subidas incrementales.** Solo se suben los chunks que han cambiado, de forma periódica (cada 5, 10 o 15 minutos, ajuste del mundo) y al salir. Los archivos de caché LOD de Distant Horizons no se suben.
+- 🛰️ **Varias rutas de conexión.** Primero la directa (LAN, UPnP o una VPN compartida), después P2P con perforación UDP y, por último, e4mc si el anfitrión lo tiene instalado.
+- 🪪 **Identidades estables.** Cada jugador conserva una identidad por mundo: los datos del anfitrión nunca pasan al siguiente anfitrión y las cuentas offline o piratas conservan su inventario.
+- 🔐 **Contraseñas de jugador opcionales.** Por mundo, desactivadas de serie y recomendadas cuando el mundo permite cuentas no premium.
+- 🎨 **Skins y cabezas de jugador.** Las skins se sincronizan entre jugadores y la lista Tab muestra la cabeza de cada jugador.
+- 🧩 **Comprobación de mods.** Antes de unirse, la lista de mods del invitado se compara con la del mundo.
+- 🖼️ **Apariencia del servidor.** Dale a tu mundo un MOTD de dos líneas con colores y su propio icono en la lista de servidores.
+- ⚙️ **Ajustes del mundo.** Se guardan con el mundo en la nube y los gestiona el anfitrión actual: modo online/offline, lista blanca, dificultad, modo de juego predeterminado, PvP, comandos para jugadores, intervalo de subida y anfitriones preferidos.
+- ⚠️ **Avisos de mods en la pantalla de título.** Consulta las [Notas de compatibilidad](#notas-de-compatibilidad).
+- 🗂️ **Copias locales gestionadas.** Cuando una descarga sustituye tu copia local (o PermaLAN guarda progreso sin subir o quita mods), la copia anterior va a **Copias de PermaLAN** (en Un jugador o en el menú PermaLAN dentro del juego): recupérala como mundo de Un jugador, consérvala, bórrala o deja que se borre sola a los 15 días (de 7 a 90, o nunca).
+
+## Cómo funciona
+
+```mermaid
+flowchart LR
+    A["El anfitrión juega"] --> B["Subida del mundo a la nube"]
+    B --> C["El anfitrión se va"]
+    C --> D["A otro jugador conectado se le ofrece<br/>seguir jugando y toma el relevo"]
+    D --> A
+    E["Los amigos se unen con el código de invitación"] --> A
+```
+
+El mundo lo aloja quien esté jugando. Mientras se juega, el mundo se sube de forma incremental a la carpeta de la nube (de forma periódica y al salir). Cuando el anfitrión se va y termina la última subida, a los jugadores que siguen conectados se les ofrece seguir jugando y uno de ellos pasa a ser el nuevo anfitrión. Los amigos se pueden unir en cualquier momento pegando el código de invitación en el juego.
+
+## Comparación con mods parecidos
+
+Hay otros mods que guardan un mundo en la nube o permiten que los amigos se turnen para alojarlo. En resumen:
+
+| | **PermaLAN** | SharedWorld | HostHop | Share World / World Sync | Mods de guardado en la nube ¹ |
+|---|---|---|---|---|---|
+| Necesita un servidor del autor del mod | **No** | Sí | Sí | No | No |
+| El mundo se guarda en tu propia nube | **Sí** (Dropbox, Google Drive, S3/R2) | Google Drive o S3 | Google Drive | Google Drive, WebDAV | Sí |
+| Impide que dos jugadores alojen a la vez | **Sí**, con un bloqueo atómico en tu propio almacenamiento | Sí, mediante su servidor | Sí, mediante su servidor | No | No |
+| Permiso de Google Drive | **Solo los archivos que crea** | Carpeta de datos de la app | Solo los archivos que crea | Todo el Drive | Depende |
+| Funciona con cuentas no premium | **Sí** (contraseñas opcionales) | No | — | — | — |
+
+¹ Game Sync, Google Drive Resync, Recrive, Mat's Cloud Saves: sincronizan una partida entre tus propios PCs, pero no alojan ni coordinan jugadores. «—» significa que no está documentado. Más detalle en la [wiki](https://github.com/Gnevoo/permalan/wiki/Comparison).
+
+## Documentación
+
+La [wiki](https://github.com/Gnevoo/permalan/wiki) explica a fondo cómo funciona PermaLAN: proveedores de nube, rutas de conexión, el bloqueo del anfitrión y el relevo, el formato de almacenamiento y las copias de seguridad.
+
+## Requisitos
+
+- **Minecraft Java Edition 1.21.1**
+- **Fabric** (Fabric API y Fabric Language Kotlin, Fabric Loader 0.16 o superior) o **NeoForge**
+- **Java 21**
+- Todos los jugadores necesitan el mod
+- Una cuenta de Dropbox, de Google Drive (mediante un puente con Google Apps Script) o un bucket compatible con S3 (Cloudflare R2, Backblaze B2, MinIO…)
+
+## Primeros pasos
+
+1. **Instala PermaLAN** en el juego de todos los jugadores: descarga el jar de tu cargador en [Releases](https://github.com/Gnevoo/permalan/releases) y ponlo en la carpeta `mods`.
+2. **Abre un mundo de un jugador a LAN** (Un jugador → Abrir a LAN).
+3. **Acepta «Make permanent»** («Hacer permanente») cuando te lo pregunte.
+4. **Elige tu nube** — Dropbox, Google Drive o S3/R2 — y conecta tu cuenta.
+5. **Comparte la invitación** cuando termine la primera subida: el código de invitación empieza por `permalan1:`. Tus amigos lo pegan en **Multijugador → Conexión directa** o **Añadir servidor**.
+
+Guía paso a paso con capturas: [docs/GUIA.md](docs/GUIA.md).
+
+## Rutas de conexión
+
+Un invitado prueba estas rutas en orden y usa la primera que funcione:
+
+| # | Ruta | Qué intenta |
+|---|---|---|
+| 1 | **Directa** | Misma red local (LAN), un puerto abierto en el router del anfitrión (UPnP) o una VPN que compartan ambos jugadores, como Tailscale; se prueban todas a la vez |
+| 2 | **P2P** | Perforación UDP (UDP hole punching); la petición de unión va cifrada por ntfy, o por la carpeta de la nube si ntfy no responde |
+| 3 | **e4mc** | Solo si el anfitrión tiene instalado el mod e4mc |
+
+## Notas de compatibilidad
+
+- **Comprobación de mods.** Antes de que se una un invitado, su lista de mods se compara con la del mundo.
+- **Mods que fallan juntos.** PermaLAN avisa en la pantalla de título de conflictos conocidos: **e4mc + Krypton** y **e4mc + Custom LAN**.
+- **Mods que no necesitas.** También avisa de otros mods que abren el mundo a otros jugadores — **Custom LAN**, **LAN World Plug-n-Play**, **World Host** y **Essential** — porque con PermaLAN sobran.
+- **e4mc** es opcional: solo se usa como alternativa cuando lo tiene instalado el anfitrión.
+- **Distant Horizons.** Los archivos de caché LOD no se suben a la nube.
+- **Mods de menú** que sustituyen las pantallas de Un jugador/Multijugador (p. ej. **Dreams Menu**) funcionan: los mundos permanentes no salen en Un jugador, las invitaciones siguen ocultas y la conexión pasa por PermaLAN.
+
+## Propiedades del sistema JVM
+
+Para pruebas y redes poco habituales, PermaLAN lee estas propiedades del sistema Java (añádelas a los argumentos de la JVM de la instancia):
+
+| Propiedad (ejemplo) | Efecto |
+|---|---|
+| `-Dpermalan.transports=e4mc,p2p` | Un invitado que se une solo prueba estos tipos de transporte. |
+| `-Dpermalan.host.transports=p2p` | Un anfitrión solo publica estos tipos de transporte. |
+| `-Dpermalan.uploadIntervalSeconds=60` | Subida periódica cada N segundos (mínimo 30). |
+| `-Dpermalan.ntfy.base=https://ntfy.example.org` | Usa tu propio servidor ntfy para la señalización P2P. |
+
+## Compilar desde el código fuente
+
+```sh
+git clone https://github.com/Gnevoo/permalan.git
+cd permalan
+./gradlew build
+```
+
+Los jars quedan en `fabric/build/libs` y `neoforge/build/libs`.
+
+## Notas de seguridad
+
+- **Una invitación es una llave.** Da acceso de lectura, escritura y borrado a la carpeta del mundo en la nube; no a otros archivos, pero sí a todo el mundo. Compártela solo con gente de confianza.
+- **Mejor una cuenta en la nube solo para esto.** Lo ideal es usar una cuenta de nube creada únicamente para PermaLAN.
+- **Sin servidor nuestro y sin telemetría.** PermaLAN solo habla con tu nube, con servidores STUN públicos y, de forma opcional, con ntfy.sh (con el contenido cifrado). Detalles en la [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
+
+## Licencia
+
+PermaLAN se publica bajo la [licencia MIT](LICENSE) © 2026 **Gnevoo**. Puedes usarlo, modificarlo y redistribuirlo (también en modpacks), siempre que conserves el aviso de copyright y menciones a Gnevoo como autor original.

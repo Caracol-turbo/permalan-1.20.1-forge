@@ -1,0 +1,132 @@
+package dev.permalan.skins
+
+import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.arguments.StringArgumentType
+import com.mojang.brigadier.context.CommandContext
+import net.minecraft.commands.CommandSourceStack
+import net.minecraft.commands.Commands
+import net.minecraft.network.chat.Component
+import java.util.concurrent.CompletableFuture
+
+object SkinCommand {
+
+    fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
+        dispatcher.register(
+            Commands.literal("skin")
+                .then(
+                    Commands.literal("url").then(
+                        Commands.argument("url", StringArgumentType.string())
+                            .executes { ctx -> url(ctx, "classic") }
+                            .then(Commands.literal("slim").executes { ctx -> url(ctx, "slim") })
+                            .then(Commands.literal("classic").executes { ctx -> url(ctx, "classic") })
+                    )
+                )
+                .then(Commands.literal("reset").executes { ctx -> reset(ctx) })
+                .then(
+                    Commands.literal("set").then(
+                        Commands.argument("player", StringArgumentType.word())
+                            .suggests { ctx, builder ->
+                                // Online players (the skin index is keyed by player, so these are the useful ones).
+                                net.minecraft.commands.SharedSuggestionProvider.suggest(
+                                    ctx.source.server.playerList.players.map { it.gameProfile.name },
+                                    builder,
+                                )
+                            }
+                            .then(
+                            Commands.argument("name", StringArgumentType.word())
+                                .executes { ctx -> setOther(ctx) }
+                        )
+                    )
+                )
+                .then(
+                    Commands.argument("name", StringArgumentType.word())
+                        .executes { ctx -> setName(ctx) }
+                )
+        )
+    }
+
+    private fun check(source: CommandSourceStack, requiresAdmin: Boolean): Component? {
+        if (!SkinService.settings.skinsEnabled) {
+            return Component.translatable("permalan.skin.error.disabled")
+        }
+        val admin = source.hasPermission(2)
+        if (requiresAdmin && !admin) {
+            return Component.translatable("permalan.skin.error.not_allowed")
+        }
+        if (!requiresAdmin && !admin && !SkinService.settings.customSkinCommands) {
+            return Component.translatable("permalan.skin.error.not_allowed")
+        }
+        return null
+    }
+
+    private fun setName(ctx: CommandContext<CommandSourceStack>): Int {
+        val source = ctx.source
+        check(source, false)?.let { source.sendFailure(it); return 0 }
+        val player = source.player
+        if (player == null) {
+            source.sendFailure(Component.translatable("permalan.skin.error.player_only"))
+            return 0
+        }
+        reply(source, SkinService.setFromName(source.server, player, StringArgumentType.getString(ctx, "name")))
+        return 1
+    }
+
+    private fun url(ctx: CommandContext<CommandSourceStack>, model: String): Int {
+        val source = ctx.source
+        check(source, false)?.let { source.sendFailure(it); return 0 }
+        val player = source.player
+        if (player == null) {
+            source.sendFailure(Component.translatable("permalan.skin.error.player_only"))
+            return 0
+        }
+        reply(
+            source,
+            SkinService.setFromUrl(source.server, player, StringArgumentType.getString(ctx, "url"), model),
+        )
+        return 1
+    }
+
+    private fun reset(ctx: CommandContext<CommandSourceStack>): Int {
+        val source = ctx.source
+        check(source, false)?.let { source.sendFailure(it); return 0 }
+        val player = source.player
+        if (player == null) {
+            source.sendFailure(Component.translatable("permalan.skin.error.player_only"))
+            return 0
+        }
+        reply(source, SkinService.reset(source.server, player))
+        return 1
+    }
+
+    private fun setOther(ctx: CommandContext<CommandSourceStack>): Int {
+        val source = ctx.source
+        check(source, true)?.let { source.sendFailure(it); return 0 }
+        val server = source.server
+        val targetName = StringArgumentType.getString(ctx, "player")
+        val target = server.playerList.getPlayerByName(targetName)
+        if (target == null) {
+            source.sendFailure(Component.translatable("permalan.skin.error.player_not_found"))
+            return 0
+        }
+        reply(
+            source,
+            SkinService.setFromName(server, target, StringArgumentType.getString(ctx, "name")),
+        )
+        return 1
+    }
+
+    private fun reply(source: CommandSourceStack, future: CompletableFuture<Pair<Boolean, Component>>) {
+        val server = source.server
+        future.whenComplete { result, _ ->
+            val ok = result?.first ?: false
+            val message = result?.second ?: Component.translatable("permalan.skin.error.network")
+            server.execute {
+                if (ok) {
+                    source.sendSuccess({ message }, false)
+                } else {
+                    source.sendFailure(message)
+                }
+            }
+        }
+    }
+}

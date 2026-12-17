@@ -1,0 +1,36 @@
+{
+    "schemaVersion": 1,
+    "id": "${mod_id}",
+    "version": "${version}",
+    "name": "${mod_name}",
+    "description": "${description}",
+    "authors": [
+        "${mod_author}"
+    ],
+    "license": "${license}",
+    "contact": {
+        "homepage": "https://github.com/Gnevoo/permalan",
+        "sources": "https://github.com/Gnevoo/permalan",
+        "issues": "https://github.com/Gnevoo/permalan/issues"
+    },
+    "environment": "client",
+    "entrypoints": {
+        "client": [
+            "dev.permalan.PermaLanFabric"
+        ]
+    },
+    "mixins": [
+        "${mod_id}.mixins.json",
+        "${mod_id}.fabric.mixins.json"
+    ],
+    "depends": {
+        "fabricloader": ">=0.16.0",
+        "fabric-api": "*",
+        "fabric-language-kotlin": "*",
+        "minecraft": "${minecraft_version}",
+        "java": ">=${java_version}"
+    },
+    "suggests": {
+        "e4mc": "*"
+    }
+}

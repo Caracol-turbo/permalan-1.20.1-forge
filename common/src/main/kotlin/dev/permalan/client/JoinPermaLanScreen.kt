@@ -1,0 +1,927 @@
+package dev.permalan.client
+
+import dev.permalan.PermaLan
+import dev.permalan.cloud.Backends
+import dev.permalan.invite.Invite
+import dev.permalan.invite.InviteCodec
+import dev.permalan.join.JoinDecision
+import dev.permalan.join.JoinPlanner
+import dev.permalan.lease.Holder
+import dev.permalan.lease.LeaseManager
+import dev.permalan.lease.LeaseStatus
+import dev.permalan.p2p.P2pClient
+import dev.permalan.p2p.P2pSignal
+import net.minecraft.Util
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.components.MultiLineLabel
+import net.minecraft.client.gui.components.Tooltip
+import net.minecraft.client.gui.screens.ConnectScreen
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.multiplayer.ServerData
+import net.minecraft.client.multiplayer.resolver.ServerAddress
+import net.minecraft.network.chat.Component
+import java.util.Locale
+
+class JoinPermaLanScreen @JvmOverloads constructor(
+    private val parent: Screen?,
+    /** Set when opened for a local PermaLAN world from the singleplayer list: starts at once, never shown. */
+    private val autoInvite: Invite? = null,
+    private val localLevelId: String? = null,
+) : Screen(Component.translatable("permalan.join.title")) {
+
+    private var addressText: String = ""
+    private var autoStarted: Boolean = false
+    private var busy: Boolean = false
+    private var attemptId: Int = 0
+    private var status: Component? = null
+    private var statusColor: Int = 0xFFFFFF
+    private var statusY: Int = 0
+    private var titleY: Int = 0
+
+    /** Local world to open when the cloud copy is empty and this screen was not opened for a local world. */
+    private var pendingLocalLevelId: String? = null
+    private var knownWorldsShown: Boolean = false
+    private var knownWorldTitleY: Int = 0
+
+    private var addressBox: EditBox? = null
+    private var revealButton: Button? = null
+    private var connectButton: Button? = null
+    private var addButton: Button? = null
+    private var e4mcButton: Button? = null
+    private var statusShowsE4mc: Boolean = false
+    private var bottomButton: Button? = null
+
+    // Progress-screen (autoInvite != null) layout anchors, computed in init().
+    private var progressTitleY: Int = 0
+    private var progressInfoY: Int = 0
+    private var progressStepsY: Int = 0
+    private var progressMessageY: Int = 0
+
+    private enum class JoinStep { CLOUD, MODS, CONNECT, DOWNLOAD, OPEN }
+
+    /** Per-step state (STEP_*), updated from the worker thread and read in render(). */
+    @Volatile
+    private var stepStates: IntArray = IntArray(JoinStep.entries.size)
+
+    @Volatile
+    private var hostKnown: Boolean = false
+
+    /** Current holder name from the lease; null means nobody (host_none), meaningless until hostKnown. */
+    @Volatile
+    private var hostName: String? = null
+
+    /** True once the decision is to host: the host step text and DOWNLOAD/OPEN steps apply. */
+    @Volatile
+    private var hostDecision: Boolean = false
+
+    @Volatile
+    private var downloadDone: Long = 0L
+
+    @Volatile
+    private var downloadTotal: Long = 0L
+
+    @Volatile
+    private var failedPermanently: Boolean = false
+
+    @Volatile
+    private var workerThread: Thread? = null
+
+    @Volatile
+    private var connectingP2pClient: P2pClient? = null
+
+    override fun init() {
+        if (autoInvite != null && !autoStarted) {
+            autoStarted = true
+            minecraft?.execute { startInviteConnect(autoInvite) }
+        }
+        if (!busy) {
+            closeActiveP2pIfDisconnected()
+        }
+        if (autoInvite != null) {
+            initProgress()
+            return
+        }
+        val left = width / 2 - COLUMN_WIDTH / 2
+        val centerY = height / 2
+        titleY = maxOf(20, centerY - 56)
+        val boxY = centerY - 24
+        val buttonsY = boxY + WIDGET_HEIGHT + 12
+        val addButtonY = buttonsY + WIDGET_HEIGHT + 6
+        statusY = addButtonY + WIDGET_HEIGHT + 12
+
+        val boxWidth = COLUMN_WIDTH - INVITE_BUTTON_WIDTH - 4
+        val box = EditBox(
+            font,
+            left,
+            boxY,
+            boxWidth,
+            WIDGET_HEIGHT,
+            Component.translatable("permalan.join.hint"),
+        )
+        box.setMaxLength(4096)
+        box.setHint(Component.translatable("permalan.join.hint"))
+        // The invite is a secret (anyone with it can join): show only its "permalan1:" prefix unless
+        // the player turns the reveal toggle on.
+        box.setFormatter { visible, firstIndex ->
+            net.minecraft.util.FormattedCharSequence.forward(
+                ServerListBridge.maskedInvite(visible, firstIndex, box.value),
+                net.minecraft.network.chat.Style.EMPTY,
+            )
+        }
+        box.value = addressText
+        box.setEditable(!busy)
+        box.setResponder { text ->
+            addressText = text
+            connectButton?.active = !busy && text.isNotBlank()
+            addButton?.active = !busy && text.isNotBlank()
+        }
+        addRenderableWidget(box)
+        addressBox = box
+        val revealBtn = Button.builder(revealToggleLabel()) { btn ->
+            ServerListBridge.revealInvites = !ServerListBridge.revealInvites
+            btn.message = revealToggleLabel()
+        }.bounds(left + boxWidth + 4, boxY, INVITE_BUTTON_WIDTH, WIDGET_HEIGHT)
+            .tooltip(Tooltip.create(Component.translatable("permalan.serverlist.reveal_tooltip")))
+            .build()
+        revealButton = revealBtn
+        addRenderableWidget(revealBtn)
+        if (!busy) {
+            setInitialFocus(box)
+        }
+
+        val halfWidth = (COLUMN_WIDTH - 10) / 2
+        val connectBtn = Button.builder(Component.translatable("permalan.join.connect")) {
+            startConnect()
+        }.bounds(left, buttonsY, halfWidth, WIDGET_HEIGHT).build()
+        connectBtn.active = !busy && addressText.isNotBlank()
+        connectButton = connectBtn
+        addRenderableWidget(connectBtn)
+
+        addRenderableWidget(
+            Button.builder(Component.translatable("gui.cancel")) {
+                onClose()
+            }.bounds(left + COLUMN_WIDTH - halfWidth, buttonsY, halfWidth, WIDGET_HEIGHT).build(),
+        )
+
+        val addBtn = Button.builder(Component.translatable("permalan.serverlist.add_button")) {
+            val input = addressText.trim()
+            val valid = InviteCodec.decode(input) != null
+            status = ServerListBridge.addToList(Minecraft.getInstance(), addressText, parent)
+            statusColor = if (valid) COLOR_SUCCESS else COLOR_NORMAL
+        }.bounds(left, addButtonY, COLUMN_WIDTH, WIDGET_HEIGHT).build()
+        addBtn.active = !busy && addressText.isNotBlank()
+        addButton = addBtn
+        addRenderableWidget(addBtn)
+
+        val e4mcBtn = Button.builder(Component.translatable("permalan.e4mc.open_page")) {
+            Util.getPlatform().openUri(E4MC_PAGE_URL)
+        }.bounds(left, statusY + font.lineHeight * 4 + 10, COLUMN_WIDTH, WIDGET_HEIGHT).build()
+        e4mcBtn.visible = statusShowsE4mc
+        e4mcButton = e4mcBtn
+        addRenderableWidget(e4mcBtn)
+
+        knownWorldsShown = false
+        if (!busy && autoInvite == null && !statusShowsE4mc) {
+            val known = PermaLanClient.store.knownRemoteWorlds().take(MAX_KNOWN_WORLDS)
+            if (known.isNotEmpty()) {
+                knownWorldsShown = true
+                knownWorldTitleY = statusY + WIDGET_HEIGHT + 16
+                val knownLeft = width / 2 - KNOWN_WORLD_WIDTH / 2
+                var knownY = knownWorldTitleY + font.lineHeight + 6
+                for ((levelId, _) in known) {
+                    val displayName = displayNameFor(levelId)
+                    addRenderableWidget(
+                        Button.builder(Component.literal(displayName)) {
+                            val invite = PermaLanClient.store.inviteFor(levelId, displayName) ?: return@builder
+                            pendingLocalLevelId = levelId
+                            startInviteConnect(invite)
+                        }.bounds(knownLeft, knownY, KNOWN_WORLD_WIDTH, WIDGET_HEIGHT).build(),
+                    )
+                    knownY += KNOWN_WORLD_SPACING
+                }
+            }
+        }
+    }
+
+    private fun initProgress() {
+        val lineHeight = font.lineHeight + 2
+        val left = width / 2 - PROGRESS_WIDTH / 2
+        val top = maxOf(8, height / 2 - 120)
+        progressTitleY = top
+        progressInfoY = top + font.lineHeight + 10
+        progressStepsY = progressInfoY + lineHeight * 2 + 10
+        // Reserve room for every step plus the download bar so widget positions do not jump when
+        // the decision switches to hosting.
+        val barBlockHeight = BAR_HEIGHT + 4 + font.lineHeight + 2
+        progressMessageY = progressStepsY + JoinStep.entries.size * lineHeight + barBlockHeight + 6
+        val messageLines = progressMessageLines()
+        val e4mcY = progressMessageY + messageLines * lineHeight + 8
+        val bottomY = if (statusShowsE4mc) {
+            e4mcY + WIDGET_HEIGHT + 8
+        } else {
+            progressMessageY + messageLines * lineHeight + 12
+        }
+
+        val e4mcBtn = Button.builder(Component.translatable("permalan.e4mc.open_page")) {
+            Util.getPlatform().openUri(E4MC_PAGE_URL)
+        }.bounds(left, e4mcY, PROGRESS_WIDTH, WIDGET_HEIGHT).build()
+        e4mcBtn.visible = statusShowsE4mc
+        e4mcButton = e4mcBtn
+        addRenderableWidget(e4mcBtn)
+
+        val bottom = Button.builder(
+            Component.translatable(if (failedPermanently) "gui.back" else "gui.cancel"),
+        ) {
+            onClose()
+        }.bounds(left, bottomY, PROGRESS_WIDTH, WIDGET_HEIGHT).build()
+        bottomButton = bottom
+        addRenderableWidget(bottom)
+    }
+
+    private fun progressMessageLines(): Int {
+        val st = status ?: return 0
+        return font.split(st, PROGRESS_WIDTH).size
+    }
+
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        if ((keyCode == KEY_ENTER || keyCode == KEY_KP_ENTER) && !busy && addressText.isNotBlank()) {
+            startConnect()
+            return true
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers)
+    }
+
+    override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
+        if (autoInvite == null) return
+        // Modpacks often use bright title-screen panoramas: keep the progress readable on any of them.
+        val left = width / 2 - PROGRESS_WIDTH / 2 - PANEL_PADDING
+        val right = width / 2 + PROGRESS_WIDTH / 2 + PANEL_PADDING
+        val top = progressTitleY - PANEL_PADDING
+        val bottom = (bottomButton?.let { it.y + it.height } ?: (progressMessageY + 40)) + PANEL_PADDING
+        guiGraphics.fill(left, top, right, bottom, PANEL_FILL)
+        guiGraphics.renderOutline(left, top, right - left, bottom - top, PANEL_BORDER)
+    }
+
+    override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        super.render(guiGraphics, mouseX, mouseY, partialTick)
+        if (autoInvite != null) {
+            renderProgress(guiGraphics)
+            return
+        }
+        val centerX = width / 2
+        val lineHeight = font.lineHeight + 2
+
+        guiGraphics.drawCenteredString(font, title, centerX, titleY, 0xFFFFFF)
+
+        val st = status
+        if (st != null) {
+            MultiLineLabel.create(font, st, COLUMN_WIDTH)
+                .renderCentered(guiGraphics, centerX, statusY, lineHeight, statusColor)
+        }
+
+        if (knownWorldsShown) {
+            guiGraphics.drawCenteredString(
+                font,
+                Component.translatable("permalan.join.known_worlds"),
+                centerX,
+                knownWorldTitleY,
+                0xFFFFFF,
+            )
+        }
+    }
+
+    private fun renderProgress(guiGraphics: GuiGraphics) {
+        val invite = autoInvite ?: return
+        val centerX = width / 2
+        val left = centerX - PROGRESS_WIDTH / 2
+        val lineHeight = font.lineHeight + 2
+
+        guiGraphics.drawCenteredString(
+            font,
+            Component.translatable("permalan.joinui.title", invite.name),
+            centerX,
+            progressTitleY,
+            0xFFFFFF,
+        )
+
+        var y = progressInfoY
+        drawInfoRow(guiGraphics, centerX, y, Component.translatable("permalan.joinui.host_label"), hostValue())
+        y += lineHeight
+        drawInfoRow(
+            guiGraphics,
+            centerX,
+            y,
+            Component.translatable("permalan.joinui.cloud_label"),
+            Component.literal(providerLabel(invite.provider)),
+        )
+
+        y = progressStepsY
+        val states = stepStates
+        val dots = ".".repeat(((System.currentTimeMillis() / DOT_PERIOD_MS) % 3L).toInt() + 1)
+        val markerCol = font.width("...") + 4
+        val hosting = hostDecision
+        val visibleSteps = if (hosting) JoinStep.entries.toList() else HOSTLESS_STEPS
+        for (step in visibleSteps) {
+            val state = states[step.ordinal]
+            val marker = when (state) {
+                STEP_DONE -> "✔"
+                STEP_ACTIVE -> dots
+                STEP_FAILED -> "✖"
+                else -> "·"
+            }
+            val markerColor = when (state) {
+                STEP_DONE -> COLOR_STEP_DONE
+                STEP_ACTIVE -> COLOR_STEP_ACTIVE
+                STEP_FAILED -> COLOR_STEP_FAILED
+                else -> COLOR_STEP_PENDING
+            }
+            val textColor = when (state) {
+                STEP_DONE, STEP_ACTIVE -> 0xFFFFFF
+                STEP_FAILED -> COLOR_STEP_FAILED
+                else -> 0xA0A0A0
+            }
+            val label = when (step) {
+                JoinStep.CLOUD -> Component.translatable("permalan.joinui.step.cloud")
+                JoinStep.MODS -> Component.translatable("permalan.joinui.step.mods")
+                JoinStep.CONNECT -> if (hosting) {
+                    Component.translatable("permalan.joinui.step.host")
+                } else {
+                    Component.translatable("permalan.joinui.step.connect", hostName ?: "…")
+                }
+                JoinStep.DOWNLOAD -> Component.translatable("permalan.joinui.step.download")
+                JoinStep.OPEN -> Component.translatable("permalan.joinui.step.open")
+            }
+            guiGraphics.drawString(font, marker, left, y, markerColor, false)
+            guiGraphics.drawString(font, label, left + markerCol, y, textColor, false)
+            y += lineHeight
+            if (step == JoinStep.DOWNLOAD && state == STEP_ACTIVE) {
+                y = renderDownloadBar(guiGraphics, left, centerX, y)
+            }
+        }
+
+        val st = status
+        if (st != null) {
+            var messageY = progressMessageY
+            for (line in font.split(st, PROGRESS_WIDTH)) {
+                guiGraphics.drawString(font, line, centerX - font.width(line) / 2, messageY, statusColor)
+                messageY += lineHeight
+            }
+        }
+    }
+
+    private fun drawInfoRow(guiGraphics: GuiGraphics, centerX: Int, y: Int, label: Component, value: Component) {
+        val labelWidth = font.width(label)
+        val valueWidth = font.width(value)
+        val startX = centerX - (labelWidth + INFO_GAP + valueWidth) / 2
+        guiGraphics.drawString(font, label, startX, y, COLOR_INFO_LABEL, false)
+        guiGraphics.drawString(font, value, startX + labelWidth + INFO_GAP, y, 0xFFFFFF, false)
+    }
+
+    private fun renderDownloadBar(guiGraphics: GuiGraphics, left: Int, centerX: Int, top: Int): Int {
+        guiGraphics.fill(left, top, left + PROGRESS_WIDTH, top + BAR_HEIGHT, COLOR_BAR_BG.toInt())
+        val total = downloadTotal
+        val done = downloadDone
+        if (total > 0L) {
+            val filled = (PROGRESS_WIDTH.toLong() * done.coerceIn(0L, total) / total).toInt()
+                .coerceIn(0, PROGRESS_WIDTH)
+            if (filled > 0) {
+                guiGraphics.fill(left, top, left + filled, top + BAR_HEIGHT, COLOR_BAR_FILL.toInt())
+            }
+        }
+        var y = top + BAR_HEIGHT + 4
+        val text = if (total <= 0L) {
+            Component.translatable("permalan.joinui.download_preparing")
+        } else {
+            Component.translatable("permalan.joinui.download_mb", mb(done), mb(total))
+        }
+        guiGraphics.drawCenteredString(font, text, centerX, y, 0xFFFFFF)
+        y += font.lineHeight + 2
+        return y
+    }
+
+    private fun hostValue(): Component {
+        if (!hostKnown) return Component.literal("…")
+        val name = hostName
+        return if (name != null) Component.literal(name) else Component.translatable("permalan.joinui.host_none")
+    }
+
+    override fun onClose() {
+        if (busy) {
+            attemptId++
+            busy = false
+            connectingP2pClient?.close()
+            connectingP2pClient = null
+            workerThread?.interrupt()
+            workerThread = null
+        }
+        Minecraft.getInstance().setScreen(parent)
+    }
+
+    private fun startConnect() {
+        pendingLocalLevelId = null
+        val input = addressText.trim()
+        if (input.isEmpty() || busy) return
+
+        val invite = InviteCodec.decode(input)
+        if (invite != null) {
+            startInviteConnect(invite)
+            return
+        }
+        if (input.startsWith(InviteCodec.PREFIX, ignoreCase = true)) {
+            status = Component.translatable("permalan.join.invalid")
+            statusColor = COLOR_ERROR
+            return
+        }
+
+        if (!ServerAddress.isValidAddress(input)) {
+            status = Component.translatable("permalan.join.failed", "Invalid address")
+            statusColor = COLOR_ERROR
+            return
+        }
+        val mc = Minecraft.getInstance()
+        val addr = ServerAddress.parseString(input)
+        ConnectScreen.startConnecting(
+            parent ?: this,
+            mc,
+            addr,
+            ServerData("PermaLAN", input, ServerData.Type.OTHER),
+            false,
+            null,
+        )
+    }
+
+    private fun startInviteConnect(invite: Invite) {
+        closeActiveP2p()
+        val mc = Minecraft.getInstance()
+        val myAttempt = ++attemptId
+        busy = true
+        status = Component.translatable("permalan.join.reading")
+        statusColor = COLOR_NORMAL
+        statusShowsE4mc = false
+        failedPermanently = false
+        hostKnown = false
+        hostName = null
+        hostDecision = false
+        downloadDone = 0L
+        downloadTotal = 0L
+        stepStates = IntArray(JoinStep.entries.size)
+        setStep(JoinStep.CLOUD, STEP_ACTIVE)
+        rebuildWidgets()
+
+        val thread = Thread({
+            try {
+                runInviteJoin(mc, myAttempt, invite)
+            } catch (_: InterruptedException) {
+            } catch (e: Exception) {
+                if (isCancelled(myAttempt)) {
+                    return@Thread
+                }
+                PermaLan.LOG.warn("Failed to join via PermaLAN invite: {}", e.javaClass.simpleName)
+                failOnClient(mc, myAttempt, e.message ?: e.javaClass.simpleName)
+            }
+        }, "PermaLAN-Invite-Join").apply { isDaemon = true }
+        workerThread = thread
+        thread.start()
+    }
+
+    private fun runInviteJoin(mc: Minecraft, myAttempt: Int, invite: Invite) {
+        val label = providerLabel(invite.provider)
+        val store = PermaLanClient.store
+        val account = store.addAccount(invite.provider, invite.appKey, invite.refreshToken, label)
+        store.rememberGuestWorld(invite.cloudId, account.id)
+        val backend = Backends.create(account)
+        val self = Holder(mc.user.profileId.toString(), mc.user.name)
+        val leaseManager = LeaseManager(backend, "worlds/${invite.cloudId}/lease.json", self)
+
+        // Lease, server time and mods.json are independent: fetch them at the same time.
+        dev.permalan.mods.ModCheck.prefetch(backend, invite.cloudId)
+        val serverTimeFuture = java.util.concurrent.CompletableFuture.supplyAsync { backend.serverTimeMillis() }
+        var leaseStatus = leaseManager.status()
+        setStep(JoinStep.CLOUD, STEP_DONE)
+        updateHostFromLease(leaseStatus)
+        var decision = JoinPlanner.decide(leaseStatus, self.id, serverTimeFuture.join())
+        val handoffStartMs = System.currentTimeMillis()
+        var waitHostStartMs: Long? = null
+        var unreachableWaitStartMs: Long? = null
+        var lastConnectAttemptMs = 0L
+
+        while (true) {
+            if (isCancelled(myAttempt)) return
+            when (decision) {
+                is JoinDecision.WaitHandoff -> {
+                    setStatusOnClient(mc, myAttempt, Component.translatable("permalan.join.handoff"))
+                    if (System.currentTimeMillis() - handoffStartMs >= HANDOFF_TIMEOUT_MS) {
+                        failOnClient(mc, myAttempt, "Handoff timed out")
+                        return
+                    }
+                    Thread.sleep(HANDOFF_POLL_INTERVAL_MS)
+                }
+                is JoinDecision.WaitHost -> {
+                    val startedAt = waitHostStartMs ?: System.currentTimeMillis().also { waitHostStartMs = it }
+                    hostName = decision.holderName
+                    hostKnown = true
+                    hostDecision = false
+                    setStep(JoinStep.CONNECT, STEP_ACTIVE)
+                    setStatusOnClient(
+                        mc,
+                        myAttempt,
+                        waitHostStatus(decision),
+                    )
+                    if (decision.noRoutes && System.currentTimeMillis() - startedAt >= NO_ROUTES_TIMEOUT_MS) {
+                        // The host is "hosting" in the cloud but never opened the world to the network:
+                        // waiting longer won't help, tell the player what the host must do.
+                        failWithComponent(
+                            mc,
+                            myAttempt,
+                            Component.translatable("permalan.join.host_no_routes", decision.holderName),
+                        )
+                        return
+                    }
+                    if (System.currentTimeMillis() - startedAt >= WAIT_HOST_TIMEOUT_MS) {
+                        failWithComponent(
+                            mc,
+                            myAttempt,
+                            Component.translatable("permalan.join.wait_timeout", decision.holderName),
+                        )
+                        return
+                    }
+                    Thread.sleep(WAIT_HOST_POLL_INTERVAL_MS)
+                }
+                is JoinDecision.Connect -> {
+                    val hostId = (leaseStatus as? LeaseStatus.Alive)?.lease?.holder?.id
+                    hostDecision = false
+                    hostName = decision.holderName
+                    hostKnown = true
+                    setStep(JoinStep.MODS, STEP_ACTIVE)
+                    setStep(JoinStep.CONNECT, STEP_ACTIVE)
+                    var failure: Component? = null
+                    var modsDeclined: Component? = null
+                    val connected = JoinFlow.connect(
+                        mc = mc,
+                        backend = backend,
+                        cloudId = invite.cloudId,
+                        accountId = account.id,
+                        worldName = invite.name,
+                        hostId = hostId,
+                        decision = decision,
+                        parentScreen = parent ?: this,
+                        isCancelled = { isCancelled(myAttempt) },
+                        onStatus = { comp ->
+                            // First status arrives after confirmMods: mods are done, connecting starts.
+                            setStep(JoinStep.MODS, STEP_DONE)
+                            setStep(JoinStep.CONNECT, STEP_ACTIVE)
+                            setStatusOnClient(mc, myAttempt, comp)
+                        },
+                        onP2pClient = { client -> connectingP2pClient = client },
+                        onBeforeConnect = {
+                            busy = false
+                            workerThread = null
+                        },
+                        onFailure = { comp -> failure = comp },
+                        onModsDeclined = { comp -> modsDeclined = comp },
+                    )
+                    if (isCancelled(myAttempt)) return
+                    if (connected) {
+                        setStep(JoinStep.MODS, STEP_DONE)
+                        setStep(JoinStep.CONNECT, STEP_DONE)
+                        return
+                    }
+                    val declined = modsDeclined
+                    if (declined != null) {
+                        // The player stopped at the mod check: not "host unreachable", so no waiting loop.
+                        setStep(JoinStep.MODS, STEP_FAILED)
+                        setStep(JoinStep.CONNECT, STEP_PENDING)
+                        failWithComponent(mc, myAttempt, declined)
+                        return
+                    }
+                    setStep(JoinStep.MODS, STEP_DONE)
+                    lastConnectAttemptMs = System.currentTimeMillis()
+                    val needsE4mc = needsE4mc(decision)
+                    val unreachable = if (needsE4mc) {
+                        Component.translatable("permalan.e4mc.guest_needs_e4mc", decision.holderName)
+                    } else {
+                        failure ?: Component.translatable("permalan.join.unreachable", decision.holderName)
+                    }
+                    setStep(JoinStep.CONNECT, STEP_FAILED)
+                    val waitingStartMs = unreachableWaitStartMs
+                        ?: System.currentTimeMillis().also { unreachableWaitStartMs = it }
+                    if (needsE4mc) {
+                        setStatusOnClient(mc, myAttempt, unreachable, e4mcPrompt = true)
+                    } else {
+                        setStatusOnClient(
+                            mc,
+                            myAttempt,
+                            Component.translatable("permalan.join.unreachable_waiting", decision.holderName),
+                        )
+                    }
+                    // The holder may have crashed while its lease is still alive: wait for the lease to
+                    // expire (then the main loop takes over as host), retrying the transports every 30 s.
+                    while (true) {
+                        val now = System.currentTimeMillis()
+                        if (now - waitingStartMs >= UNREACHABLE_WAIT_TIMEOUT_MS) {
+                            failWithComponent(mc, myAttempt, unreachable, e4mcPrompt = needsE4mc)
+                            return
+                        }
+                        if (!sleepCancellable(myAttempt, UNREACHABLE_WAIT_POLL_INTERVAL_MS)) return
+                        leaseStatus = leaseManager.status()
+                        updateHostFromLease(leaseStatus)
+                        val nextDecision = JoinPlanner.decide(leaseStatus, self.id, backend.serverTimeMillis())
+                        if (nextDecision !is JoinDecision.Connect) {
+                            // Host / HostedBySelf / WaitHost / WaitHandoff: the main loop handles it.
+                            decision = nextDecision
+                            break
+                        }
+                        val nowAfterPoll = System.currentTimeMillis()
+                        if (nowAfterPoll - waitingStartMs >= UNREACHABLE_WAIT_TIMEOUT_MS) {
+                            failWithComponent(mc, myAttempt, unreachable, e4mcPrompt = needsE4mc)
+                            return
+                        }
+                        if (nowAfterPoll - lastConnectAttemptMs >= UNREACHABLE_WAIT_RETRY_INTERVAL_MS) {
+                            // The holder may still be alive but slow: retry the transports once more.
+                            decision = nextDecision
+                            setStep(JoinStep.CONNECT, STEP_ACTIVE)
+                            break
+                        }
+                        val nextNeedsE4mc = needsE4mc(nextDecision)
+                        if (nextNeedsE4mc) {
+                            setStatusOnClient(
+                                mc,
+                                myAttempt,
+                                Component.translatable("permalan.e4mc.guest_needs_e4mc", nextDecision.holderName),
+                                e4mcPrompt = true,
+                            )
+                        } else {
+                            setStatusOnClient(
+                                mc,
+                                myAttempt,
+                                Component.translatable("permalan.join.unreachable_waiting", nextDecision.holderName),
+                            )
+                        }
+                    }
+                }
+                is JoinDecision.Host, is JoinDecision.HostedBySelf -> {
+                    val head = JoinFlow.extractHead(leaseStatus)
+                    val localLevel = localLevelId ?: pendingLocalLevelId
+                    hostDecision = true
+                    downloadDone = 0L
+                    downloadTotal = 0L
+                    updateHostFromLease(leaseStatus)
+                    setStep(JoinStep.CONNECT, STEP_ACTIVE)
+                    if (head == null && localLevel != null) {
+                        // Never uploaded yet: open the local world as usual; opening to LAN does the first upload.
+                        mc.execute {
+                            if (isCancelled(myAttempt)) return@execute
+                            busy = false
+                            workerThread = null
+                            setStep(JoinStep.CONNECT, STEP_DONE)
+                            setStep(JoinStep.MODS, STEP_DONE)
+                            setStep(JoinStep.OPEN, STEP_ACTIVE)
+                            PermaLanClient.allowOpenOnce(localLevel)
+                            mc.createWorldOpenFlows().openWorld(localLevel) { mc.setScreen(parent) }
+                        }
+                        return
+                    }
+                    setStep(JoinStep.MODS, STEP_ACTIVE)
+                    val result = JoinFlow.host(
+                        mc = mc,
+                        store = store,
+                        accountId = account.id,
+                        backend = backend,
+                        cloudId = invite.cloudId,
+                        worldName = invite.name,
+                        head = head,
+                        fallbackScreen = this,
+                        isCancelled = { isCancelled(myAttempt) },
+                        onStatus = { comp ->
+                            // First status arrives after the mod check and the lease claim: download next.
+                            setStep(JoinStep.MODS, STEP_DONE)
+                            setStep(JoinStep.CONNECT, STEP_DONE)
+                            setStep(JoinStep.DOWNLOAD, STEP_ACTIVE)
+                            setStatusOnClient(mc, myAttempt, comp)
+                        },
+                        onBeforeOpen = {
+                            setStep(JoinStep.MODS, STEP_DONE)
+                            setStep(JoinStep.CONNECT, STEP_DONE)
+                            setStep(JoinStep.DOWNLOAD, STEP_DONE)
+                            setStep(JoinStep.OPEN, STEP_ACTIVE)
+                            statusColor = COLOR_NORMAL
+                            busy = false
+                            workerThread = null
+                        },
+                        onFailure = { comp -> failWithComponent(mc, myAttempt, comp) },
+                        onProgress = { done, total ->
+                            downloadTotal = total
+                            downloadDone = done
+                            setStep(JoinStep.DOWNLOAD, STEP_ACTIVE)
+                        },
+                    )
+                    if (isCancelled(myAttempt)) return
+                    when (result) {
+                        HostResult.Started -> {
+                            setStep(JoinStep.MODS, STEP_DONE)
+                            setStep(JoinStep.CONNECT, STEP_DONE)
+                            setStep(JoinStep.DOWNLOAD, STEP_DONE)
+                            setStep(JoinStep.OPEN, STEP_ACTIVE)
+                            return
+                        }
+                        HostResult.Failed -> return
+                        is HostResult.LostClaim -> {
+                            hostDecision = false
+                            setStep(JoinStep.MODS, STEP_DONE)
+                            setStep(JoinStep.DOWNLOAD, STEP_PENDING)
+                            setStep(JoinStep.OPEN, STEP_PENDING)
+                            hostName = result.holderName
+                            hostKnown = true
+                            waitHostStartMs = waitHostStartMs ?: System.currentTimeMillis()
+                            decision = JoinDecision.WaitHost(result.holderName)
+                        }
+                    }
+                }
+            }
+            if (isCancelled(myAttempt)) return
+            leaseStatus = leaseManager.status()
+            updateHostFromLease(leaseStatus)
+            decision = JoinPlanner.decide(leaseStatus, self.id, backend.serverTimeMillis())
+        }
+    }
+
+    private fun isCancelled(myAttempt: Int): Boolean =
+        attemptId != myAttempt || Thread.currentThread().isInterrupted
+
+    /** Sleeps up to [totalMillis] in small steps so Cancel stays responsive; false if cancelled. */
+    private fun sleepCancellable(myAttempt: Int, totalMillis: Long): Boolean {
+        var remaining = totalMillis
+        while (remaining > 0) {
+            if (isCancelled(myAttempt)) return false
+            val step = minOf(remaining, SLEEP_STEP_MS)
+            try {
+                Thread.sleep(step)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+            remaining -= step
+        }
+        return !isCancelled(myAttempt)
+    }
+
+    /** True when the host only offers P2P (no e4mc fallback), so a failed attempt needs e4mc. */
+    private fun needsE4mc(decision: JoinDecision.Connect): Boolean =
+        decision.transports.any { it.type == P2pSignal.TRANSPORT_TYPE } &&
+            decision.transports.none { it.type == "e4mc" }
+
+    private fun setStatusOnClient(mc: Minecraft, myAttempt: Int, component: Component, e4mcPrompt: Boolean = false) {
+        mc.execute {
+            if (attemptId == myAttempt) {
+                val progressMode = autoInvite != null
+                val oldLines = if (progressMode) progressMessageLines() else 0
+                val oldE4mc = statusShowsE4mc
+                status = component
+                statusColor = COLOR_NORMAL
+                statusShowsE4mc = e4mcPrompt
+                e4mcButton?.visible = e4mcPrompt
+                if (progressMode && (oldE4mc != e4mcPrompt || oldLines != progressMessageLines())) {
+                    rebuildWidgets()
+                }
+            }
+        }
+    }
+
+    private fun failOnClient(mc: Minecraft, myAttempt: Int, reason: String) {
+        failWithComponent(mc, myAttempt, Component.translatable("permalan.join.failed", reason))
+    }
+
+    private fun failWithComponent(
+        mc: Minecraft,
+        myAttempt: Int,
+        component: Component,
+        e4mcPrompt: Boolean = false,
+    ) {
+        mc.execute {
+            if (attemptId != myAttempt) return@execute
+            busy = false
+            workerThread = null
+            markActiveStepFailed()
+            failedPermanently = true
+            status = component
+            statusColor = if (e4mcPrompt) COLOR_NORMAL else COLOR_ERROR
+            statusShowsE4mc = e4mcPrompt
+            e4mcButton?.visible = e4mcPrompt
+            rebuildWidgets()
+        }
+    }
+
+    private fun setStep(step: JoinStep, state: Int) {
+        val cur = stepStates
+        if (cur[step.ordinal] == state) return
+        val next = cur.copyOf()
+        next[step.ordinal] = state
+        stepStates = next
+    }
+
+    /** Marks the first in-progress step as failed and resets any later in-progress steps to pending. */
+    private fun markActiveStepFailed() {
+        var seen = false
+        val next = stepStates.copyOf()
+        for (i in next.indices) {
+            if (next[i] == STEP_ACTIVE) {
+                next[i] = if (seen) STEP_PENDING else STEP_FAILED
+                seen = true
+            }
+        }
+        stepStates = next
+    }
+
+    /** Status text while waiting for the host, showing what the host is doing when the lease says so. */
+    private fun waitHostStatus(decision: JoinDecision.WaitHost): Component = when (decision.startPhase) {
+        "downloading" -> Component.translatable(
+            "permalan.join.wait_host.downloading",
+            decision.holderName,
+            (decision.startProgress ?: 0).toString(),
+        )
+        "confirming" -> Component.translatable("permalan.join.wait_host.confirming", decision.holderName)
+        "opening" -> Component.translatable("permalan.join.wait_host.opening", decision.holderName)
+        else -> Component.translatable("permalan.join.waiting_host", decision.holderName)
+    }
+
+    private fun updateHostFromLease(status: LeaseStatus) {
+        hostName = when (status) {
+            is LeaseStatus.Alive -> status.lease.holder?.name
+            is LeaseStatus.Handoff -> status.lease.holder?.name
+            is LeaseStatus.Idle, is LeaseStatus.Absent, is LeaseStatus.Expired -> null
+        }
+        hostKnown = true
+    }
+
+    private fun providerLabel(provider: String): String = when (provider) {
+        "gscript" -> "Google Drive"
+        "dropbox" -> "Dropbox"
+        else -> provider
+    }
+
+    private fun mb(bytes: Long): String = String.format(Locale.ROOT, "%.1f", bytes / (1024.0 * 1024.0))
+
+    private fun revealToggleLabel(): Component = Component.translatable(
+        if (ServerListBridge.revealInvites) "permalan.serverlist.hide" else "permalan.serverlist.show",
+    )
+
+    private fun displayNameFor(levelId: String): String =
+        levelId.removePrefix("PermaLAN-").replace(Regex("-[0-9a-fA-F]{8}$"), "").replace('_', ' ')
+
+    companion object {
+        private const val INVITE_BUTTON_WIDTH = 44
+        private const val COLUMN_WIDTH = 310
+        private const val PROGRESS_WIDTH = 300
+        private const val PANEL_PADDING = 10
+        private const val PANEL_FILL = 0xD0101418.toInt()
+        private const val PANEL_BORDER = 0xFF4A4A4A.toInt()
+        private const val BAR_HEIGHT = 5
+        private const val INFO_GAP = 6
+        private const val DOT_PERIOD_MS = 400L
+        private const val STEP_PENDING = 0
+        private const val STEP_ACTIVE = 1
+        private const val STEP_DONE = 2
+        private const val STEP_FAILED = 3
+        private const val COLOR_STEP_DONE = 0x55DD55
+        private const val COLOR_STEP_ACTIVE = 0xFFCC44
+        private const val COLOR_STEP_FAILED = 0xFF5555
+        private const val COLOR_STEP_PENDING = 0x808080
+        private const val COLOR_INFO_LABEL = 0xA0A0A0
+        private const val COLOR_BAR_BG = 0xFF333333.toInt()
+        private const val COLOR_BAR_FILL = 0xFF55DD55.toInt()
+        private val HOSTLESS_STEPS = listOf(JoinStep.CLOUD, JoinStep.MODS, JoinStep.CONNECT)
+        private const val WIDGET_HEIGHT = 20
+        private const val MAX_KNOWN_WORLDS = 5
+        private const val KNOWN_WORLD_WIDTH = 200
+        private const val KNOWN_WORLD_SPACING = 24
+        private const val HANDOFF_POLL_INTERVAL_MS = 5_000L
+        private const val HANDOFF_TIMEOUT_MS = 90_000L
+        private const val WAIT_HOST_POLL_INTERVAL_MS = 1_500L
+        private const val WAIT_HOST_TIMEOUT_MS = 600_000L
+        private const val NO_ROUTES_TIMEOUT_MS = 60_000L
+        private const val UNREACHABLE_WAIT_POLL_INTERVAL_MS = 5_000L
+        private const val UNREACHABLE_WAIT_RETRY_INTERVAL_MS = 30_000L
+        private const val UNREACHABLE_WAIT_TIMEOUT_MS = 180_000L
+        private const val SLEEP_STEP_MS = 500L
+        private const val COLOR_NORMAL = 0xFFFFFF
+        private const val COLOR_SUCCESS = 0x55FF55
+        private const val COLOR_ERROR = 0xFF5555
+        private const val KEY_ENTER = 257
+        private const val KEY_KP_ENTER = 335
+        private const val E4MC_PAGE_URL = "https://modrinth.com/mod/e4mc"
+
+        @JvmStatic
+        fun closeActiveP2pIfDisconnected() {
+            JoinFlow.closeActiveP2pIfDisconnected()
+        }
+
+        @JvmStatic
+        fun closeActiveP2p() {
+            JoinFlow.closeActiveP2p()
+        }
+    }
+}

@@ -1,0 +1,167 @@
+package dev.permalan.client.ui
+
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.components.MultiLineLabel
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.network.chat.Component
+import net.minecraft.util.FormattedCharSequence
+import net.minecraft.network.chat.Style
+
+class PasswordScreen(
+    private val worldName: String,
+    private val register: Boolean,
+    private val onDone: (CharArray?) -> Unit,
+    /**
+     * The vanilla connecting screen this one covers. During login/configuration that screen is what ticks the
+     * network connection (and notices a disconnect), so keep ticking it and go back to it when done.
+     */
+    private val underlying: Screen? = null,
+) : PermaLanScreen(
+    Component.translatable(if (register) "permalan.auth.title_create" else "permalan.auth.title_enter")
+) {
+
+    private var password: String = ""
+    private var confirmation: String = ""
+    private var finished: Boolean = false
+
+    private var passwordBox: EditBox? = null
+    private var confirmBox: EditBox? = null
+    private var okButton: Button? = null
+    private var mismatchY: Int = 0
+    private var noteY: Int = 0
+
+    override fun init() {
+        val centerX = width / 2
+        val boxX = centerX - BOX_WIDTH / 2
+        var y = BOX_TOP
+
+        val box = EditBox(
+            font,
+            boxX,
+            y,
+            BOX_WIDTH,
+            BUTTON_HEIGHT,
+            Component.translatable("permalan.auth.title_enter"),
+        )
+        box.setMaxLength(MAX_LENGTH)
+        box.value = password
+        box.setFormatter { text, _ -> FormattedCharSequence.forward("*".repeat(text.length), Style.EMPTY) }
+        box.setResponder { text ->
+            password = text
+            refreshOk()
+        }
+        addRenderableWidget(box)
+        passwordBox = box
+        y += BUTTON_HEIGHT + 4
+
+        if (register) {
+            val confirm = EditBox(
+                font,
+                boxX,
+                y,
+                BOX_WIDTH,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.auth.confirm"),
+            )
+            confirm.setMaxLength(MAX_LENGTH)
+            confirm.setHint(Component.translatable("permalan.auth.confirm"))
+            confirm.value = confirmation
+            confirm.setFormatter { text, _ -> FormattedCharSequence.forward("*".repeat(text.length), Style.EMPTY) }
+            confirm.setResponder { text ->
+                confirmation = text
+                refreshOk()
+            }
+            addRenderableWidget(confirm)
+            confirmBox = confirm
+            y += BUTTON_HEIGHT + 4
+            mismatchY = y
+            y += 12
+        } else {
+            confirmBox = null
+            mismatchY = 0
+        }
+        noteY = y
+
+        val btnY = height - 26
+        val halfW = (BOX_WIDTH - GAP) / 2
+        val okBtn = Button.builder(Component.translatable("permalan.settings.list.done")) {
+            finish(password.toCharArray())
+        }.bounds(boxX, btnY, halfW, BUTTON_HEIGHT).build()
+        okButton = okBtn
+        addRenderableWidget(okBtn)
+
+        addRenderableWidget(
+            Button.builder(Component.translatable("permalan.settings.cancel")) {
+                finish(null)
+            }.bounds(boxX + halfW + GAP, btnY, halfW, BUTTON_HEIGHT).build()
+        )
+        refreshOk()
+    }
+
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        if ((keyCode == KEY_ENTER || keyCode == KEY_KP_ENTER) && okButton?.active == true) {
+            finish(password.toCharArray())
+            return true
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers)
+    }
+
+    override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        super.render(guiGraphics, mouseX, mouseY, partialTick)
+        val centerX = width / 2
+        guiGraphics.drawCenteredString(font, title, centerX, 12, 0xFFFFFF)
+        guiGraphics.drawCenteredString(font, worldName, centerX, 24, 0xAAAAAA)
+
+        if (register) {
+            val a = passwordBox?.value ?: ""
+            val b = confirmBox?.value ?: ""
+            if (a.isNotEmpty() && b.isNotEmpty() && a != b) {
+                guiGraphics.drawCenteredString(
+                    font,
+                    Component.translatable("permalan.auth.mismatch"),
+                    centerX,
+                    mismatchY,
+                    COLOR_ERROR,
+                )
+            }
+        }
+
+        MultiLineLabel.create(font, Component.translatable("permalan.auth.note"), BOX_WIDTH + 80)
+            .renderCentered(guiGraphics, centerX, noteY, font.lineHeight + 1, 0xAAAAAA)
+    }
+
+    override fun onClose() {
+        finish(null)
+    }
+
+    override fun tick() {
+        super.tick()
+        underlying?.tick()
+    }
+
+    private fun refreshOk() {
+        okButton?.active = password.length >= MIN_LENGTH && (!register || confirmation == password)
+    }
+
+    private fun finish(pw: CharArray?) {
+        if (finished) return
+        finished = true
+        Minecraft.getInstance().setScreen(underlying)
+        onDone(pw)
+    }
+
+    private companion object {
+        private const val BOX_WIDTH = 200
+        private const val BOX_TOP = 40
+        private const val BUTTON_HEIGHT = 20
+        private const val GAP = 6
+        private const val MAX_LENGTH = 64
+        private const val MIN_LENGTH = 4
+        private const val COLOR_ERROR = 0xFF5555
+        private const val KEY_ENTER = 257
+        private const val KEY_KP_ENTER = 335
+    }
+}

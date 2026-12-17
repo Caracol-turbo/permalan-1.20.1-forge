@@ -1,0 +1,869 @@
+package dev.permalan.host
+
+import com.google.gson.GsonBuilder
+import dev.permalan.PermaLan
+import dev.permalan.client.ExitSync
+import dev.permalan.cloud.CasResult
+import dev.permalan.cloud.StorageBackend
+import dev.permalan.lease.AcquireResult
+import dev.permalan.lease.Holder
+import dev.permalan.lease.LeaseManager
+import dev.permalan.lease.Transport
+import dev.permalan.sync.LocalPackStore
+import dev.permalan.sync.Manifest
+import dev.permalan.sync.ManifestJson
+import dev.permalan.sync.PackCache
+import dev.permalan.sync.PackCompactor
+import dev.permalan.sync.PackWriter
+import dev.permalan.sync.SnapshotBuilder
+import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+sealed class HostEvent {
+    object SyncStarted : HostEvent()
+    data class Progress(val doneBytes: Long, val totalBytes: Long) : HostEvent()
+    data class Uploaded(val generation: Long, val chunksChanged: Int, val bytes: Long, val millis: Long) : HostEvent()
+    object NothingChanged : HostEvent()
+    data class HeldByOther(val holderName: String) : HostEvent()
+    object RemoteIsNewer : HostEvent()          // cloud head differs from the last head this machine uploaded
+    data class ModsMismatch(val diff: ModDiff) : HostEvent()
+    object LeaseLost : HostEvent()
+    data class Error(val message: String) : HostEvent()
+}
+
+class HostSession(
+    private val backend: StorageBackend,
+    private val cloudId: String,
+    private val self: Holder,
+    private val modsHash: String,
+    private val mcVersion: String,
+    private val cacheDir: Path,                      // local per-world cache: state.json, staging/, packs/
+    private val prepareStaging: (staging: Path, freshSave: Boolean) -> Unit,   // caller makes `staging` a consistent copy of the world (blocking)
+    private val events: (HostEvent) -> Unit,         // called from worker threads
+    private val uploadIntervalMillis: Long = 5 * 60_000,
+    private val heartbeatIntervalMillis: Long = 30_000,
+    leaseClock: (() -> Long)? = null,                // tests; default backend.serverTimeMillis
+    private val maxBackups: Int = 3,
+    private val minBackups: Int = 2,
+    private val modList: List<String> = emptyList(),
+) {
+    private val root = "worlds/$cloudId"
+    private val leasePath = "$root/lease.json"
+    private val stateFile = cacheDir.resolve("state.json")
+    private val stagingDir = cacheDir.resolve("staging")
+    private val packsDir = cacheDir.resolve("packs")
+    private val outgoingDir = cacheDir.resolve("outgoing")
+
+    private val clock: () -> Long = leaseClock ?: { backend.serverTimeMillis() }
+    private val lease = LeaseManager(backend, leasePath, self, clock = clock)
+
+    private val syncLock = ReentrantLock()
+    private val stopLock = Any()
+    private val leaseLostEmitted = AtomicBoolean(false)
+    private val transports = AtomicReference<List<Transport>>(emptyList())
+
+    fun updateTransports(list: List<Transport>) {
+        val snapshot = list.toList()
+        val prev = transports.getAndSet(snapshot)
+        if (prev != snapshot && active) {
+            synchronized(stopLock) {
+                if (active) {
+                    try {
+                        executor?.submit { runHeartbeat() }
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+    }
+
+    @Volatile
+    var active: Boolean = false
+        private set
+
+    @Volatile
+    private var previous: Manifest? = null
+
+    @Volatile
+    private var lastUploadStartMillis: Long = 0L
+
+    private var executor: ScheduledExecutorService? = null
+    private var gcExecutor: ExecutorService? = null
+    private var heartbeatFuture: ScheduledFuture<*>? = null
+    private var uploadFuture: ScheduledFuture<*>? = null
+
+    fun start(): Boolean {
+        if (active) return true
+
+        val state = loadState()
+        var acq = lease.tryAcquire(transports.get(), modsHash, mcVersion)
+        if (acq is AcquireResult.LostRace) {
+            acq = lease.tryAcquire(transports.get(), modsHash, mcVersion)
+        }
+
+        val acquiredLease = when (acq) {
+            is AcquireResult.Acquired -> acq.lease
+            is AcquireResult.HeldBy -> {
+                events(HostEvent.HeldByOther(acq.lease.holder?.name ?: "?"))
+                return false
+            }
+            is AcquireResult.LostRace -> {
+                events(HostEvent.Error("Failed to acquire lease (lost race)"))
+                return false
+            }
+        }
+
+        val head = acquiredLease.head
+        if (head != null && head != state.lastHead) {
+            events(HostEvent.RemoteIsNewer)
+            try {
+                lease.release()
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to release lease after RemoteIsNewer: {}", e.message)
+            }
+            return false
+        }
+
+        if (modList.isNotEmpty()) {
+            val modsPath = "$root/mods.json"
+            val localNested = PermaLan.nestedModIds()
+            val nestedToWrite = localNested.filter { id -> modList.any { it.substringBefore('@') == id } }.toSet()
+            val blocked = try {
+                val existing = backend.readSmall(modsPath)
+                var blocking = false
+                if (existing != null) {
+                    val cloudMods = ModList.fromJson(existing.bytes)
+                    val hidden = ModList.nestedFromJson(existing.bytes) + localNested
+                    val diff = ModList.diff(
+                        cloudMods.filter { it.substringBefore('@') !in hidden },
+                        modList.filter { it.substringBefore('@') !in hidden },
+                    )
+                    if (diff.blocking) {
+                        events(HostEvent.ModsMismatch(diff))
+                        active = false
+                        try {
+                            lease.release()
+                        } catch (e: Exception) {
+                            PermaLan.LOG.warn("Failed to release lease after ModsMismatch: {}", e.message)
+                        }
+                        blocking = true
+                    } else if (!diff.isEmpty) {
+                        events(HostEvent.ModsMismatch(diff))
+                    }
+                }
+                if (!blocking) {
+                    val res = backend.writeIfMatch(modsPath, ModList.toJson(modList, nestedToWrite), existing?.etag)
+                    if (res is CasResult.Conflict) {
+                        PermaLan.LOG.warn("Conflict writing {} for {}: {}", modsPath, cloudId, res.currentEtag)
+                    }
+                }
+                blocking
+            } catch (e: Exception) {
+                active = false
+                try {
+                    lease.release()
+                } catch (_: Exception) {
+                }
+                events(HostEvent.Error(e.message ?: e.javaClass.simpleName))
+                return false
+            }
+            if (blocked) return false
+        }
+
+        previous = try {
+            if (head != null) {
+                val versioned = backend.readSmall(head)
+                    ?: throw IllegalStateException("Missing head manifest: $head")
+                ManifestJson.fromJson(String(versioned.bytes, Charsets.UTF_8))
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            try {
+                lease.release()
+            } catch (_: Exception) {
+            }
+            events(HostEvent.Error(e.message ?: e.javaClass.simpleName))
+            return false
+        }
+
+        leaseLostEmitted.set(false)
+        active = true
+
+        val threadCounter = AtomicInteger(1)
+        val exec = Executors.newScheduledThreadPool(2) { r ->
+            val n = threadCounter.getAndIncrement()
+            Thread(r, if (n == 1) "PermaLAN-Host" else "PermaLAN-Host-$n").apply { isDaemon = true }
+        }
+        synchronized(stopLock) {
+            executor = exec
+            if (gcExecutor == null) {
+                gcExecutor = Executors.newSingleThreadExecutor { r ->
+                    Thread(r, "PermaLAN-GC").apply { isDaemon = true }
+                }
+            }
+            heartbeatFuture = exec.scheduleAtFixedRate(
+                { runHeartbeat() },
+                heartbeatIntervalMillis,
+                heartbeatIntervalMillis,
+                TimeUnit.MILLISECONDS,
+            )
+            if (previous == null) {
+                // Never uploaded: others cannot join until the first copy is in the cloud.
+                exec.execute {
+                    if (active) syncNow(freshSave = false)
+                }
+            } else {
+                // Already in the cloud and we are at its head. Loading the world rewrites level.dat,
+                // player data and the spawn chunks (a few MB) but nothing the cloud copy is missing,
+                // so the first upload waits for the normal interval instead of starting on entry.
+                lastUploadStartMillis = System.currentTimeMillis()
+            }
+            uploadFuture = exec.scheduleWithFixedDelay(
+                {
+                    if (active) {
+                        val last = lastUploadStartMillis
+                        if (last > 0L && System.currentTimeMillis() - last >= uploadIntervalMillis + FALLBACK_EXTRA_MILLIS) {
+                            syncNow(freshSave = false)
+                        }
+                    }
+                },
+                FALLBACK_CHECK_INTERVAL_MILLIS,
+                FALLBACK_CHECK_INTERVAL_MILLIS,
+                TimeUnit.MILLISECONDS,
+            )
+        }
+        return true
+    }
+
+    fun currentGeneration(): Long? = previous?.generation
+
+    fun nextSyncInMillis(): Long? {
+        if (!active) return null
+        val last = lastUploadStartMillis
+        if (last <= 0L) return null
+        return (last + uploadIntervalMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+    }
+
+    fun onWorldSaved() {
+        if (!active) return
+        val last = lastUploadStartMillis
+        if (last <= 0L || System.currentTimeMillis() - last < uploadIntervalMillis) return
+        synchronized(stopLock) {
+            if (!active) return
+            try {
+                executor?.submit {
+                    if (active && System.currentTimeMillis() - lastUploadStartMillis >= uploadIntervalMillis) {
+                        syncNow(freshSave = true)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun syncNow(freshSave: Boolean = false, runGc: Boolean = true): HostEvent = syncNowAttempt(freshSave, runGc, 0)
+
+    /**
+     * Next free generation. A manifest can exist above the head when an earlier upload wrote it but
+     * could not commit the head (lease lost, crash): reusing that number would fail forever with
+     * "manifest exists", so skip past every manifest already in the cloud.
+     */
+    private fun nextGeneration(prev: Manifest?): Long {
+        var next = maxOf((prev?.generation ?: 0L) + 1L, minNextGeneration)
+        try {
+            for (f in backend.list("$root/manifests")) {
+                val n = f.path.substringAfterLast('/').removeSuffix(".json").toLongOrNull() ?: continue
+                if (n >= next) next = n + 1L
+            }
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Could not list manifests to pick the next generation: {}", e.message)
+        }
+        return next
+    }
+
+    @Volatile
+    private var minNextGeneration: Long = 0L
+
+    private fun syncNowAttempt(freshSave: Boolean, runGc: Boolean, attempt: Int): HostEvent {
+        syncLock.withLock {
+            if (!active) {
+                return HostEvent.Error("Session is not active")
+            }
+            lastUploadStartMillis = System.currentTimeMillis()
+            events(HostEvent.SyncStarted)
+            val startNanos = System.nanoTime()
+            try {
+                Files.createDirectories(stagingDir)
+                prepareStaging(stagingDir, freshSave)
+
+                val prev = previous
+                val generation = nextGeneration(prev)
+                clearDirectory(outgoingDir)
+
+                val result = SnapshotBuilder(maxPackBytes = backend.maxBlobBytes)
+                    .build(stagingDir, prev, generation, outgoingDir)
+                val stats = result.stats
+                if (prev != null && stats.filesChanged == 0 && stats.chunksChanged == 0) {
+                    deleteFiles(result.packs)
+                    events(HostEvent.NothingChanged)
+                    return HostEvent.NothingChanged
+                }
+
+                var finalManifest = result.manifest
+                val allPacks = ArrayList(result.packs)
+                val plan = try {
+                    PackCompactor.plan(result.manifest, localPackSizes())
+                } catch (e: Exception) {
+                    PermaLan.LOG.warn("Pack compaction skipped: {}", e.message ?: e.javaClass.simpleName)
+                    null
+                }
+                if (plan != null && plan.packs.isNotEmpty()) {
+                    var compactionWriter: PackWriter? = null
+                    try {
+                        val writer = PackWriter(generation, outgoingDir, backend.maxBlobBytes, firstSeq = 1000)
+                        compactionWriter = writer
+                        val compacted = PackCompactor.apply(result.manifest, plan, LocalPackStore(packsDir), writer)
+                        val compactionPacks = writer.close()
+                        compactionWriter = null
+                        finalManifest = compacted
+                        allPacks.addAll(compactionPacks)
+                        PermaLan.LOG.info(
+                            "Compacted {} packs: {} MB live rewritten, {} MB dead left for GC",
+                            plan.packs.size,
+                            plan.liveBytes / (1024.0 * 1024.0),
+                            plan.deadBytes / (1024.0 * 1024.0),
+                        )
+                    } catch (e: Exception) {
+                        PermaLan.LOG.warn("Pack compaction skipped: {}", e.message ?: e.javaClass.simpleName)
+                        try {
+                            compactionWriter?.close()
+                        } catch (_: Exception) {
+                        }
+                        // Remove any compaction packs (renamed to *-1000+.pack) written before the failure.
+                        val resultNames = result.packs.map { it.fileName.toString() }.toSet()
+                        try {
+                            Files.list(outgoingDir).use { stream ->
+                                for (p in stream.toList()) {
+                                    if (p.fileName.toString() !in resultNames) {
+                                        try {
+                                            Files.deleteIfExists(p)
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+
+                val manifestBytes = ManifestJson.toJson(finalManifest).toByteArray(Charsets.UTF_8)
+                val packSizes = allPacks.map { Files.size(it) }
+                val packBytes = packSizes.sum()
+                val totalBytes = packBytes + manifestBytes.size.toLong()
+
+                val progressLock = Any()
+                val finishedBytes = AtomicLong(0L)
+                val inFlight = LongArray(allPacks.size)
+                var lastProgressMs = 0L
+
+                fun emitProgressLocked(done: Long, force: Boolean) {
+                    val now = System.currentTimeMillis()
+                    if (force || now - lastProgressMs >= PROGRESS_INTERVAL_MS) {
+                        lastProgressMs = now
+                        events(HostEvent.Progress(done.coerceIn(0L, totalBytes), totalBytes))
+                    }
+                }
+
+                fun reportPackProgress(index: Int, doneInFile: Long, size: Long) {
+                    synchronized(progressLock) {
+                        inFlight[index] = doneInFile.coerceIn(0L, size)
+                        var sum = finishedBytes.get()
+                        for (v in inFlight) sum += v
+                        emitProgressLocked(sum, force = false)
+                    }
+                }
+
+                fun markPackFinished(index: Int, size: Long) {
+                    synchronized(progressLock) {
+                        inFlight[index] = 0L
+                        finishedBytes.addAndGet(size)
+                    }
+                }
+
+                uploadPacks(allPacks, packSizes, ::reportPackProgress, ::markPackFinished)
+                verifyUploadedPacks(allPacks, packSizes)
+
+                val manifestPath = "$root/manifests/$generation.json"
+                when (backend.writeIfMatch(manifestPath, manifestBytes, null)) {
+                    is CasResult.Ok -> Unit
+                    is CasResult.Conflict -> {
+                        deleteFiles(allPacks)
+                        minNextGeneration = generation + 1L
+                        if (attempt < 3) {
+                            PermaLan.LOG.warn("Manifest {} already exists; retrying with a newer generation", generation)
+                            return syncNowAttempt(freshSave = false, runGc = runGc, attempt = attempt + 1)
+                        }
+                        val err = HostEvent.Error("manifest exists")
+                        events(err)
+                        return err
+                    }
+                }
+                synchronized(progressLock) {
+                    emitProgressLocked(totalBytes, force = true)
+                }
+
+                if (!lease.commitHead(manifestPath)) {
+                    handleLeaseLost()
+                    return HostEvent.LeaseLost
+                }
+
+                saveState(LocalState(lastHead = manifestPath))
+                previous = finalManifest
+                movePacksToCache(allPacks)
+                PackCache.prune(packsDir, finalManifest)
+
+                val elapsedMillis = (System.nanoTime() - startNanos) / 1_000_000L
+                PermaLan.LOG.info(
+                    "Uploaded world {} generation {} ({} chunks, {} bytes) in {} ms",
+                    cloudId,
+                    generation,
+                    stats.chunksChanged,
+                    packBytes,
+                    elapsedMillis,
+                )
+                val uploaded = HostEvent.Uploaded(generation, stats.chunksChanged, packBytes, elapsedMillis)
+                events(uploaded)
+                if (runGc) scheduleGc(finalManifest)
+                return uploaded
+            } catch (e: Exception) {
+                val err = HostEvent.Error(e.message ?: e.javaClass.simpleName)
+                PermaLan.LOG.warn("Host sync failed for {}: {}", cloudId, err.message)
+                events(err)
+                return err
+            }
+        }
+    }
+
+    /**
+     * Cloud GC runs off the sync critical path on its own single-thread daemon executor, under
+     * [syncLock] so it never overlaps an upload (an in-flight sync's packs are not referenced by
+     * any manifest yet).
+     */
+    private fun scheduleGc(manifest: Manifest) {
+        val gc = synchronized(stopLock) {
+            if (!active) return
+            gcExecutor ?: Executors.newSingleThreadExecutor { r ->
+                Thread(r, "PermaLAN-GC").apply { isDaemon = true }
+            }.also { gcExecutor = it }
+        }
+        try {
+            gc.execute {
+                syncLock.withLock {
+                    if (!active) return@withLock
+                    try {
+                        // R4 fence: heartbeat verifies holder + epoch through CAS right before
+                        // deleting anything, so a master that silently lost the lease cannot run
+                        // GC and delete packs the new master just uploaded.
+                        if (!lease.heartbeat(transports.get())) {
+                            PermaLan.LOG.warn("Lease lost before cloud GC for {}; skipping GC", cloudId)
+                            handleLeaseLost()
+                            return@withLock
+                        }
+                        val keep = CloudGc.chooseKeep(backend.quota(), maxBackups, minBackups)
+                        CloudGc.collect(backend, root, manifest, keep, history = keep >= maxBackups)
+                    } catch (e: Exception) {
+                        PermaLan.LOG.warn("Cloud GC failed for {}: {}", cloudId, e.message)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Failed to schedule cloud GC for {}: {}", cloudId, e.message)
+        }
+    }
+
+    internal fun awaitGcForTest(timeoutMs: Long) {
+        val gc = synchronized(stopLock) { gcExecutor } ?: return
+        val done = CountDownLatch(1)
+        try {
+            gc.execute { done.countDown() }
+        } catch (_: Exception) {
+            return
+        }
+        try {
+            done.await(timeoutMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+    }
+
+    private fun shutdownGcExecutor() {
+        val gc = synchronized(stopLock) {
+            val e = gcExecutor
+            gcExecutor = null
+            e
+        } ?: return
+        gc.shutdown()
+        try {
+            if (!gc.awaitTermination(GC_SHUTDOWN_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
+                gc.shutdownNow()
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            gc.shutdownNow()
+        }
+    }
+
+    fun stopAsync(onFinished: () -> Unit = {}) {
+        val alreadyInactive = synchronized(stopLock) {
+            heartbeatFuture?.cancel(false)
+            uploadFuture?.cancel(false)
+            heartbeatFuture = null
+            uploadFuture = null
+            if (!active) {
+                executor?.shutdownNow()
+                executor = null
+                true
+            } else {
+                false
+            }
+        }
+        if (alreadyInactive) {
+            shutdownGcExecutor()
+            onFinished()
+            return
+        }
+
+        val thread = Thread({
+            try {
+                if (active) {
+                    runFinalSync(freshSave = false, runGc = false)
+                }
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Final sync failed for {}: {}", cloudId, e.message)
+            } finally {
+                synchronized(stopLock) {
+                    val wasActive = active
+                    active = false
+                    if (wasActive && !leaseLostEmitted.get()) {
+                        try {
+                            lease.release()
+                        } catch (e: Exception) {
+                            PermaLan.LOG.warn("Failed to release lease for {}: {}", cloudId, e.message)
+                        }
+                    }
+                    executor?.shutdownNow()
+                    executor = null
+                }
+                shutdownGcExecutor()
+                onFinished()
+            }
+        }, "PermaLAN-FinalSync").apply { isDaemon = false }
+        thread.start()
+    }
+
+    fun stop(finalSync: Boolean, finalTimeoutMillis: Long = 120_000) {
+        synchronized(stopLock) {
+            heartbeatFuture?.cancel(false)
+            uploadFuture?.cancel(false)
+            heartbeatFuture = null
+            uploadFuture = null
+        }
+
+        if (finalSync && active) {
+            val thread = Thread({
+                if (active) {
+                    runFinalSync(freshSave = false, runGc = false)
+                }
+            }, "PermaLAN-FinalSync").apply { isDaemon = true }
+            thread.start()
+            try {
+                thread.join(finalTimeoutMillis.coerceAtLeast(1L))
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+            if (thread.isAlive) {
+                PermaLan.LOG.warn("Final sync timed out after {} ms for {}", finalTimeoutMillis, cloudId)
+                thread.interrupt()
+            }
+        }
+
+        synchronized(stopLock) {
+            val wasActive = active
+            active = false
+            if (wasActive && !leaseLostEmitted.get()) {
+                try {
+                    lease.release()
+                } catch (e: Exception) {
+                    PermaLan.LOG.warn("Failed to release lease for {}: {}", cloudId, e.message)
+                }
+            }
+            executor?.shutdownNow()
+            executor = null
+        }
+        shutdownGcExecutor()
+    }
+
+    /**
+     * Final sync on exit: retries transient errors (up to two more attempts, after 3 s and 8 s)
+     * and records a still-failing upload in [ExitSync.lastExitError] so the UI can surface it.
+     */
+    private fun runFinalSync(freshSave: Boolean, runGc: Boolean): HostEvent {
+        var attempt = 0
+        var lastError: String
+        while (true) {
+            val result = try {
+                syncNow(freshSave = freshSave, runGc = runGc)
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Final sync failed for {}: {}", cloudId, e.message)
+                HostEvent.Error(e.message ?: e.javaClass.simpleName)
+            }
+            when (result) {
+                is HostEvent.Uploaded, is HostEvent.NothingChanged -> {
+                    ExitSync.lastExitError = null
+                    return result
+                }
+                is HostEvent.Error -> {
+                    lastError = result.message
+                    PermaLan.LOG.warn("Final sync failed for {}: {}", cloudId, lastError)
+                    if (lastError == "Session is not active") return result
+                    if (attempt >= FINAL_SYNC_RETRY_DELAYS.size) {
+                        ExitSync.lastExitError = lastError
+                        return result
+                    }
+                    val delay = FINAL_SYNC_RETRY_DELAYS[attempt]
+                    attempt++
+                    try {
+                        Thread.sleep(delay)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        ExitSync.lastExitError = lastError
+                        return result
+                    }
+                }
+                else -> return result
+            }
+        }
+    }
+
+    /**
+     * Confirms every uploaded pack is present in the cloud with the expected size. Any missing or
+     * wrong-size pack is re-uploaded once; if it is still wrong the sync aborts (no manifest is
+     * written) so the world head never points at incomplete data.
+     */
+    private fun verifyUploadedPacks(packs: List<Path>, packSizes: List<Long>) {
+        if (packs.isEmpty()) return
+        val remoteByName = backend.list("$root/packs").associateBy { it.path.substringAfterLast('/') }
+        val bad = ArrayList<Int>()
+        for (i in packs.indices) {
+            val remote = remoteByName[packs[i].fileName.toString()]
+            if (remote == null || remote.size != packSizes[i]) bad.add(i)
+        }
+        if (bad.isEmpty()) return
+        for (i in bad) {
+            val pack = packs[i]
+            val remotePath = "$root/packs/${pack.fileName}"
+            try {
+                backend.upload(remotePath, pack) {}
+            } catch (e: Exception) {
+                throw IOException("Pack upload incomplete: ${pack.fileName}", e)
+            }
+        }
+        val afterByName = backend.list("$root/packs").associateBy { it.path.substringAfterLast('/') }
+        for (i in bad) {
+            val pack = packs[i]
+            val remote = afterByName[pack.fileName.toString()]
+            if (remote == null || remote.size != packSizes[i]) {
+                throw IOException("Pack upload incomplete: ${pack.fileName}")
+            }
+        }
+    }
+
+    private fun uploadPacks(
+        packs: List<Path>,
+        packSizes: List<Long>,
+        reportProgress: (index: Int, doneInFile: Long, size: Long) -> Unit,
+        markFinished: (index: Int, size: Long) -> Unit,
+    ) {
+        if (packs.isEmpty()) return
+        val parallelism = backend.uploadParallelism.coerceAtLeast(1)
+        val threadCounter = AtomicInteger(1)
+        val pool = Executors.newFixedThreadPool(parallelism) { r ->
+            Thread(r, "PermaLAN-Upload-${threadCounter.getAndIncrement()}").apply { isDaemon = true }
+        }
+        val futures = ArrayList<Future<Unit>>(packs.size)
+        try {
+            val ecs = ExecutorCompletionService<Unit>(pool)
+            for (i in packs.indices) {
+                val pack = packs[i]
+                val size = packSizes[i]
+                val remotePath = "$root/packs/${pack.fileName}"
+                futures.add(
+                    ecs.submit(
+                        Callable {
+                            if (Thread.currentThread().isInterrupted) {
+                                throw InterruptedException("Upload cancelled")
+                            }
+                            backend.upload(remotePath, pack) { fileDone ->
+                                reportProgress(i, fileDone, size)
+                            }
+                            markFinished(i, size)
+                        },
+                    ),
+                )
+            }
+            repeat(futures.size) {
+                try {
+                    ecs.take().get()
+                } catch (e: ExecutionException) {
+                    futures.forEach { it.cancel(true) }
+                    val cause = e.cause
+                    if (cause is Throwable) throw cause
+                    throw e
+                }
+            }
+        } finally {
+            futures.forEach { it.cancel(true) }
+            pool.shutdownNow()
+        }
+    }
+
+    private fun runHeartbeat() {
+        if (!active) return
+        val ok = try {
+            lease.heartbeat(transports.get())
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Lease heartbeat failed for {}: {}", cloudId, e.message)
+            return
+        }
+        if (!ok) {
+            handleLeaseLost()
+        }
+    }
+
+    private fun handleLeaseLost() {
+        synchronized(stopLock) {
+            active = false
+            heartbeatFuture?.cancel(false)
+            uploadFuture?.cancel(false)
+            heartbeatFuture = null
+            uploadFuture = null
+            executor?.shutdownNow()
+            executor = null
+        }
+        if (leaseLostEmitted.compareAndSet(false, true)) {
+            events(HostEvent.LeaseLost)
+        }
+    }
+
+    private fun loadState(): LocalState {
+        if (!Files.isRegularFile(stateFile)) return LocalState(null)
+        return try {
+            gson.fromJson(Files.readString(stateFile, Charsets.UTF_8), LocalState::class.java) ?: LocalState(null)
+        } catch (_: Exception) {
+            LocalState(null)
+        }
+    }
+
+    private fun saveState(state: LocalState) {
+        Files.createDirectories(cacheDir)
+        val tmp = cacheDir.resolve("state.json.tmp")
+        Files.writeString(tmp, gson.toJson(state), Charsets.UTF_8)
+        try {
+            Files.move(tmp, stateFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(tmp, stateFile, StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private fun clearDirectory(dir: Path) {
+        if (Files.exists(dir)) {
+            Files.walk(dir).use { stream ->
+                stream.filter { it != dir }
+                    .sorted(java.util.Comparator.reverseOrder())
+                    .forEach { Files.deleteIfExists(it) }
+            }
+        }
+        Files.createDirectories(dir)
+    }
+
+    /** Sizes of "*.pack" files currently in the local cache [packsDir], keyed by file name. */
+    private fun localPackSizes(): Map<String, Long> {
+        val result = HashMap<String, Long>()
+        try {
+            if (!Files.isDirectory(packsDir)) return result
+            Files.list(packsDir).use { stream ->
+                for (p in stream) {
+                    val name = p.fileName.toString()
+                    if (name.startsWith(".") || !name.endsWith(".pack")) continue
+                    if (!Files.isRegularFile(p)) continue
+                    try {
+                        result[name] = Files.size(p)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            PermaLan.LOG.debug("Could not list pack cache {}: {}", packsDir, e.toString())
+        }
+        return result
+    }
+
+    /** Moves uploaded packs from outgoingDir into the shared download cache (packsDir). */
+    private fun movePacksToCache(packs: List<Path>) {
+        if (packs.isEmpty()) return
+        try {
+            Files.createDirectories(packsDir)
+        } catch (e: Exception) {
+            PermaLan.LOG.debug("Could not create pack cache {}: {}", packsDir, e.toString())
+        }
+        for (p in packs) {
+            try {
+                Files.move(p, packsDir.resolve(p.fileName.toString()), StandardCopyOption.REPLACE_EXISTING)
+            } catch (e: Exception) {
+                PermaLan.LOG.debug("Could not move uploaded pack {} into cache: {}", p.fileName, e.toString())
+                try {
+                    Files.deleteIfExists(p)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun deleteFiles(paths: List<Path>) {
+        for (p in paths) {
+            Files.deleteIfExists(p)
+        }
+    }
+
+    private data class LocalState(val lastHead: String? = null)
+
+    companion object {
+        private const val PROGRESS_INTERVAL_MS = 500L
+        private const val FALLBACK_CHECK_INTERVAL_MILLIS = 30_000L
+        private const val FALLBACK_EXTRA_MILLIS = 120_000L
+        private const val GC_SHUTDOWN_TIMEOUT_MILLIS = 2_000L
+        private val FINAL_SYNC_RETRY_DELAYS = longArrayOf(3_000L, 8_000L)
+        private val gson = GsonBuilder().serializeNulls().disableHtmlEscaping().create()
+    }
+}

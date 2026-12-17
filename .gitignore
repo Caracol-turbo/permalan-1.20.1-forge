@@ -1,0 +1,38 @@
+# IDE
+.idea/*
+!.idea/scopes
+.vscode/
+.settings/
+.metadata
+.classpath
+.project
+*.launch
+*.iml
+*.ipr
+*.iws
+bin/
+out/
+eclipse/
+
+# Gradle / Kotlin
+build/
+.gradle/
+.kotlin/
+
+# Dev runs and local data
+run/
+runs/
+logs/
+*.log
+*.log.gz
+.env
+.env.*
+whitelist.json
+accounts.json
+options.txt
+
+# Binaries (keep only the Gradle wrapper)
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+*.class
+*.zip
