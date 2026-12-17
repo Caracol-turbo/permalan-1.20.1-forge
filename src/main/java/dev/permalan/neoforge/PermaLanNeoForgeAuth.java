@@ -1,4 +1,6 @@
-package dev.permalan;
+package dev.permalan.neoforge;
+
+import dev.permalan.PermaLan;
 
 import com.mojang.authlib.GameProfile;
 import dev.permalan.auth.AuthAnswerPayload;

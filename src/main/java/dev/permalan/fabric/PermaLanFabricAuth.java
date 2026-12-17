@@ -1,4 +1,6 @@
-package dev.permalan;
+package dev.permalan.fabric;
+
+import dev.permalan.PermaLan;
 
 import dev.permalan.auth.AuthAnswerPayload;
 import dev.permalan.auth.AuthChallengePayload;

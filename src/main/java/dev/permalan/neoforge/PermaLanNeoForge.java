@@ -1,4 +1,6 @@
-package dev.permalan;
+package dev.permalan.neoforge;
+
+import dev.permalan.PermaLan;
 
 import dev.permalan.client.PermaLanClient;
 import net.minecraft.commands.Commands;

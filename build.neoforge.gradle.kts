@@ -1,0 +1,134 @@
+import dev.kikugie.stonecutter.controller.task.StonecutterTaskMutexService
+
+plugins {
+    id("net.neoforged.moddev")
+    kotlin("jvm")
+    kotlin("plugin.serialization")
+    id("me.modmuss50.mod-publish-plugin")
+}
+
+version = sc.properties["mod.version"]
+base.archivesName = "${sc.properties["mod.id"]}-neoforge-${sc.current.version}"
+
+val requiredJava: JavaVersion = if (sc.current.parsed >= "26.1") JavaVersion.VERSION_25 else JavaVersion.VERSION_21
+
+// The other loader's entrypoints don't compile here.
+sourceSets.main {
+    java.exclude("dev/permalan/fabric/**")
+}
+
+repositories {
+    maven("https://thedarkcolour.github.io/KotlinForForge/") { name = "KotlinForForge" }
+}
+
+dependencies {
+    implementation("thedarkcolour:kotlinforforge-neoforge:${sc.properties["deps.kff"]}")
+
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5:${sc.properties["deps.kotlin"]}")
+}
+
+neoForge {
+    version = sc.properties["deps.neo_loader"]
+
+    mods {
+        register(sc.properties["mod.id"]) {
+            sourceSet(sourceSets.main.get())
+        }
+    }
+
+    runs {
+        register("client") {
+            gameDirectory = rootProject.file("run")
+            client()
+        }
+    }
+}
+
+// The tests use Minecraft/Netty classes (e.g. payload codecs).
+neoForge.addModdingDependenciesTo(sourceSets.test.get())
+
+java {
+    withSourcesJar()
+    targetCompatibility = requiredJava
+    sourceCompatibility = requiredJava
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(requiredJava.majorVersion)
+    }
+}
+
+kotlin {
+    jvmToolchain(requiredJava.majorVersion.toInt())
+}
+
+tasks {
+    test {
+        useJUnitPlatform()
+    }
+
+    processResources {
+        val props = mapOf(
+            "mod_id" to sc.properties["mod.id"],
+            "mod_name" to sc.properties["mod.name"],
+            "version" to sc.properties["mod.version"],
+            "description" to sc.properties["mod.description"],
+            "mod_author" to sc.properties["mod.author"],
+            "license" to sc.properties["mod.license"],
+            "credits" to "",
+            "minecraft_version_range" to sc.properties["mod.mc_compat"],
+            "neoforge_version" to sc.properties["deps.neo_loader"],
+            "neoforge_loader_version_range" to "[1,)",
+            "mixin_java" to "JAVA_${requiredJava.majorVersion}",
+        )
+        inputs.properties(props)
+        filesMatching(listOf("META-INF/neoforge.mods.toml", "*.mixins.json", "pack.mcmeta")) { expand(props) }
+        exclude("fabric.mod.json", "permalan.fabric.mixins.json")
+    }
+
+    named("createMinecraftArtifacts") {
+        dependsOn("stonecutterGenerate")
+        usesService(StonecutterTaskMutexService.create(gradle, name))
+    }
+
+    withType<Jar> {
+        from(rootProject.file("LICENSE")) { rename { "${it}_PermaLAN" } }
+    }
+
+    register<Copy>("buildAndCollect") {
+        group = "build"
+        description = "Builds the mod jar and copies it to build/libs/{mod version}/"
+        from(jar.flatMap { it.archiveFile })
+        into(rootProject.layout.buildDirectory.dir("libs/${sc.properties["mod.version"]}"))
+    }
+}
+
+// Publishing to Modrinth and CurseForge: `./gradlew publishMods` (tokens come from the environment).
+publishMods {
+    file = tasks.jar.flatMap { it.archiveFile }
+    displayName = "PermaLAN ${sc.properties["mod.version"]} (NeoForge ${sc.current.version})"
+    version = "${sc.properties["mod.version"]}+${sc.current.version}-neoforge"
+    changelog = providers.environmentVariable("CHANGELOG").orElse("See https://github.com/Gnevoo/permalan/releases")
+    type = STABLE
+    modLoaders.add("neoforge")
+    dryRun = providers.environmentVariable("MODRINTH_TOKEN").orNull == null
+
+    val mcReleases = sc.properties.rawOrNull("mod", "mc_releases")?.asList().orEmpty().map { it.toString() }
+
+    modrinth {
+        accessToken = providers.environmentVariable("MODRINTH_TOKEN")
+        projectId = sc.properties["publish.modrinth"]
+        minecraftVersions.addAll(mcReleases)
+        requires("kotlin-for-forge")
+    }
+    curseforge {
+        accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")
+        projectId = sc.properties["publish.curseforge"]
+        minecraftVersions.addAll(mcReleases)
+        javaVersions.add(requiredJava)
+        clientRequired = true
+        serverRequired = false
+        requires("kotlin-for-forge")
+    }
+}

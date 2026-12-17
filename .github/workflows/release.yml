@@ -1,0 +1,70 @@
+# Publishes a release when a version tag is pushed:
+#   git tag -a v1.0.27 -m "What changed (this becomes the changelog)" && git push origin v1.0.27
+# Builds every Minecraft version and loader, creates the GitHub release with all jars,
+# and uploads each jar to Modrinth and CurseForge.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Check the tag matches mod.version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          expected="v$(sed -n 's/^mod.version = "\(.*\)"/\1/p' stonecutter.properties.toml)"
+          if [ "$expected" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match mod.version ($expected)"; exit 1
+          fi
+
+      - name: Changelog from the tag message
+        run: |
+          {
+            echo 'CHANGELOG<<CHANGELOG_EOF'
+            git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" | sed '/-----BEGIN/,$d'
+            echo 'CHANGELOG_EOF'
+          } >> "$GITHUB_ENV"
+
+      - name: Build all versions
+        run: ./gradlew build buildAndCollect --stacktrace
+
+      - name: Publish to Modrinth and CurseForge
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: ./gradlew publishMods --stacktrace
+
+      - name: GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n' "$CHANGELOG" > notes.md
+          gh release create "${GITHUB_REF_NAME}" build/libs/*/*.jar --title "PermaLAN ${GITHUB_REF_NAME#v}" --notes-file notes.md
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jars
+          path: build/libs/*/*.jar

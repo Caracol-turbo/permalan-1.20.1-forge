@@ -17,7 +17,7 @@
     "environment": "client",
     "entrypoints": {
         "client": [
-            "dev.permalan.PermaLanFabric"
+            "dev.permalan.fabric.PermaLanFabric"
         ]
     },
     "mixins": [
