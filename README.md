@@ -1,6 +1,6 @@
 # PermaLAN
 
-[![Minecraft 1.21.1](https://img.shields.io/badge/Minecraft-1.21.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Minecraft 1.21.1](https://img.shields.io/badge/Minecraft-1.21.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05)
 
 > A singleplayer world that stays online with your friends: hosted by whoever is playing, saved in your own cloud.
 
@@ -120,6 +120,10 @@ The jars end up in `fabric/build/libs` and `neoforge/build/libs`.
 - **An invite is a key.** It gives read, write and delete access to the world's folder in the cloud — not to other files, but to the whole world. Share it only with trusted people.
 - **Consider a dedicated cloud account.** Ideally, use a cloud account made just for this.
 - **No server of ours, no telemetry.** PermaLAN only talks to your cloud, to public STUN servers and, optionally, to ntfy.sh (with an encrypted payload). Details in the [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
+
+## Support the project
+
+PermaLAN is free and open source. If it saves you a server bill, you can buy me a coffee on [Ko-fi](https://ko-fi.com/lxgnzlz05). Thank you!
 
 ## License
 

@@ -1,6 +1,6 @@
 # PermaLAN
 
-[![Minecraft 1.21.1](https://img.shields.io/badge/Minecraft-1.21.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Minecraft 1.21.1](https://img.shields.io/badge/Minecraft-1.21.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05)
 
 > Un mundo de un jugador que sigue en marcha con tus amigos: lo aloja quien esté jugando y se guarda en tu propia nube.
 
@@ -120,6 +120,10 @@ Los jars quedan en `fabric/build/libs` y `neoforge/build/libs`.
 - **Una invitación es una llave.** Da acceso de lectura, escritura y borrado a la carpeta del mundo en la nube; no a otros archivos, pero sí a todo el mundo. Compártela solo con gente de confianza.
 - **Mejor una cuenta en la nube solo para esto.** Lo ideal es usar una cuenta de nube creada únicamente para PermaLAN.
 - **Sin servidor nuestro y sin telemetría.** PermaLAN solo habla con tu nube, con servidores STUN públicos y, de forma opcional, con ntfy.sh (con el contenido cifrado). Detalles en la [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
+
+## Apoya el proyecto
+
+PermaLAN es gratuito y de código abierto. Si te ahorra pagar un servidor, puedes invitarme a un café en [Ko-fi](https://ko-fi.com/lxgnzlz05). ¡Gracias!
 
 ## Licencia
 
