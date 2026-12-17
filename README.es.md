@@ -67,7 +67,7 @@ La [wiki](https://github.com/Gnevoo/permalan/wiki) explica a fondo cómo funcion
 
 ## Primeros pasos
 
-1. **Instala PermaLAN** en el juego de todos los jugadores: descarga el jar de tu cargador en [Releases](https://github.com/Gnevoo/permalan/releases) y ponlo en la carpeta `mods`.
+1. **Instala PermaLAN** en el juego de todos los jugadores: descarga el jar de tu cargador en [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) o [Releases](https://github.com/Gnevoo/permalan/releases) y ponlo en la carpeta `mods`.
 2. **Abre un mundo de un jugador a LAN** (Un jugador → Abrir a LAN).
 3. **Acepta «Make permanent»** («Hacer permanente») cuando te lo pregunte.
 4. **Elige tu nube** — Dropbox, Google Drive o S3/R2 — y conecta tu cuenta.
