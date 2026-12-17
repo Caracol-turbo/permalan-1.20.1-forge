@@ -60,7 +60,7 @@ La [wiki](https://github.com/Gnevoo/permalan/wiki) explica a fondo cómo funcion
 ## Requisitos
 
 - **Minecraft Java Edition 1.21.1**
-- **Fabric** (Fabric API y Fabric Language Kotlin, Fabric Loader 0.16 o superior) o **NeoForge**
+- **Fabric** (Fabric API y Fabric Language Kotlin, Fabric Loader 0.16 o superior) o **NeoForge** (con Kotlin for Forge)
 - **Java 21**
 - Todos los jugadores necesitan el mod
 - Una cuenta de Dropbox, de Google Drive (mediante un puente con Google Apps Script) o un bucket compatible con S3 (Cloudflare R2, Backblaze B2, MinIO…)

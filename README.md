@@ -60,7 +60,7 @@ The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works 
 ## Requirements
 
 - **Minecraft Java Edition 1.21.1**
-- **Fabric** (Fabric API and Fabric Language Kotlin, Fabric Loader 0.16 or newer) or **NeoForge**
+- **Fabric** (Fabric API and Fabric Language Kotlin, Fabric Loader 0.16 or newer) or **NeoForge** (with Kotlin for Forge)
 - **Java 21**
 - Every player needs the mod
 - A Dropbox account, a Google Drive account (through a Google Apps Script bridge) or an S3-compatible bucket (Cloudflare R2, Backblaze B2, MinIO…)
