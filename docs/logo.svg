@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2BD46A"/><stop offset="0.55" stop-color="#14A37F"/><stop offset="1" stop-color="#0B6E8A"/></linearGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.18"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="cl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6F6F1"/></linearGradient>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#04363F" flood-opacity="0.28"/></filter>
+</defs>
+<rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+<rect x="16" y="16" width="480" height="480" rx="112" fill="url(#sheen)"/>
+<g transform="translate(256 262) scale(1.1) translate(-256 -245)" filter="url(#sh)">
+<path d="M150 352 C104 352 76 322 76 284 C76 248 102 220 138 216 C146 170 186 138 234 138 C274 138 308 160 324 194 C334 190 344 188 356 188 C400 188 436 222 436 268 C436 314 402 352 356 352 Z" fill="url(#cl)"/>
+</g>
+<g transform="translate(256 262) scale(1.1) translate(-256 -245)" stroke="#0E7C74" stroke-width="12" stroke-linecap="round" fill="#0E7C74">
+<line x1="196" y1="304" x2="256" y2="232"/><line x1="256" y1="232" x2="316" y2="298"/><line x1="196" y1="304" x2="316" y2="298"/>
+<circle cx="196" cy="304" r="20" stroke="none"/><circle cx="256" cy="232" r="22" stroke="none"/><circle cx="316" cy="298" r="20" stroke="none"/>
+</g>
+</svg>
