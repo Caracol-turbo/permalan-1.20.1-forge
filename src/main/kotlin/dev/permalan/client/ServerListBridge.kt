@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.show
 import dev.permalan.compat.textFormatter
 import dev.permalan.compat.mcVersionName
 import dev.permalan.compat.mcProtocolVersion
@@ -56,7 +57,7 @@ object ServerListBridge {
             )
             return
         }
-        Minecraft.getInstance().setScreen(JoinPermaLanScreen(parent, invite))
+        Minecraft.getInstance().show(JoinPermaLanScreen(parent, invite))
     }
 
     /** World settings for the server list, cached per cloud id for 60 s. */

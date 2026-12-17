@@ -1,5 +1,9 @@
 package dev.permalan.client
 
+import dev.permalan.compat.publishLan
+import dev.permalan.compat.chatMessage
+import dev.permalan.compat.currentScreen
+import dev.permalan.compat.show
 import dev.permalan.compat.leaveWorld
 import dev.permalan.PermaLan
 import dev.permalan.client.setup.SetupIntroScreen
@@ -63,19 +67,19 @@ object PermaLanClient {
                 return@execute
             }
             if (id in declined) return@execute
-            mc.setScreen(dev.permalan.client.ui.PermaLanConfirmScreen(
+            mc.show(dev.permalan.client.ui.PermaLanConfirmScreen(
                 { accepted: Boolean ->
                     if (accepted) {
                         if (store.binding(id) != null) {
-                            mc.setScreen(null)
-                            mc.gui.chat.addMessage(Component.translatable("permalan.enable.already"))
+                            mc.show(null)
+                            mc.chatMessage(Component.translatable("permalan.enable.already"))
                         } else {
-                            mc.setScreen(SetupIntroScreen(null, id, store))
+                            mc.show(SetupIntroScreen(null, id, store))
                         }
                     } else {
-                        mc.setScreen(null)
+                        mc.show(null)
                         declined.add(id)
-                        mc.gui.chat.addMessage(Component.translatable("permalan.prompt.declined"))
+                        mc.chatMessage(Component.translatable("permalan.prompt.declined"))
                     }
                 },
                 Component.translatable("permalan.prompt.title"),
@@ -125,7 +129,7 @@ object PermaLanClient {
             null
         } ?: return false
         val mc = Minecraft.getInstance()
-        mc.setScreen(JoinPermaLanScreen(mc.screen, invite, levelId))
+        mc.show(JoinPermaLanScreen(mc.currentScreen, invite, levelId))
         return true
     }
 
@@ -154,8 +158,8 @@ object PermaLanClient {
                     mc.stop()
                     return
                 }
-            } else if (mc.screen !is CloudSaveScreen) {
-                val current = mc.screen
+            } else if (mc.currentScreen !is CloudSaveScreen) {
+                val current = mc.currentScreen
                 val next = when {
                     ExitSync.quitAfterSync -> null
                     current is GenericMessageScreen -> TitleScreen()
@@ -164,7 +168,7 @@ object PermaLanClient {
                     else -> null
                 }
                 if (ExitSync.quitAfterSync || current != null || mc.level == null) {
-                    mc.setScreen(CloudSaveScreen(next))
+                    mc.show(CloudSaveScreen(next))
                 }
             }
         } else if (ExitSync.quitAfterSync) {
@@ -180,11 +184,11 @@ object PermaLanClient {
             if (mc.level != null && !mc.isLocalServer) {
                 ActiveJoin.markInWorld()
             } else if (mc.level == null) {
-                val screen = mc.screen
+                val screen = mc.currentScreen
                 if (screen is DisconnectedScreen && active.inWorld) {
                     ActiveJoin.markPrompting()
                     JoinFlow.closeActiveP2p()
-                    mc.setScreen(HandoffScreen(active))
+                    mc.show(HandoffScreen(active))
                     return
                 } else if (screen is TitleScreen || screen is JoinMultiplayerScreen) {
                     ActiveJoin.clear()
@@ -205,7 +209,7 @@ object PermaLanClient {
         pendingAutoPublishLevelId = null
         if (!server.isPublished) {
             try {
-                server.publishServer(server.defaultGameType, false, HttpUtil.getAvailablePort())
+                publishLan(server, server.defaultGameType, false, HttpUtil.getAvailablePort())
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Failed to auto-publish world '{}': {}", levelId, e.message)
             }
@@ -255,7 +259,7 @@ object PermaLanClient {
             return Component.translatable("permalan.enable.busy")
         }
         lastEnableMillis = now
-        mc.execute { mc.setScreen(SetupIntroScreen(null, id, store)) }
+        mc.execute { mc.show(SetupIntroScreen(null, id, store)) }
         return Component.translatable("permalan.enable.opening")
     }
 
@@ -270,7 +274,7 @@ object PermaLanClient {
     @JvmStatic
     fun openStatus() {
         val mc = Minecraft.getInstance()
-        mc.execute { mc.setScreen(StatusScreen(null)) }
+        mc.execute { mc.show(StatusScreen(null)) }
     }
 
     @JvmStatic
@@ -333,8 +337,8 @@ object PermaLanClient {
                 allowingStop = true
                 return false
             }
-            if (mc.screen !is CloudSaveScreen) {
-                mc.setScreen(CloudSaveScreen(null))
+            if (mc.currentScreen !is CloudSaveScreen) {
+                mc.show(CloudSaveScreen(null))
             }
         }
         return true
@@ -360,10 +364,17 @@ object PermaLanClient {
     private fun dropLevelDatPlayer(server: IntegratedServer) {
         try {
             val data = server.worldData
+            //? if >=26.1 {
+            /*if (data is net.minecraft.world.level.storage.PrimaryLevelData && data.singlePlayerUUID != null) {
+                (data as dev.permalan.mixin.PrimaryLevelDataAccessor).`permalan$setSinglePlayerUUID`(null)
+                PermaLan.LOG.info("Ignoring the last host remembered in level.dat of a permanent world")
+            }
+            *///?} else {
             if (data is net.minecraft.world.level.storage.PrimaryLevelData && data.loadedPlayerTag != null) {
                 (data as dev.permalan.mixin.PrimaryLevelDataAccessor).`permalan$setLoadedPlayerTag`(null)
                 PermaLan.LOG.info("Ignoring the host player stored in level.dat of a permanent world")
             }
+            //?}
         } catch (e: Throwable) {
             PermaLan.LOG.warn("Could not drop the level.dat player: {}", e.toString())
         }

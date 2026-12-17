@@ -1,11 +1,12 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.openFolder
+import dev.permalan.compat.show
 import dev.permalan.compat.scrollY
 import dev.permalan.PermaLan
 import dev.permalan.backup.BackupEntry
 import dev.permalan.backup.BackupKind
 import dev.permalan.backup.BackupStore
-import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -143,7 +144,7 @@ class BackupsScreen(
     }
 
     override fun onClose() {
-        Minecraft.getInstance().setScreen(parent)
+        Minecraft.getInstance().show(parent)
     }
 
     // ---- Store operations (all exceptions caught, logged and shown in red) ----
@@ -298,7 +299,7 @@ class BackupsScreen(
     private fun openBackupsFolder() {
         try {
             Files.createDirectories(store.dir)
-            Util.getPlatform().openFile(store.dir.toFile())
+            openFolder(store.dir.toFile())
         } catch (t: Exception) {
             showError("opening the backups folder", t)
         }
@@ -308,7 +309,7 @@ class BackupsScreen(
         val entry = selectedEntry() ?: return
         if (busy) return
         val mc = Minecraft.getInstance()
-        mc.setScreen(
+        mc.show(
             PermaLanConfirmScreen(
                 { confirmed ->
                     if (confirmed) {
@@ -319,7 +320,7 @@ class BackupsScreen(
                             showError("deleting ${entry.name}", t)
                         }
                     }
-                    mc.setScreen(this)
+                    mc.show(this)
                 },
                 Component.translatable("permalan.backups.delete_confirm.title"),
                 Component.translatable("permalan.backups.delete_confirm.body", entry.worldName + " (" + formatDate(entry.createdAtMillis) + ")"),

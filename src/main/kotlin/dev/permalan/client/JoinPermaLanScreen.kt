@@ -1,5 +1,7 @@
 package dev.permalan.client
 
+import dev.permalan.compat.openLink
+import dev.permalan.compat.show
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
 import dev.permalan.compat.textFormatter
@@ -14,7 +16,6 @@ import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseStatus
 import dev.permalan.p2p.P2pClient
 import dev.permalan.p2p.P2pSignal
-import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -180,7 +181,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         addRenderableWidget(addBtn)
 
         val e4mcBtn = Button.builder(Component.translatable("permalan.e4mc.open_page")) {
-            Util.getPlatform().openUri(E4MC_PAGE_URL)
+            openLink(E4MC_PAGE_URL)
         }.bounds(left, statusY + font.lineHeight * 4 + 10, COLUMN_WIDTH, WIDGET_HEIGHT).build()
         e4mcBtn.visible = statusShowsE4mc
         e4mcButton = e4mcBtn
@@ -229,7 +230,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         }
 
         val e4mcBtn = Button.builder(Component.translatable("permalan.e4mc.open_page")) {
-            Util.getPlatform().openUri(E4MC_PAGE_URL)
+            openLink(E4MC_PAGE_URL)
         }.bounds(left, e4mcY, PROGRESS_WIDTH, WIDGET_HEIGHT).build()
         e4mcBtn.visible = statusShowsE4mc
         e4mcButton = e4mcBtn
@@ -430,7 +431,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
             workerThread?.interrupt()
             workerThread = null
         }
-        Minecraft.getInstance().setScreen(parent)
+        Minecraft.getInstance().show(parent)
     }
 
     private fun startConnect() {
@@ -693,7 +694,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                             setStep(JoinStep.MODS, STEP_DONE)
                             setStep(JoinStep.OPEN, STEP_ACTIVE)
                             PermaLanClient.allowOpenOnce(localLevel)
-                            mc.createWorldOpenFlows().openWorld(localLevel) { mc.setScreen(parent) }
+                            mc.createWorldOpenFlows().openWorld(localLevel) { mc.show(parent) }
                         }
                         return
                     }

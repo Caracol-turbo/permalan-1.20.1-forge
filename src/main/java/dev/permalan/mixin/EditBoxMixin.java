@@ -24,6 +24,17 @@ public abstract class EditBoxMixin {
     @Shadow private String value;
     @Shadow private int maxLength;
 
+    //? if >=1.21.11 {
+    /*// Formatting goes through applyFormat(String, int) since the formatter list replaced the BiFunction.
+    @Inject(method = "applyFormat", at = @At("HEAD"), cancellable = true)
+    private void permalan$maskInvite(String text, int firstIndex,
+                                     org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<FormattedCharSequence> cir) {
+        if (ServerListBridge.isPermaLan(value)) {
+            String masked = ServerListBridge.maskedInvite(text, firstIndex, value);
+            if (!masked.equals(text)) cir.setReturnValue(FormattedCharSequence.forward(masked, Style.EMPTY));
+        }
+    }
+    *///?} else {
     @WrapOperation(method = "renderWidget", at = @At(value = "INVOKE",
         target = "Ljava/util/function/BiFunction;apply(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
     private Object permalan$maskInvite(BiFunction<Object, Object, Object> formatter, Object text, Object firstIndex,
@@ -34,6 +45,7 @@ public abstract class EditBoxMixin {
         }
         return original.call(formatter, text, firstIndex);
     }
+    //?}
 
     @Inject(method = "insertText", at = @At("HEAD"))
     private void permalan$roomForInvite(String text, CallbackInfo ci) {

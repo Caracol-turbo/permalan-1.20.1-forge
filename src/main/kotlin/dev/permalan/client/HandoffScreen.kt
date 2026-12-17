@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.show
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
 import dev.permalan.PermaLan
@@ -202,7 +203,7 @@ class HandoffScreen(
         workerThread = null
         JoinFlow.closeActiveP2p()
         ActiveJoin.clear()
-        Minecraft.getInstance().setScreen(TitleScreen())
+        Minecraft.getInstance().show(TitleScreen())
     }
 
     private fun isCancelled(myAttempt: Int): Boolean =

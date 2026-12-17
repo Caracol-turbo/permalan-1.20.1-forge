@@ -14,7 +14,13 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(PlayerTabOverlay.class)
 public abstract class PlayerTabOverlayMixin {
     @ModifyExpressionValue(
+        //? if >=26.1 {
+        /*method = "extractRenderState",
+        *///?} else
         method = "render",
+        //? if >=26.2 {
+        /*at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;onlineMode()Z")
+        *///?} else
         at = @At(value = "INVOKE", target = "Lnet/minecraft/network/Connection;isEncrypted()Z")
     )
     private boolean permalan$showHeads(boolean encrypted) {

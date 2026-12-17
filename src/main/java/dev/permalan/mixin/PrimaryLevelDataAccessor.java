@@ -9,7 +9,13 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 /** Lets PermaLAN drop the host player stored in level.dat of a permanent world. */
 @Mixin(PrimaryLevelData.class)
 public interface PrimaryLevelDataAccessor {
+    //? if >=26.1 {
+    /*@Mutable
+    @Accessor("singlePlayerUUID")
+    void permalan$setSinglePlayerUUID(java.util.UUID uuid);
+    *///?} else {
     @Mutable
     @Accessor("loadedPlayerTag")
     void permalan$setLoadedPlayerTag(CompoundTag tag);
+    //?}
 }

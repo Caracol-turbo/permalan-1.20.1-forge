@@ -38,7 +38,7 @@ public abstract class PauseScreenMixin extends Screen {
         }
         addRenderableWidget(
             Button.builder(Component.translatable("permalan.status.button"), btn ->
-                mc.setScreen(new StatusScreen(this))
+                dev.permalan.compat.Compat.show(mc, new StatusScreen(this))
             ).bounds(5, 5, 80, 20).build()
         );
     }

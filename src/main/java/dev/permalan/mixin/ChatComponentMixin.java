@@ -14,10 +14,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ChatComponentMixin {
 
     @Inject(
+        //? if >=26.1 {
+        /*method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
+        *///?} else
         method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/GuiMessageTag;)V",
         at = @At("HEAD"),
         require = 0
     )
+    //? if >=26.1 {
+    /*private void permalan$onAddMessage(Component component, MessageSignature signature, net.minecraft.client.multiplayer.chat.GuiMessageSource source, GuiMessageTag tag, CallbackInfo ci) {
+    *///?} else
     private void permalan$onAddMessage(Component component, MessageSignature signature, GuiMessageTag tag, CallbackInfo ci) {
         if (component != null) {
             E4mcWatcher.onChatText(component.getString());

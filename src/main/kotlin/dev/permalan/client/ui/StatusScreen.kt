@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.show
 import dev.permalan.compat.copiedText
 import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
@@ -48,7 +49,7 @@ class StatusScreen(
         val ctx = HostController.settingsContext()
         addRenderableWidget(
             Button.builder(Component.translatable("permalan.settings.open")) {
-                Minecraft.getInstance().setScreen(
+                Minecraft.getInstance().show(
                     dev.permalan.client.ui.WorldSettingsScreen(this, ctx.backend, ctx.cloudId, ctx.server, ctx.server != null && ctx.cloudId != null)
                 )
             }.bounds(width / 2 - 152, height - 52, 150, 20).build(),
@@ -164,7 +165,7 @@ class StatusScreen(
     }
 
     override fun onClose() {
-        Minecraft.getInstance().setScreen(parent)
+        Minecraft.getInstance().show(parent)
     }
 
     private fun refreshSnapshot() {

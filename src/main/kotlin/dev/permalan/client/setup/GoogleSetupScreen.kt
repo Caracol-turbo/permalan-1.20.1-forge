@@ -1,9 +1,9 @@
 package dev.permalan.client.setup
 
+import dev.permalan.compat.openLink
 import com.google.gson.JsonParser
 import dev.permalan.cloud.gscript.GoogleScriptBackend
 import dev.permalan.config.PermaLanStore
-import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.EditBox
@@ -57,7 +57,7 @@ class GoogleSetupScreen(
             1,
             actions = listOf(
                 "permalan.setup.gscript.open" to {
-                    Util.getPlatform().openUri(APPS_SCRIPT_NEW_URL + if (spanishShots) "es" else "en")
+                    openLink(APPS_SCRIPT_NEW_URL + if (spanishShots) "es" else "en")
                 }
             ),
         ),

@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.show
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.screens.Screen
@@ -25,7 +26,7 @@ class RemoveModsConfirmScreen(
         addRenderableWidget(
             Button.builder(Component.translatable(leftLabel)) {
                 if (step < 3) {
-                    minecraft!!.setScreen(RemoveModsConfirmScreen(parent, modsText, onConfirmed, onCancel, step + 1))
+                    minecraft!!.show(RemoveModsConfirmScreen(parent, modsText, onConfirmed, onCancel, step + 1))
                 } else {
                     onConfirmed()
                 }

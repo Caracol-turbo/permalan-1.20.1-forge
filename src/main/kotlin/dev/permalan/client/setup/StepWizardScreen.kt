@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.compat.show
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
 import dev.permalan.compat.drawLeft
@@ -456,7 +457,7 @@ abstract class StepWizardScreen(
 
     private fun openViewer(images: List<WizardImage>) {
         if (images.isEmpty()) return
-        Minecraft.getInstance().setScreen(WizardImageViewerScreen(this, images, imageIndex))
+        Minecraft.getInstance().show(WizardImageViewerScreen(this, images, imageIndex))
     }
 
     private fun goToStep(newIndex: Int) {
@@ -559,6 +560,6 @@ abstract class StepWizardScreen(
         if (busy) {
             onCancelBusy()
         }
-        Minecraft.getInstance().setScreen(parent)
+        Minecraft.getInstance().show(parent)
     }
 }

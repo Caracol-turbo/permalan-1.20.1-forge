@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.compat.show
 import dev.permalan.compat.blitTexture
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -80,7 +81,7 @@ class WizardImageViewerScreen(
     }
 
     private fun closeViewer() {
-        Minecraft.getInstance().setScreen(parent)
+        Minecraft.getInstance().show(parent)
     }
 
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {

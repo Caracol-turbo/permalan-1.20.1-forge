@@ -9,14 +9,20 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+//? if >=26.2 {
+/*@Mixin(net.minecraft.client.gui.Hud.class) // the HUD moved out of Gui in 26.2
+*///?} else
 @Mixin(Gui.class)
 public abstract class GuiMixin {
 
     @Inject(
+        //? if >=26.1 {
+        /*method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V",
+        *///?} else
         method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V",
         at = @At("TAIL")
     )
     private void permalan$onRender(GuiGraphics guiGraphics, DeltaTracker deltaTracker, CallbackInfo ci) {
-        CloudIndicator.render(guiGraphics);
+        CloudIndicator.draw(guiGraphics);
     }
 }

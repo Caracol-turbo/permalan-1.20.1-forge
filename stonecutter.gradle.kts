@@ -19,9 +19,37 @@ stonecutter parameters {
         match(loader, "fabric", "neoforge")
     }
     replacements {
+        // 26.3 renamed KeyEvent.scancode() to keycode()
+        string(current.parsed >= "26.3") {
+            replace("event.scancode()", "event.keycode()")
+        }
         string(current.parsed >= "1.21.11") {
             replace("ResourceLocation", "Identifier")
             replace("import net.minecraft.Util\n", "import net.minecraft.util.Util\n")
+        }
+        // 26.1 renamed the GUI rendering API ("extract render state")
+        string(current.parsed >= "26.1") {
+            replace("GuiGraphics", "GuiGraphicsExtractor")
+            replace("guiGraphics.drawCenteredString(", "guiGraphics.centeredText(")
+            replace("guiGraphics.drawString(", "guiGraphics.text(")
+            replace("g.drawString(", "g.text(")
+            replace("guiGraphics.renderOutline(", "guiGraphics.outline(")
+            replace("g.renderOutline(", "g.outline(")
+            replace("override fun render(", "override fun extractRenderState(")
+            replace(".render(guiGraphics", ".extractRenderState(guiGraphics")
+            replace("override fun renderBackground(", "override fun extractBackground(")
+            replace("renderBackground(guiGraphics", "extractBackground(guiGraphics")
+            replace("import net.minecraft.client.GuiMessageTag;", "import net.minecraft.client.multiplayer.chat.GuiMessageTag;")
+            replace("v2.ClientCommandManager;", "v2.ClientCommands;")
+            replace("ClientCommandManager.literal(", "ClientCommands.literal(")
+            replace("context.networkHandler()", "context.packetListener()")
+            replace("PayloadTypeRegistry.playS2C()", "PayloadTypeRegistry.clientboundPlay()")
+            replace("PayloadTypeRegistry.playC2S()", "PayloadTypeRegistry.serverboundPlay()")
+            replace("PayloadTypeRegistry.configurationS2C()", "PayloadTypeRegistry.clientboundConfiguration()")
+            replace("PayloadTypeRegistry.configurationC2S()", "PayloadTypeRegistry.serverboundConfiguration()")
+            replace("override fun renderWidget(", "override fun extractWidgetRenderState(")
+            replace("override fun renderContents(", "override fun extractContents(")
+            replace("override fun renderContent(", "override fun extractContent(")
         }
         string(current.parsed >= "1.21.9") {
             replace("import net.minecraft.client.gui.screens.EditServerScreen;", "import net.minecraft.client.gui.screens.ManageServerScreen;")

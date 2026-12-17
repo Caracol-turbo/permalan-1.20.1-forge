@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.show
 import dev.permalan.compat.drawCentered
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -28,7 +29,7 @@ class LeaseLostScreen(
         )
         addRenderableWidget(
             Button.builder(Component.translatable("permalan.lease_lost.back")) {
-                Minecraft.getInstance().setScreen(TitleScreen())
+                Minecraft.getInstance().show(TitleScreen())
             }.bounds(width / 2 - 100, height - 40, 200, BUTTON_HEIGHT).build(),
         )
     }

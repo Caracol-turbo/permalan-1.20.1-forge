@@ -1,5 +1,7 @@
 package dev.permalan.client
 
+import dev.permalan.compat.longToast
+import dev.permalan.compat.currentScreen
 import dev.permalan.compat.toastSink
 import dev.permalan.PermaLan
 import net.minecraft.client.Minecraft
@@ -41,31 +43,25 @@ object ModConflicts {
 
     /** Called every client tick; shows the warnings the first time the title screen is up. */
     fun tick(mc: Minecraft) {
-        if (shown || mc.screen !is TitleScreen) return
+        if (shown || mc.currentScreen !is TitleScreen) return
         shown = true
         val ids = installedIds()
         val crashes = crashPairs(ids)
         val managers = lanManagers(ids)
         if (crashes.isNotEmpty()) {
             PermaLan.LOG.warn("Mods that crash the game together are installed: {}", crashes)
-            mc.toastSink.addToast(
-                SystemToast.multiline(
-                    mc,
+            mc.longToast(
                     SystemToast.SystemToastId.UNSECURE_SERVER_WARNING,
                     Component.translatable("permalan.conflicts.crash.title"),
                     Component.translatable("permalan.conflicts.crash.body", crashes.joinToString(", ")),
-                ),
             )
         }
         if (managers.isNotEmpty()) {
             PermaLan.LOG.warn("Other mods that open the world to other players are installed: {}", managers)
-            mc.toastSink.addToast(
-                SystemToast.multiline(
-                    mc,
+            mc.longToast(
                     SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
                     Component.translatable("permalan.conflicts.lan.title"),
                     Component.translatable("permalan.conflicts.lan.body", managers.joinToString(", ")),
-                ),
             )
         }
     }

@@ -1,5 +1,8 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.currentScreen
+import dev.permalan.compat.hudHidden
+import dev.permalan.compat.overlayMessage
 import dev.permalan.compat.toastSink
 import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
@@ -67,7 +70,7 @@ object CloudIndicator {
         mc.execute {
             if (mc.level != null) {
                 // The bar above the hotbar ("action bar").
-                mc.gui.setOverlayMessage(Component.translatable("permalan.indicator.failed_bar"), false)
+                mc.overlayMessage(Component.translatable("permalan.indicator.failed_bar"), false)
             } else {
                 // The world is already closed (final upload): a toast in the menus.
                 net.minecraft.client.gui.components.toasts.SystemToast.add(
@@ -82,9 +85,9 @@ object CloudIndicator {
 
 
     @JvmStatic
-    fun render(guiGraphics: GuiGraphics) {
+    fun draw(guiGraphics: GuiGraphics) {
         val mc = Minecraft.getInstance()
-        if (mc.options.hideGui || mc.screen != null) return
+        if (mc.hudHidden || mc.currentScreen != null) return
 
         val now = System.currentTimeMillis()
         val snap = synchronized(lock) {

@@ -1,11 +1,13 @@
 package dev.permalan.client.setup
 
+import dev.permalan.compat.openLink
+import dev.permalan.compat.chatMessage
+import dev.permalan.compat.show
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
 import dev.permalan.compat.drawLeft
 import dev.permalan.client.HostController
 import dev.permalan.config.PermaLanStore
-import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.AbstractButton
@@ -26,13 +28,13 @@ private const val GIB_BYTES = 1024.0 * 1024.0 * 1024.0
 
 fun finish(levelId: String) {
     val mc = Minecraft.getInstance()
-    mc.setScreen(null)
-    mc.gui.chat.addMessage(Component.translatable("permalan.enable.done", levelId))
+    mc.show(null)
+    mc.chatMessage(Component.translatable("permalan.enable.done", levelId))
     // Transition: the world leaves Singleplayer (hidden by WorldSelectionListMixin) and gets its entry
     // in the server list, which is where it is joined from from now on.
     if (dev.permalan.client.ServerListBridge.isPermanentWorld(levelId)) {
         dev.permalan.client.ServerListBridge.ensurePermanentEntries(mc)
-        mc.gui.chat.addMessage(Component.translatable("permalan.enable.moved", prettyWorldName(levelId)))
+        mc.chatMessage(Component.translatable("permalan.enable.moved", prettyWorldName(levelId)))
     }
     val server = mc.singleplayerServer ?: return
     dev.permalan.client.PermaLanClient.activateIdentitiesAfterEnable(server)
@@ -46,7 +48,7 @@ fun finish(levelId: String) {
         // (PermaLanClient.onLanOpened) records the port and starts hosting with transports/P2P.
         // Starting the session without a LAN port would publish a lease with no way to join.
         try {
-            server.publishServer(server.defaultGameType, false, net.minecraft.util.HttpUtil.getAvailablePort())
+            dev.permalan.compat.publishLan(server, server.defaultGameType, false, net.minecraft.util.HttpUtil.getAvailablePort())
         } catch (e: Exception) {
             dev.permalan.PermaLan.LOG.warn("Failed to open world '{}' to LAN after setup: {}", levelId, e.message)
             HostController.startFor(server, levelId)
@@ -85,7 +87,7 @@ class SetupIntroScreen(
 
         addRenderableWidget(
             Button.builder(Component.translatable("permalan.setup.continue")) {
-                Minecraft.getInstance().setScreen(ProviderScreen(this, levelId, store))
+                Minecraft.getInstance().show(ProviderScreen(this, levelId, store))
             }.bounds(left, buttonsY, HALF_WIDTH, BUTTON_HEIGHT).build()
         )
         addRenderableWidget(
@@ -110,7 +112,7 @@ class SetupIntroScreen(
     }
 
     override fun onClose() {
-        Minecraft.getInstance().setScreen(parent)
+        Minecraft.getInstance().show(parent)
     }
 }
 
@@ -270,7 +272,7 @@ class ProviderScreen(
                 Component.translatable("permalan.setup.provider.gdrive.pros"),
                 Component.translatable("permalan.setup.provider.gdrive.cons"),
             ) {
-                Minecraft.getInstance().setScreen(GoogleSetupScreen(this, levelId, store))
+                Minecraft.getInstance().show(GoogleSetupScreen(this, levelId, store))
             }
         }
         cy += ProviderCard.HEIGHT + 4
@@ -286,7 +288,7 @@ class ProviderScreen(
                 Component.translatable("permalan.setup.provider.dropbox.pros"),
                 Component.translatable("permalan.setup.provider.dropbox.cons"),
             ) {
-                Minecraft.getInstance().setScreen(DropboxSetupScreen(this, levelId, store))
+                Minecraft.getInstance().show(DropboxSetupScreen(this, levelId, store))
             }
         }
         cy += ProviderCard.HEIGHT + 4
@@ -302,7 +304,7 @@ class ProviderScreen(
                 Component.translatable("permalan.setup.s3.provider_desc"),
                 Component.translatable("permalan.setup.s3.provider_cons"),
             ) {
-                Minecraft.getInstance().setScreen(S3SetupScreen(this, levelId, store))
+                Minecraft.getInstance().show(S3SetupScreen(this, levelId, store))
             }
         }
         cy += ProviderCard.HEIGHT + 4
@@ -372,7 +374,7 @@ class ProviderScreen(
     }
 
     override fun onClose() {
-        Minecraft.getInstance().setScreen(parent)
+        Minecraft.getInstance().show(parent)
     }
 
     private companion object {
@@ -428,7 +430,7 @@ class DropboxSetupScreen(
             1,
             actions = listOf(
                 "permalan.setup.dropbox.open_console" to {
-                    Util.getPlatform().openUri(DROPBOX_CREATE_APP_URL)
+                    openLink(DROPBOX_CREATE_APP_URL)
                 }
             ),
             note = Component.translatable("permalan.setup.dropbox.note"),
@@ -499,7 +501,7 @@ class DropboxSetupScreen(
 
         val conn = DropboxConnector(openBrowser = { url ->
             Minecraft.getInstance().execute {
-                Util.getPlatform().openUri(url)
+                openLink(url)
             }
         })
         connector = conn

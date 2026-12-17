@@ -123,12 +123,125 @@ fun EditBox.textFormatter(format: (String, Int) -> FormattedCharSequence) {
 
 // ---------------------------------------------------------------- client
 
-/** The toast manager to pass to `SystemToast.add` (its type changed in 1.21.2). */
+/** The toast manager to pass to `SystemToast.add` (its type changed in 1.21.2, its owner in 26.2). */
 val Minecraft.toastSink
-    //? if >=1.21.2 {
+    //? if >=26.2 {
+    /*get() = gui.toastManager()
+    *///?} else if >=1.21.2 {
     /*get() = toastManager
     *///?} else
     get() = toasts
+
+/** A toast whose body wraps over several lines where the version supports it. */
+fun Minecraft.longToast(id: net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId, title: Component, body: Component) {
+    //? if >=26.2 {
+    /*net.minecraft.client.gui.components.toasts.SystemToast.add(toastSink, id, title, body)
+    *///?} else
+    toastSink.addToast(net.minecraft.client.gui.components.toasts.SystemToast.multiline(this, id, title, body))
+}
+
+/** Opens [screen] (or closes the current one); the screen moved to `Gui` in 26.2. */
+fun Minecraft.show(screen: Screen?) {
+    //? if >=26.2 {
+    /*gui.setScreen(screen)
+    *///?} else
+    setScreen(screen)
+}
+
+val Minecraft.currentScreen: Screen?
+    //? if >=26.2 {
+    /*get() = gui.screen()
+    *///?} else
+    get() = screen
+
+/** Adds a client-side line to the chat. */
+fun Minecraft.chatMessage(text: Component) {
+    //? if >=26.2 {
+    /*gui.hud.getChat().addClientSystemMessage(text)
+    *///?} else if >=26.1 {
+    /*gui.chat.addClientSystemMessage(text)
+    *///?} else
+    gui.chat.addMessage(text)
+}
+
+/** The action-bar message above the hotbar. */
+fun Minecraft.overlayMessage(text: Component, animate: Boolean) {
+    //? if >=26.2 {
+    /*gui.hud.setOverlayMessage(text, animate)
+    *///?} else
+    gui.setOverlayMessage(text, animate)
+}
+
+/** True while the player hid the HUD with F1. */
+val Minecraft.hudHidden: Boolean
+    //? if >=26.2 {
+    /*get() = gui.hud.isHidden()
+    *///?} else
+    get() = options.hideGui
+
+/** A tab bar spanning [width] with one button per tab. */
+fun buildTabBar(
+    tabManager: net.minecraft.client.gui.components.tabs.TabManager,
+    width: Int,
+    tabs: List<net.minecraft.client.gui.components.tabs.Tab>,
+): net.minecraft.client.gui.components.tabs.TabNavigationBar {
+    //? if >=26.2 {
+    /*val bar = net.minecraft.client.gui.components.tabs.MenuTabBar.builder(tabManager, width).addTabs(*tabs.toTypedArray()).build()
+    bar.arrangeElements(width)
+    return bar
+    *///?} else {
+    val bar = net.minecraft.client.gui.components.tabs.TabNavigationBar.builder(tabManager, width).addTabs(*tabs.toTypedArray()).build()
+    //? if >=26.1 {
+    /*bar.updateWidth(width)
+    *///?} else
+    bar.setWidth(width)
+    bar.arrangeElements()
+    return bar
+    //?}
+}
+
+/** Opens the integrated server to LAN on [port]. */
+fun publishLan(server: IntegratedServer, gameType: net.minecraft.world.level.GameType, cheats: Boolean, port: Int): Boolean {
+    //? if >=26.3 {
+    /*server.setDefaultGameType(gameType)
+    return server.publishServer(MinecraftServer.MultiplayerScope.LAN, cheats, port)
+    *///?} else if >=26.2 {
+    /*return server.publishServer(MinecraftServer.MultiplayerScope.LAN, gameType, cheats, port)
+    *///?} else {
+    return server.publishServer(gameType, cheats, port)
+    //?}
+}
+
+/** Lets every player (not only the host) use commands. */
+fun setCommandsForEveryone(server: MinecraftServer, allow: Boolean) {
+    //? if >=26.3 {
+    /*if (!server.isDedicatedServer) (server as IntegratedServer).setGuestCommandAccess(allow)
+    *///?} else {
+    server.playerList.setAllowCommandsForAllPlayers(allow)
+    //?}
+}
+
+/** Opens [url] in the system browser. */
+fun openLink(url: String) {
+    //? if >=26.3 {
+    /*com.mojang.blaze3d.Blaze3D.openUri(java.net.URI.create(url))
+    *///?} else if >=1.21.11 {
+    /*net.minecraft.util.Util.getPlatform().openUri(url)
+    *///?} else {
+    net.minecraft.Util.getPlatform().openUri(url)
+    //?}
+}
+
+/** Opens [dir] in the system file manager. */
+fun openFolder(dir: java.io.File) {
+    //? if >=26.3 {
+    /*com.mojang.blaze3d.Blaze3D.openPath(dir.toPath())
+    *///?} else if >=1.21.11 {
+    /*net.minecraft.util.Util.getPlatform().openFile(dir)
+    *///?} else {
+    net.minecraft.Util.getPlatform().openFile(dir)
+    //?}
+}
 
 /** Leaves the current world and shows [screen] afterwards. */
 fun Minecraft.leaveWorld(screen: Screen) {

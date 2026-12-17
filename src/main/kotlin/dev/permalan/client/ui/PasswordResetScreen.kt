@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.show
 import dev.permalan.compat.scrollY
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
@@ -86,7 +87,7 @@ class PasswordResetScreen(
     }
 
     override fun onClose() {
-        Minecraft.getInstance().setScreen(parent)
+        Minecraft.getInstance().show(parent)
     }
 
     private fun registryPlayers(): List<String>? {
@@ -100,13 +101,13 @@ class PasswordResetScreen(
 
     private fun confirmReset(playerName: String) {
         val mc = Minecraft.getInstance()
-        mc.setScreen(
+        mc.show(
             PermaLanConfirmScreen(
                 { confirmed ->
                     if (confirmed) {
                         resetPassword(playerName)
                     }
-                    mc.setScreen(this)
+                    mc.show(this)
                 },
                 title,
                 Component.translatable("permalan.passwords_reset.confirm", playerName),

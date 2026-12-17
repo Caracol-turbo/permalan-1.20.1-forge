@@ -1,5 +1,6 @@
 package dev.permalan.world
 
+import dev.permalan.compat.setCommandsForEveryone
 import dev.permalan.PermaLan
 import dev.permalan.compat.PlayerKey
 import dev.permalan.compat.isOwner
@@ -40,7 +41,7 @@ object WorldSettingsApplier {
         server.setDefaultGameType(gameType)
 
         val playerList = server.playerList
-        playerList.setAllowCommandsForAllPlayers(settings.commandsForPlayers)
+        setCommandsForEveryone(server, settings.commandsForPlayers)
         // Clients keep the old command tree until told: resend permission level and commands so
         // newly allowed commands show up (and autocomplete) without reconnecting.
         for (player in playerList.players.toList()) {

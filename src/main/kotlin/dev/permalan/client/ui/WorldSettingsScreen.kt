@@ -1,5 +1,8 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.buildTabBar
+import dev.permalan.compat.currentScreen
+import dev.permalan.compat.show
 import dev.permalan.compat.drawCentered
 import dev.permalan.compat.pushPose
 import dev.permalan.compat.popPose
@@ -37,9 +40,6 @@ import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.storage.LevelResource
-import org.lwjgl.system.MemoryStack
-import org.lwjgl.system.MemoryUtil
-import org.lwjgl.util.tinyfd.TinyFileDialogs
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -121,9 +121,7 @@ class WorldSettingsScreen(
         val previousIndex = tabsList.indexOf(previous).let { if (it >= 0) it else selectedTabIndex }
         tabsList = tabs
 
-        val bar = TabNavigationBar.builder(tabManager, width).addTabs(*tabs.toTypedArray()).build()
-        bar.setWidth(width)
-        bar.arrangeElements()
+        val bar = buildTabBar(tabManager, width, tabs)
         tabNavigationBar = bar
         addRenderableWidget(bar)
 
@@ -249,7 +247,7 @@ class WorldSettingsScreen(
     //?}
 
     override fun onClose() {
-        Minecraft.getInstance().setScreen(parent)
+        Minecraft.getInstance().show(parent)
     }
 
     override fun removed() {
@@ -318,7 +316,7 @@ class WorldSettingsScreen(
         rows.add(listOf(Cell(whitelistBtn, 1)))
 
         val editWhitelistBtn = Button.builder(Component.translatable("permalan.settings.whitelist.edit")) {
-            Minecraft.getInstance().setScreen(
+            Minecraft.getInstance().show(
                 NameListScreen(
                     parent = this,
                     backend = backend,
@@ -352,7 +350,7 @@ class WorldSettingsScreen(
 
         if (editable) {
             val resetPasswordsBtn = Button.builder(Component.translatable("permalan.settings.passwords_reset")) {
-                Minecraft.getInstance().setScreen(PasswordResetScreen(parent = this))
+                Minecraft.getInstance().show(PasswordResetScreen(parent = this))
             }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
             resetPasswordsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.passwords_reset")))
             resetPasswordsBtn.active = !saving
@@ -496,7 +494,7 @@ class WorldSettingsScreen(
         rows.add(listOf(Cell(intervalBtn, 1)))
 
         val priorityHostsBtn = Button.builder(Component.translatable("permalan.settings.priority_hosts")) {
-            Minecraft.getInstance().setScreen(
+            Minecraft.getInstance().show(
                 NameListScreen(
                     parent = this,
                     backend = backend,
@@ -657,26 +655,46 @@ class WorldSettingsScreen(
 
     private fun startIconPickDialog() {
         if (saving || iconBusy) return
-        iconBusy = true
+        //? if >=26.3 {
+        /*// 26.3 no longer ships a native file dialog: the image is dropped onto the window instead.
+        updateStatus(Component.translatable("permalan.settings.appearance.drop_hint"), COLOR_INFO)
+        *///?} else {
         val dialogTitle = Component.translatable("permalan.settings.appearance.choose_icon_title").getString()
         val filterDesc = Component.translatable("permalan.settings.appearance.images_filter").getString()
         updateStatus(Component.translatable("permalan.settings.appearance.choosing"), COLOR_INFO)
+        runIconJob {
+            val path = org.lwjgl.system.MemoryStack.stackPush().use { stack ->
+                val patterns = stack.pointers(
+                    org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.png")),
+                    org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.jpg")),
+                    org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.jpeg")),
+                )
+                org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(dialogTitle, null, patterns, filterDesc, false)
+            }
+            if (path.isNullOrBlank()) null else Path.of(path)
+        }
+        //?}
+    }
+
+    /** An image dropped onto the window becomes the server-list icon. */
+    override fun onFilesDrop(paths: List<Path>) {
+        val path = paths.firstOrNull() ?: return
+        if (!editable || saving || iconBusy || backend == null || cloudId == null) return
+        runIconJob { path }
+    }
+
+    /** Reads the image [choose] returns (off the render thread) and makes it the pending icon. */
+    private fun runIconJob(choose: () -> Path?) {
+        iconBusy = true
         val mc = Minecraft.getInstance()
         Thread({
             var newIcon: ByteArray? = null
             var resultStatus: Component? = null
             var resultColor: Int = COLOR_INFO
             try {
-                val path = MemoryStack.stackPush().use { stack ->
-                    val patterns = stack.pointers(
-                        MemoryUtil.memAddress(stack.UTF8("*.png")),
-                        MemoryUtil.memAddress(stack.UTF8("*.jpg")),
-                        MemoryUtil.memAddress(stack.UTF8("*.jpeg")),
-                    )
-                    TinyFileDialogs.tinyfd_openFileDialog(dialogTitle, null, patterns, filterDesc, false)
-                }
-                if (!path.isNullOrBlank()) {
-                    val bytes = Files.readAllBytes(Path.of(path))
+                val path = choose()
+                if (path != null) {
+                    val bytes = Files.readAllBytes(path)
                     newIcon = ServerAppearance.normalizeIcon(bytes)
                     resultStatus = Component.translatable("permalan.settings.appearance.icon_ok")
                 }
@@ -695,7 +713,7 @@ class WorldSettingsScreen(
                 resultColor = COLOR_ERROR
             }
             mc.execute {
-                if (mc.screen !== this) return@execute
+                if (mc.currentScreen !== this) return@execute
                 iconBusy = false
                 if (newIcon != null) {
                     pendingIcon = newIcon
@@ -745,7 +763,7 @@ class WorldSettingsScreen(
                 resultColor = COLOR_ERROR
             }
             mc.execute {
-                if (mc.screen !== this) return@execute
+                if (mc.currentScreen !== this) return@execute
                 iconBusy = false
                 if (newIcon != null) {
                     pendingIcon = newIcon
@@ -781,7 +799,7 @@ class WorldSettingsScreen(
                 val (settings, etag) = WorldSettingsStore.read(b, id)
                 cacheSettings(id, settings)
                 mc.execute {
-                    if (mc.screen !== this) return@execute
+                    if (mc.currentScreen !== this) return@execute
                     draft = settings
                     loadedEtag = etag
                     pendingIcon = null
@@ -794,7 +812,7 @@ class WorldSettingsScreen(
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Failed to load world settings: {}", e.message)
                 mc.execute {
-                    if (mc.screen !== this) return@execute
+                    if (mc.currentScreen !== this) return@execute
                     loading = false
                     statusMessage = Component.translatable(
                         "permalan.settings.load_failed",
@@ -822,7 +840,7 @@ class WorldSettingsScreen(
                 null
             }
             mc.execute {
-                if (mc.screen !== this) return@execute
+                if (mc.currentScreen !== this) return@execute
                 if (draft.iconHash == hash && pendingIcon == null && !iconCleared) {
                     storedIconBytes = bytes
                 }
@@ -881,7 +899,7 @@ class WorldSettingsScreen(
                                 val unresolved = WorldSettingsApplier.apply(srv, finalToSave)
                                 SkinService.applySettings(srv, finalToSave)
                                 mc.execute {
-                                    if (mc.screen !== this) return@execute
+                                    if (mc.currentScreen !== this) return@execute
                                     saving = false
                                     draft = finalToSave
                                     loadedEtag = result.etag
@@ -900,13 +918,13 @@ class WorldSettingsScreen(
                                         statusColor = COLOR_WARN
                                         rebuildWidgets()
                                     } else {
-                                        mc.setScreen(parent)
+                                        mc.show(parent)
                                     }
                                 }
                             }
                         } else {
                             mc.execute {
-                                if (mc.screen !== this) return@execute
+                                if (mc.currentScreen !== this) return@execute
                                 saving = false
                                 draft = finalToSave
                                 loadedEtag = result.etag
@@ -917,7 +935,7 @@ class WorldSettingsScreen(
                                 } else if (finalToSave.iconHash == null) {
                                     storedIconBytes = null
                                 }
-                                mc.setScreen(parent)
+                                mc.show(parent)
                             }
                         }
                     }
@@ -925,7 +943,7 @@ class WorldSettingsScreen(
                         val (reloaded, newEtag) = WorldSettingsStore.read(b, id)
                         cacheSettings(id, reloaded)
                         mc.execute {
-                            if (mc.screen !== this) return@execute
+                            if (mc.currentScreen !== this) return@execute
                             draft = reloaded
                             loadedEtag = newEtag
                             saving = false
@@ -940,7 +958,7 @@ class WorldSettingsScreen(
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Failed to save world settings: {}", e.message)
                 mc.execute {
-                    if (mc.screen !== this) return@execute
+                    if (mc.currentScreen !== this) return@execute
                     saving = false
                     statusMessage = Component.translatable(
                         "permalan.settings.save_failed",

@@ -1,12 +1,12 @@
 package dev.permalan.client.setup
 
+import dev.permalan.compat.openLink
 import dev.permalan.compat.textFormatter
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.s3.S3Backend
 import dev.permalan.cloud.s3.S3Config
 import dev.permalan.config.PermaLanStore
-import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.EditBox
@@ -124,7 +124,7 @@ class S3SetupScreen(
         }
         addRenderableWidget(
             Button.builder(Component.translatable("permalan.setup.s3.open_guide")) {
-                Util.getPlatform().openUri(R2_GUIDE_URL)
+                openLink(R2_GUIDE_URL)
             }.bounds(left + actionW + gapX, y, width - actionW - gapX, BUTTON_HEIGHT).build()
         )
 

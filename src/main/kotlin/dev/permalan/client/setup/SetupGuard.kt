@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.compat.currentScreen
 import dev.permalan.PermaLan
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
@@ -20,7 +21,7 @@ abstract class WizardScreen(title: Component) : dev.permalan.client.ui.PermaLanS
         super.removed()
         val mc = Minecraft.getInstance()
         // the next screen is set after removed(); check on the next task
-        mc.execute { if (mc.screen !is WizardScreen) SetupGuard.release() }
+        mc.execute { if (mc.currentScreen !is WizardScreen) SetupGuard.release() }
     }
 }
 

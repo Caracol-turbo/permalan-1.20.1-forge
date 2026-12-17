@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.show
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.screens.Screen
@@ -23,7 +24,7 @@ class CloudSaveScreen(
                 PermaLanClient.allowStopNow()
                 mc.stop()
             } else {
-                mc.setScreen(next)
+                mc.show(next)
             }
         }
     }

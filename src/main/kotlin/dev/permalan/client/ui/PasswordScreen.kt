@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.show
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
 import dev.permalan.compat.textFormatter
@@ -161,7 +162,7 @@ class PasswordScreen(
     private fun finish(pw: CharArray?) {
         if (finished) return
         finished = true
-        Minecraft.getInstance().setScreen(underlying)
+        Minecraft.getInstance().show(underlying)
         onDone(pw)
     }
 

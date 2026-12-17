@@ -529,6 +529,7 @@
   "permalan.settings.appearance.choose_icon_title": "Elige una imagen para el icono del mundo",
   "permalan.settings.appearance.images_filter": "Imágenes",
   "permalan.settings.appearance.choosing": "Elige una imagen…",
+  "permalan.settings.appearance.drop_hint": "Arrastra una imagen PNG o JPEG a esta ventana para usarla como icono.",
   "permalan.settings.appearance.icon_ok": "Icono listo; se subirá al guardar.",
   "permalan.settings.appearance.icon_failed": "No se pudo usar esa imagen: %s",
   "permalan.settings.appearance.world_icon_loading": "Leyendo el icono del mundo…",
@@ -550,7 +551,7 @@
   "permalan.settings.tooltip.upload_interval": "Cada cuánto se guarda una copia del mundo en la nube mientras se juega; al salir siempre se guarda.",
   "permalan.settings.tooltip.priority_hosts": "Orden en que los jugadores toman el relevo como anfitrión cuando el anfitrión se va.",
   "permalan.settings.tooltip.motd": "Dos líneas que se muestran bajo el nombre del mundo en la lista de servidores; & seguido de una letra añade colores y estilos.",
-  "permalan.settings.tooltip.appearance.choose_icon": "Elige una imagen PNG o JPEG; se recorta en cuadrado y se ajusta a 64x64 al guardar.",
+  "permalan.settings.tooltip.appearance.choose_icon": "Elige una imagen PNG o JPEG; se recorta en cuadrado y se ajusta a 64x64 al guardar. También puedes arrastrar una imagen a esta ventana.",
   "permalan.settings.tooltip.appearance.use_world_icon": "Usa el icon.png que ya está guardado en la carpeta de este mundo.",
   "permalan.settings.tooltip.appearance.remove_icon": "Deja de mostrar un icono personalizado y usa el predeterminado."
 }

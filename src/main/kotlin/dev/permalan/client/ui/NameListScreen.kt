@@ -1,5 +1,7 @@
 package dev.permalan.client.ui
 
+import dev.permalan.compat.currentScreen
+import dev.permalan.compat.show
 import dev.permalan.compat.scrollY
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
@@ -235,7 +237,7 @@ class NameListScreen(
     }
 
     override fun onClose() {
-        Minecraft.getInstance().setScreen(parent)
+        Minecraft.getInstance().show(parent)
     }
 
     private fun startAsyncLoad() {
@@ -252,7 +254,7 @@ class NameListScreen(
             try {
                 val (settings, etag) = WorldSettingsStore.read(b, id)
                 mc.execute {
-                    if (mc.screen !== this) return@execute
+                    if (mc.currentScreen !== this) return@execute
                     loadedSettings = settings
                     loadedEtag = etag
                     names.clear()
@@ -268,7 +270,7 @@ class NameListScreen(
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Failed to load name list: {}", e.message)
                 mc.execute {
-                    if (mc.screen !== this) return@execute
+                    if (mc.currentScreen !== this) return@execute
                     loading = false
                     statusMessage = Component.translatable(
                         "permalan.settings.load_failed",
@@ -310,7 +312,7 @@ class NameListScreen(
         srv.execute {
             val onlineNames = srv.playerList.players.mapNotNull { it.gameProfile.name }
             mc.execute {
-                if (mc.screen !== this) return@execute
+                if (mc.currentScreen !== this) return@execute
                 var addedAny = false
                 var fullReached = false
                 for (playerName in onlineNames) {
@@ -347,7 +349,7 @@ class NameListScreen(
         val callback = onDone
         if (callback != null) {
             callback(WorldSettingsStore.normalizeNames(names))
-            Minecraft.getInstance().setScreen(parent)
+            Minecraft.getInstance().show(parent)
             return
         }
         val b = backend ?: return
@@ -374,7 +376,7 @@ class NameListScreen(
                                 val unresolved = WorldSettingsApplier.apply(srv, updated)
                                 SkinService.applySettings(srv, updated)
                                 mc.execute {
-                                    if (mc.screen !== this) return@execute
+                                    if (mc.currentScreen !== this) return@execute
                                     saving = false
                                     loadedSettings = updated
                                     loadedEtag = result.etag
@@ -388,22 +390,22 @@ class NameListScreen(
                                         )
                                         rebuildWidgets()
                                     } else {
-                                        mc.setScreen(parent)
+                                        mc.show(parent)
                                     }
                                 }
                             }
                         } else {
                             mc.execute {
-                                if (mc.screen !== this) return@execute
+                                if (mc.currentScreen !== this) return@execute
                                 saving = false
-                                mc.setScreen(parent)
+                                mc.show(parent)
                             }
                         }
                     }
                     is CasResult.Conflict -> {
                         val (reloaded, newEtag) = WorldSettingsStore.read(b, id)
                         mc.execute {
-                            if (mc.screen !== this) return@execute
+                            if (mc.currentScreen !== this) return@execute
                             loadedSettings = reloaded
                             loadedEtag = newEtag
                             names.clear()
@@ -422,7 +424,7 @@ class NameListScreen(
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Failed to save name list: {}", e.message)
                 mc.execute {
-                    if (mc.screen !== this) return@execute
+                    if (mc.currentScreen !== this) return@execute
                     saving = false
                     setStatus(
                         Component.translatable(

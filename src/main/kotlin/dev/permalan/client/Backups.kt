@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.show
 import dev.permalan.PermaLan
 import dev.permalan.backup.BackupStore
 import dev.permalan.client.ui.BackupsScreen
@@ -26,7 +27,7 @@ object Backups {
     @JvmStatic
     fun open(parent: Screen?) {
         val mc = Minecraft.getInstance()
-        mc.setScreen(BackupsScreen(parent, store(mc), savesDir(mc)))
+        mc.show(BackupsScreen(parent, store(mc), savesDir(mc)))
     }
 
     /** True when there is at least one backup (cheap: lists one directory). */

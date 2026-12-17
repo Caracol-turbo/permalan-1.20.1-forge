@@ -1,5 +1,7 @@
 package dev.permalan.client
 
+import dev.permalan.compat.chatMessage
+import dev.permalan.compat.overlayMessage
 import dev.permalan.compat.leaveWorld
 import dev.permalan.compat.isOwner
 import dev.permalan.compat.openUrlClick
@@ -306,7 +308,7 @@ object HostController {
                     .withUnderlined(true)
                     .withClickEvent(openUrlClick(E4MC_PAGE_URL))
             }
-            mc.gui.chat.addMessage(
+            mc.chatMessage(
                 Component.translatable("permalan.e4mc.host_needs_e4mc", guestName).append(" ").append(link),
             )
             SystemToast.add(
@@ -807,7 +809,7 @@ object HostController {
         val mc = Minecraft.getInstance()
         mc.execute {
             if (mc.player != null) {
-                mc.gui.setOverlayMessage(component, false)
+                mc.overlayMessage(component, false)
             }
         }
     }
@@ -816,7 +818,7 @@ object HostController {
         val mc = Minecraft.getInstance()
         mc.execute {
             if (mc.player != null) {
-                mc.gui.chat.addMessage(component)
+                mc.chatMessage(component)
             }
         }
     }

@@ -1,5 +1,8 @@
 package dev.permalan.client
 
+import dev.permalan.compat.chatMessage
+import dev.permalan.compat.currentScreen
+import dev.permalan.compat.show
 import dev.permalan.compat.openFileClick
 import dev.permalan.compat.mcVersionName
 import com.google.gson.Gson
@@ -430,15 +433,15 @@ object JoinFlow {
             )
             PermaLanClient.requestAutoPublish(levelId)
             mc.createWorldOpenFlows().openWorld(levelId) {
-                mc.setScreen(fallbackScreen)
+                mc.show(fallbackScreen)
             }
             val backup = backupPath
             if (backup != null) {
                 val link = Component.literal(backup.toString()).withStyle { st ->
                     st.withUnderlined(true).withClickEvent(openFileClick(backup.parent))
                 }
-                mc.gui.chat.addMessage(Component.translatable("permalan.mods.remove.done", removeIds.sorted().joinToString(", ")))
-                mc.gui.chat.addMessage(Component.translatable("permalan.mods.remove.backup_saved", link))
+                mc.chatMessage(Component.translatable("permalan.mods.remove.done", removeIds.sorted().joinToString(", ")))
+                mc.chatMessage(Component.translatable("permalan.mods.remove.backup_saved", link))
             }
         }
         unsyncedBackup?.let { backup ->
@@ -446,7 +449,7 @@ object JoinFlow {
                 val link = Component.literal(backup.fileName.toString()).withStyle { st ->
                     st.withUnderlined(true).withClickEvent(openFileClick(backup.parent))
                 }
-                mc.gui.chat.addMessage(Component.translatable("permalan.unsynced.replaced", link))
+                mc.chatMessage(Component.translatable("permalan.unsynced.replaced", link))
             }
         }
         return HostResult.Started
@@ -527,25 +530,25 @@ object JoinFlow {
         // 0 = cancel, 1 = continue anyway (warnings), 2 = remove the missing mods (host block)
         val choice = CompletableFuture<Int>()
         mc.execute {
-            val behind = mc.screen
+            val behind = mc.currentScreen
             val onRemove: (() -> Unit)? = if (removable.isEmpty()) null else {
                 {
-                    mc.setScreen(
+                    mc.show(
                         RemoveModsConfirmScreen(
                             behind,
                             removable.sorted().joinToString(", "),
-                            onConfirmed = { mc.setScreen(behind); choice.complete(2) },
-                            onCancel = { mc.setScreen(behind); choice.complete(0) },
+                            onConfirmed = { mc.show(behind); choice.complete(2) },
+                            onCancel = { mc.show(behind); choice.complete(0) },
                         ),
                     )
                 }
             }
-            mc.setScreen(
+            mc.show(
                 ModMismatchScreen(
                     behind,
                     verdict,
-                    onContinue = { mc.setScreen(behind); choice.complete(1) },
-                    onCancel = { mc.setScreen(behind); choice.complete(0) },
+                    onContinue = { mc.show(behind); choice.complete(1) },
+                    onCancel = { mc.show(behind); choice.complete(0) },
                     onRemove = onRemove,
                 ),
             )
@@ -557,7 +560,7 @@ object JoinFlow {
         while (true) {
             if (isCancelled()) {
                 mc.execute {
-                    val sc = mc.screen
+                    val sc = mc.currentScreen
                     if (sc is ModMismatchScreen) sc.onClose()
                     if (sc is RemoveModsConfirmScreen) sc.onClose()
                 }

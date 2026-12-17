@@ -1,5 +1,7 @@
 package dev.permalan.auth
 
+import dev.permalan.compat.currentScreen
+import dev.permalan.compat.show
 import dev.permalan.PermaLan
 import dev.permalan.client.ui.PasswordScreen
 import net.minecraft.client.Minecraft
@@ -26,14 +28,14 @@ object AuthClient {
             } else {
                 mc.execute {
                     // The connecting screen ticks the connection during configuration: keep it alive underneath.
-                    val connecting = mc.screen
-                    mc.setScreen(
+                    val connecting = mc.currentScreen
+                    mc.show(
                         PasswordScreen(c.worldName, register = !c.hasPub, underlying = connecting, onDone = { pw ->
                             if (pw == null) {
                                 send(AuthAnswerPayload(null, ByteArray(64), true))
                             } else {
                                 val checking = CheckingScreen(connecting)
-                                mc.setScreen(checking)
+                                mc.show(checking)
                                 worker.execute {
                                     try {
                                         val seed = AuthCore.deriveSeed(pw, c.cloudId, name)
@@ -44,7 +46,7 @@ object AuthClient {
                                         Arrays.fill(pw, '\u0000')
                                         PermaLan.LOG.warn("Auth password processing failed: {}", t.message)
                                     } finally {
-                                        mc.execute { if (mc.screen === checking) mc.setScreen(connecting) }
+                                        mc.execute { if (mc.currentScreen === checking) mc.show(connecting) }
                                     }
                                 }
                             }

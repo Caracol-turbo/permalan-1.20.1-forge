@@ -24,6 +24,15 @@ public abstract class PlayerListMixin {
 
     // @ModifyExpressionValue (not @Redirect): chains with other mods touching PlayerList.load, and avoids
     // MixinExtras' redirect wrapper, which crashed on Fabric Loader 0.19.3 in large packs (Limodded).
+    //? if >=26.1 {
+    /*// 26.1+: the last host's UUID is remembered and its playerdata handed to whoever hosts next.
+    @ModifyExpressionValue(method = "loadPlayerData", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/world/level/storage/WorldData;getSinglePlayerUUID()Ljava/util/UUID;"))
+    private java.util.UUID permalan$ignoreLastHost(java.util.UUID original) {
+        if (server instanceof IntegratedServer s && PermaLanClient.isPermanentWorld(s)) return null;
+        return original;
+    }
+    *///?} else {
     //? if >=1.21.9 {
     /*@ModifyExpressionValue(method = "loadPlayerData", at = @At(value = "INVOKE",
     *///?} else
@@ -33,6 +42,7 @@ public abstract class PlayerListMixin {
         if (server instanceof IntegratedServer s && PermaLanClient.isPermanentWorld(s)) return null;
         return original;
     }
+    //?}
 
     @Inject(method = "placeNewPlayer", at = @At("TAIL"))
     private void permalan$onPlayerJoin(Connection connection, ServerPlayer player, CommonListenerCookie cookie, CallbackInfo ci) {
