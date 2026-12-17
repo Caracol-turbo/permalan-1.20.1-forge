@@ -12,6 +12,27 @@
 
 Running a Minecraft server for a few friends usually means renting a host, forwarding ports, or at least swapping IP addresses whenever someone's connection changes. PermaLAN turns a normal singleplayer/LAN world into a **permanent world** stored in your own cloud storage. Whoever is playing hosts it; when the host leaves, another online player takes over. There is no server to rent and no IP to exchange: friends join with a single invite code.
 
+## Screenshots
+
+<table>
+<tr>
+<td align="center" width="50%"><img src="docs/screenshots/01-two-players.jpg" alt="Two players in the same permanent world"><br><sub>Two players in the same permanent world</sub></td>
+<td align="center" width="50%"><img src="docs/screenshots/02-permalan-panel.jpg" alt="The host's PermaLAN panel, with a friend connected"><br><sub>The host's PermaLAN panel, with a friend connected</sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="docs/screenshots/07-downloading.jpg" alt="Joining with nobody online: the world is downloaded from your cloud"><br><sub>Joining with nobody online: the world is downloaded from your cloud</sub></td>
+<td align="center" width="50%"><img src="docs/screenshots/08-uploading.jpg" alt="The host leaves: the world is saved to the cloud"><br><sub>The host leaves: the world is saved to the cloud</sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="docs/screenshots/09-host-leaves.jpg" alt="The host leaves while a friend is still playing"><br><sub>The host leaves while a friend is still playing</sub></td>
+<td align="center" width="50%"><img src="docs/screenshots/10-new-host.jpg" alt="The friend takes over as the new host"><br><sub>The friend takes over as the new host</sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="docs/screenshots/05-server-list.jpg" alt="The world in the server list, with its own message and icon"><br><sub>The world in the server list, with its own message and icon</sub></td>
+<td align="center" width="50%"><img src="docs/screenshots/04-world-settings-appearance.jpg" alt="World settings: custom message and icon"><br><sub>World settings: custom message and icon</sub></td>
+</tr>
+</table>
+
 ## Features
 
 - ☁️ **Your cloud, not ours.** The world lives in your own Dropbox, Google Drive (through a Google Apps Script bridge) or any S3-compatible bucket such as Cloudflare R2. No central server: the mod never talks to a server of ours.

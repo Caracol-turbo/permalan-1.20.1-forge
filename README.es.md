@@ -12,6 +12,27 @@
 
 Montar un servidor de Minecraft para unos amigos suele implicar alquilar un host, abrir puertos o, como mínimo, intercambiar direcciones IP cada vez que cambia la conexión de alguien. PermaLAN convierte un mundo normal de un jugador o de LAN en un **mundo permanente** guardado en tu propia nube. Lo aloja quien esté jugando y, cuando el anfitrión se va, otro jugador conectado toma el relevo. No hay servidor que alquilar ni IPs que intercambiar: tus amigos se unen con un único código de invitación.
 
+## Capturas
+
+<table>
+<tr>
+<td align="center" width="50%"><img src="docs/screenshots/01-two-players.jpg" alt="Dos jugadores en el mismo mundo permanente"><br><sub>Dos jugadores en el mismo mundo permanente</sub></td>
+<td align="center" width="50%"><img src="docs/screenshots/02-permalan-panel.jpg" alt="El panel de PermaLAN del anfitrión, con un amigo conectado"><br><sub>El panel de PermaLAN del anfitrión, con un amigo conectado</sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="docs/screenshots/07-downloading.jpg" alt="Entrar sin nadie conectado: el mundo se descarga de tu nube"><br><sub>Entrar sin nadie conectado: el mundo se descarga de tu nube</sub></td>
+<td align="center" width="50%"><img src="docs/screenshots/08-uploading.jpg" alt="El anfitrión sale: el mundo se guarda en la nube"><br><sub>El anfitrión sale: el mundo se guarda en la nube</sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="docs/screenshots/09-host-leaves.jpg" alt="El anfitrión sale mientras un amigo sigue jugando"><br><sub>El anfitrión sale mientras un amigo sigue jugando</sub></td>
+<td align="center" width="50%"><img src="docs/screenshots/10-new-host.jpg" alt="El amigo toma el relevo como nuevo anfitrión"><br><sub>El amigo toma el relevo como nuevo anfitrión</sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="docs/screenshots/05-server-list.jpg" alt="El mundo en la lista de servidores, con su mensaje e icono"><br><sub>El mundo en la lista de servidores, con su mensaje e icono</sub></td>
+<td align="center" width="50%"><img src="docs/screenshots/04-world-settings-appearance.jpg" alt="Ajustes del mundo: mensaje e icono personalizados"><br><sub>Ajustes del mundo: mensaje e icono personalizados</sub></td>
+</tr>
+</table>
+
 ## Características
 
 - ☁️ **Tu nube, no la nuestra.** El mundo vive en tu propio Dropbox, en Google Drive (mediante un puente con Google Apps Script) o en cualquier bucket compatible con S3, como Cloudflare R2. Sin servidor central: el mod nunca habla con un servidor nuestro.
