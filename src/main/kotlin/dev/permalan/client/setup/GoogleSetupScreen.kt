@@ -174,12 +174,12 @@ class GoogleSetupScreen(
         }
         if (text == null) {
             status = Component.translatable("permalan.setup.error.generic", missingMessage)
-            statusColor = 0xFF5555
+            statusColor = 0xFFFF5555.toInt()
             return
         }
         Minecraft.getInstance().keyboardHandler.clipboard = text
         status = Component.translatable(copiedKey)
-        statusColor = 0xFFFFFF
+        statusColor = 0xFFFFFFFF.toInt()
     }
 
     /** Maps a failed connection attempt to an actionable message instead of the raw error text. */
@@ -202,14 +202,14 @@ class GoogleSetupScreen(
         val url = urlText.trim()
         if (!GSCRIPT_URL_REGEX.matches(url)) {
             status = Component.translatable("permalan.setup.gscript.bad_url")
-            statusColor = 0xFF5555
+            statusColor = 0xFFFF5555.toInt()
             return
         }
 
         val myAttempt = ++attemptId
         busy = true
         status = Component.translatable("permalan.setup.gscript.testing")
-        statusColor = 0xFFFFFF
+        statusColor = 0xFFFFFFFF.toInt()
         rebuildWidgets()
 
         Thread({
@@ -234,7 +234,7 @@ class GoogleSetupScreen(
                     }
                     val freeGib = String.format(Locale.ROOT, "%.1f", quota.freeBytes / GIB_BYTES)
                     status = Component.translatable("permalan.setup.dropbox.connected", freeGib)
-                    statusColor = 0x55FF55
+                    statusColor = 0xFF55FF55.toInt()
                     rebuildWidgets()
                 }
             } catch (e: Exception) {
@@ -243,7 +243,7 @@ class GoogleSetupScreen(
                     if (attemptId != myAttempt) return@execute
                     busy = false
                     status = failure
-                    statusColor = 0xFF5555
+                    statusColor = 0xFFFF5555.toInt()
                     rebuildWidgets()
                 }
             }
@@ -277,7 +277,7 @@ class GoogleSetupScreen(
         attemptId++
         busy = false
         status = Component.translatable("permalan.setup.error.cancelled")
-        statusColor = 0xFF5555
+        statusColor = 0xFFFF5555.toInt()
         rebuildWidgets()
     }
 

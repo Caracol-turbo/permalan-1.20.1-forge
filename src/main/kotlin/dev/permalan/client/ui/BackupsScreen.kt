@@ -120,7 +120,7 @@ class BackupsScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 8, 0xFFFFFF)
+        guiGraphics.drawCenteredString(font, title, centerX, 8, 0xFFFFFFFF.toInt())
 
         val status = statusMessage
         if (status != null) {
@@ -452,7 +452,7 @@ class BackupsScreen(
                 guiGraphics.fill(left - 1, top - 1, left + width + 1, top + height + 1, 0xFF000000.toInt())
             }
 
-            guiGraphics.drawString(font, fit(item.worldName, maxWidth), x, top + 2, 0xFFFFFF, false)
+            guiGraphics.drawString(font, fit(item.worldName, maxWidth), x, top + 2, 0xFFFFFFFF.toInt(), false)
 
             val line2 = kindLabel(item.kind) + "  ·  " + formatDate(item.createdAtMillis) + "  ·  " + formatSize(item.sizeBytes)
             guiGraphics.drawString(font, fit(line2, maxWidth), x, top + 12, COLOR_LINE2, false)
@@ -489,13 +489,13 @@ class BackupsScreen(
         private const val ROW_HEIGHT = 36
         private const val LIST_TOP = 40
         private const val SUBTITLE_Y = 22
-        private const val COLOR_INFO = 0xFFFFFF
-        private const val COLOR_OK = 0x55FF55
-        private const val COLOR_KEPT = 0x55FF55
-        private const val COLOR_EXPIRES = 0xFFAA00
-        private const val COLOR_ERROR = 0xFF5555
-        private const val COLOR_LINE2 = 0xA0A0A0
-        private const val COLOR_SUBTITLE = 0xA0A0A0
+        private const val COLOR_INFO = 0xFFFFFFFF.toInt()
+        private const val COLOR_OK = 0xFF55FF55.toInt()
+        private const val COLOR_KEPT = 0xFF55FF55.toInt()
+        private const val COLOR_EXPIRES = 0xFFFFAA00.toInt()
+        private const val COLOR_ERROR = 0xFFFF5555.toInt()
+        private const val COLOR_LINE2 = 0xFFA0A0A0.toInt()
+        private const val COLOR_SUBTITLE = 0xFFA0A0A0.toInt()
         private val RETENTION_OPTIONS = intArrayOf(7, 15, 30, 60, 90, 0)
         private val DATE_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault())

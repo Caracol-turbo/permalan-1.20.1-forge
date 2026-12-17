@@ -184,7 +184,7 @@ class WorldSettingsScreen(
                 Component.translatable("permalan.settings.loading"),
                 centerX,
                 height / 2 - font.lineHeight / 2,
-                0xAAAAAA,
+                0xFFAAAAAA.toInt(),
             )
             return
         }
@@ -1064,14 +1064,14 @@ class WorldSettingsScreen(
         private const val TAB_TOP_OFFSET_READONLY = 16
         private const val PREVIEW_FAVICON_KEY = "permalan-settings-preview"
         private val SPACING_CANDIDATES = intArrayOf(8, 6, 4, 2, 0)
-        private const val COLOR_TITLE = 0xFFFFFF
-        private const val COLOR_NAME = 0xFFFFFF
+        private const val COLOR_TITLE = 0xFFFFFFFF.toInt()
+        private const val COLOR_NAME = 0xFFFFFFFF.toInt()
         private const val COLOR_MOTD = -8355712 // 0xFF808080, the vanilla server-list MOTD gray
-        private const val COLOR_MUTED = 0xA0A0A0
+        private const val COLOR_MUTED = 0xFFA0A0A0.toInt()
         private const val COLOR_BORDER = 0xFF3A3A3A.toInt()
         private const val PREVIEW_BACKGROUND = 0x66000000
-        private const val COLOR_INFO = 0xFFFFFF
-        private const val COLOR_WARN = 0xFFFF55
-        private const val COLOR_ERROR = 0xFF5555
+        private const val COLOR_INFO = 0xFFFFFFFF.toInt()
+        private const val COLOR_WARN = 0xFFFFFF55.toInt()
+        private const val COLOR_ERROR = 0xFFFF5555.toInt()
     }
 }

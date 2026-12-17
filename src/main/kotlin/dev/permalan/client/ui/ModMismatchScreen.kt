@@ -97,8 +97,8 @@ class ModMismatchScreen(
         private const val TITLE_Y = 20
         private const val LINES_Y = 50
         private const val LINE_HEIGHT = 11
-        private const val BLOCK_COLOR = 0xFF8080
-        private const val NORMAL_COLOR = 0xFFFFFF
+        private const val BLOCK_COLOR = 0xFFFF8080.toInt()
+        private const val NORMAL_COLOR = 0xFFFFFFFF.toInt()
 
         private fun titleFor(verdict: ModVerdict): Component = when (verdict) {
             is ModVerdict.Warn -> verdict.title

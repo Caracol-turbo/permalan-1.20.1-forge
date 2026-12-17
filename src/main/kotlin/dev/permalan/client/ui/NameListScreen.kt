@@ -198,7 +198,7 @@ class NameListScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 8, 0xFFFFFF)
+        guiGraphics.drawCenteredString(font, title, centerX, 8, 0xFFFFFFFF.toInt())
 
         if (!editable) {
             guiGraphics.drawCenteredString(
@@ -217,7 +217,7 @@ class NameListScreen(
                 Component.translatable("permalan.settings.loading"),
                 centerX,
                 centerListY,
-                0xAAAAAA,
+                0xFFAAAAAA.toInt(),
             )
         } else if (names.isEmpty()) {
             guiGraphics.drawCenteredString(
@@ -225,7 +225,7 @@ class NameListScreen(
                 Component.translatable("permalan.settings.list.empty"),
                 centerX,
                 centerListY,
-                0xAAAAAA,
+                0xFFAAAAAA.toInt(),
             )
         }
 
@@ -539,7 +539,7 @@ class NameListScreen(
             } else {
                 playerName
             }
-            guiGraphics.drawString(font, clipped, left + 4, textY, 0xFFFFFF, false)
+            guiGraphics.drawString(font, clipped, left + 4, textY, 0xFFFFFFFF.toInt(), false)
 
             if (removeBtn != null) {
                 removeBtn.x = left + width - REMOVE_BTN_WIDTH - 2
@@ -564,9 +564,9 @@ class NameListScreen(
         private const val ITEM_BTN_HEIGHT = 18
         private const val ITEM_HEIGHT = 22
         private const val GAP = 6
-        private const val COLOR_INFO = 0xFFFFFF
-        private const val COLOR_WARN = 0xFFFF55
-        private const val COLOR_ERROR = 0xFF5555
+        private const val COLOR_INFO = 0xFFFFFFFF.toInt()
+        private const val COLOR_WARN = 0xFFFFFF55.toInt()
+        private const val COLOR_ERROR = 0xFFFF5555.toInt()
         private const val KEY_ENTER = 257
         private const val KEY_KP_ENTER = 335
     }

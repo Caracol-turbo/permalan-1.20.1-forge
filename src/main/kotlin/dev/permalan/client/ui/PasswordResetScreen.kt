@@ -58,7 +58,7 @@ class PasswordResetScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 8, 0xFFFFFF)
+        guiGraphics.drawCenteredString(font, title, centerX, 8, 0xFFFFFFFF.toInt())
 
         val centerListY = (listTop + listBottom - font.lineHeight) / 2
         if (PermaLanIdentity.activeRegistry() == null) {
@@ -75,7 +75,7 @@ class PasswordResetScreen(
                 Component.translatable("permalan.passwords_reset.empty"),
                 centerX,
                 centerListY,
-                0xAAAAAA,
+                0xFFAAAAAA.toInt(),
             )
         }
 
@@ -202,7 +202,7 @@ class PasswordResetScreen(
             } else {
                 playerName
             }
-            guiGraphics.drawString(font, clipped, left + 4, textY, 0xFFFFFF, false)
+            guiGraphics.drawString(font, clipped, left + 4, textY, 0xFFFFFFFF.toInt(), false)
 
             resetBtn.x = left + width - RESET_BTN_WIDTH - 2
             resetBtn.y = top + (height - ITEM_BTN_HEIGHT) / 2
@@ -220,7 +220,7 @@ class PasswordResetScreen(
         private const val BUTTON_HEIGHT = 20
         private const val ITEM_BTN_HEIGHT = 18
         private const val ITEM_HEIGHT = 22
-        private const val COLOR_INFO = 0xFFFFFF
-        private const val COLOR_WARN = 0xFFFF55
+        private const val COLOR_INFO = 0xFFFFFFFF.toInt()
+        private const val COLOR_WARN = 0xFFFFFF55.toInt()
     }
 }

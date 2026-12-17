@@ -41,7 +41,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     private var busy: Boolean = false
     private var attemptId: Int = 0
     private var status: Component? = null
-    private var statusColor: Int = 0xFFFFFF
+    private var statusColor: Int = 0xFFFFFFFF.toInt()
     private var statusY: Int = 0
     private var titleY: Int = 0
 
@@ -288,7 +288,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val centerX = width / 2
         val lineHeight = font.lineHeight + 2
 
-        guiGraphics.drawCenteredString(font, title, centerX, titleY, 0xFFFFFF)
+        guiGraphics.drawCenteredString(font, title, centerX, titleY, 0xFFFFFFFF.toInt())
 
         val st = status
         if (st != null) {
@@ -302,7 +302,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                 Component.translatable("permalan.join.known_worlds"),
                 centerX,
                 knownWorldTitleY,
-                0xFFFFFF,
+                0xFFFFFFFF.toInt(),
             )
         }
     }
@@ -318,7 +318,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
             Component.translatable("permalan.joinui.title", invite.name),
             centerX,
             progressTitleY,
-            0xFFFFFF,
+            0xFFFFFFFF.toInt(),
         )
 
         var y = progressInfoY
@@ -353,9 +353,9 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                 else -> COLOR_STEP_PENDING
             }
             val textColor = when (state) {
-                STEP_DONE, STEP_ACTIVE -> 0xFFFFFF
+                STEP_DONE, STEP_ACTIVE -> 0xFFFFFFFF.toInt()
                 STEP_FAILED -> COLOR_STEP_FAILED
-                else -> 0xA0A0A0
+                else -> 0xFFA0A0A0.toInt()
             }
             val label = when (step) {
                 JoinStep.CLOUD -> Component.translatable("permalan.joinui.step.cloud")
@@ -391,7 +391,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val valueWidth = font.width(value)
         val startX = centerX - (labelWidth + INFO_GAP + valueWidth) / 2
         guiGraphics.drawString(font, label, startX, y, COLOR_INFO_LABEL, false)
-        guiGraphics.drawString(font, value, startX + labelWidth + INFO_GAP, y, 0xFFFFFF, false)
+        guiGraphics.drawString(font, value, startX + labelWidth + INFO_GAP, y, 0xFFFFFFFF.toInt(), false)
     }
 
     private fun renderDownloadBar(guiGraphics: GuiGraphics, left: Int, centerX: Int, top: Int): Int {
@@ -411,7 +411,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         } else {
             Component.translatable("permalan.joinui.download_mb", mb(done), mb(total))
         }
-        guiGraphics.drawCenteredString(font, text, centerX, y, 0xFFFFFF)
+        guiGraphics.drawCenteredString(font, text, centerX, y, 0xFFFFFFFF.toInt())
         y += font.lineHeight + 2
         return y
     }
@@ -899,11 +899,11 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         private const val STEP_ACTIVE = 1
         private const val STEP_DONE = 2
         private const val STEP_FAILED = 3
-        private const val COLOR_STEP_DONE = 0x55DD55
-        private const val COLOR_STEP_ACTIVE = 0xFFCC44
-        private const val COLOR_STEP_FAILED = 0xFF5555
-        private const val COLOR_STEP_PENDING = 0x808080
-        private const val COLOR_INFO_LABEL = 0xA0A0A0
+        private const val COLOR_STEP_DONE = 0xFF55DD55.toInt()
+        private const val COLOR_STEP_ACTIVE = 0xFFFFCC44.toInt()
+        private const val COLOR_STEP_FAILED = 0xFFFF5555.toInt()
+        private const val COLOR_STEP_PENDING = 0xFF808080.toInt()
+        private const val COLOR_INFO_LABEL = 0xFFA0A0A0.toInt()
         private const val COLOR_BAR_BG = 0xFF333333.toInt()
         private const val COLOR_BAR_FILL = 0xFF55DD55.toInt()
         private val HOSTLESS_STEPS = listOf(JoinStep.CLOUD, JoinStep.MODS, JoinStep.CONNECT)
@@ -920,9 +920,9 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         private const val UNREACHABLE_WAIT_RETRY_INTERVAL_MS = 30_000L
         private const val UNREACHABLE_WAIT_TIMEOUT_MS = 180_000L
         private const val SLEEP_STEP_MS = 500L
-        private const val COLOR_NORMAL = 0xFFFFFF
-        private const val COLOR_SUCCESS = 0x55FF55
-        private const val COLOR_ERROR = 0xFF5555
+        private const val COLOR_NORMAL = 0xFFFFFFFF.toInt()
+        private const val COLOR_SUCCESS = 0xFF55FF55.toInt()
+        private const val COLOR_ERROR = 0xFFFF5555.toInt()
         private const val KEY_ENTER = 257
         private const val KEY_KP_ENTER = 335
         private const val E4MC_PAGE_URL = "https://modrinth.com/mod/e4mc"

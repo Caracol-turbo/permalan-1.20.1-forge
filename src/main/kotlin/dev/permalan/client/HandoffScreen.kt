@@ -234,7 +234,7 @@ class HandoffScreen(
         private const val BUTTON_WIDTH = 130
         private const val BUTTON_HEIGHT = 20
         private const val BUTTON_GAP = 10
-        private const val COLOR_NORMAL = 0xFFFFFF
-        private const val COLOR_ERROR = 0xFF5555
+        private const val COLOR_NORMAL = 0xFFFFFFFF.toInt()
+        private const val COLOR_ERROR = 0xFFFF5555.toInt()
     }
 }

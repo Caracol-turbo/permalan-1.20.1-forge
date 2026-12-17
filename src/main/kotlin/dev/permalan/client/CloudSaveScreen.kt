@@ -34,7 +34,7 @@ class CloudSaveScreen(
         val centerX = width / 2
         val centerY = height / 2
 
-        guiGraphics.drawCenteredString(font, title, centerX, centerY - 28, 0xFFFFFF)
+        guiGraphics.drawCenteredString(font, title, centerX, centerY - 28, 0xFFFFFFFF.toInt())
 
         val barWidth = 200
         val barHeight = 10
@@ -52,7 +52,7 @@ class CloudSaveScreen(
             guiGraphics.fill(barX, barY, barX + fillWidth, barY + barHeight, 0xFF55CC55.toInt())
 
             val progressText = Component.translatable("permalan.exit.progress", mb(done), mb(total))
-            guiGraphics.drawCenteredString(font, progressText, centerX, barY + barHeight + 10, 0xCCCCCC)
+            guiGraphics.drawCenteredString(font, progressText, centerX, barY + barHeight + 10, 0xFFCCCCCC.toInt())
         } else {
             val span = 40
             val pos = ((System.currentTimeMillis() / 20L) % (barWidth + span).toLong()).toInt() - span
@@ -69,7 +69,7 @@ class CloudSaveScreen(
                 Component.translatable("permalan.exit.timeout"),
                 centerX,
                 barY + barHeight + 24,
-                0xFF5555,
+                0xFFFF5555.toInt(),
             )
         }
     }

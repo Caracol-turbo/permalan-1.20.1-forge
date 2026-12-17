@@ -65,7 +65,7 @@ abstract class StepWizardScreen(
         private const val BUTTON_GAP = 4
         private const val ACTION_GAP = 8
         private const val TEXT_COLOR = 0xFFFFFFFF.toInt()
-        private const val NOTE_COLOR = 0xFFFF55
+        private const val NOTE_COLOR = 0xFFFFFF55.toInt()
         private val NUMBERED_PREFIX = Regex("^\\d+\\. ")
     }
 
@@ -73,7 +73,7 @@ abstract class StepWizardScreen(
 
     protected var stepIndex = 0
     protected var status: Component? = null
-    protected var statusColor = 0xFFFFFF
+    protected var statusColor = 0xFFFFFFFF.toInt()
     protected var warning: Component? = null
     protected var busy = false
 
@@ -150,12 +150,12 @@ abstract class StepWizardScreen(
         imageH = 0
 
         if (images.isEmpty()) {
-            bodyLabel = MultiLineLabel.create(font, colored(Component.translatable(step.bodyKey), 0xE0E0E0), inW)
+            bodyLabel = MultiLineLabel.create(font, colored(Component.translatable(step.bodyKey), 0xFFE0E0E0.toInt()), inW)
             var y = inTop + bodyLabel.lineCount * lineHeight
 
             val note = step.note
             if (note != null) {
-                val nl = MultiLineLabel.create(font, colored(note, 0xFFFF55), inW)
+                val nl = MultiLineLabel.create(font, colored(note, 0xFFFFFF55.toInt()), inW)
                 noteLabel = nl
                 noteY = y + 6
                 y = noteY + nl.lineCount * lineHeight
@@ -174,12 +174,12 @@ abstract class StepWizardScreen(
             statusY = statusLine
             layoutSingleImage(step, images[0], inLeft, inTop, inW, statusLine)
         } else {
-            bodyLabel = MultiLineLabel.create(font, colored(Component.translatable(step.bodyKey), 0xE0E0E0), inW)
+            bodyLabel = MultiLineLabel.create(font, colored(Component.translatable(step.bodyKey), 0xFFE0E0E0.toInt()), inW)
             var y = inTop + bodyLabel.lineCount * lineHeight
 
             val note = step.note
             if (note != null) {
-                val nl = MultiLineLabel.create(font, colored(note, 0xFFFF55), inW)
+                val nl = MultiLineLabel.create(font, colored(note, 0xFFFFFF55.toInt()), inW)
                 noteLabel = nl
                 noteY = y + 6
                 y = noteY + nl.lineCount * lineHeight
@@ -506,7 +506,7 @@ abstract class StepWizardScreen(
             guiGraphics.fill(left, barY, left + filled, barY + 3, 0xFF55FF55.toInt())
         }
 
-        guiGraphics.drawCenteredString(font, Component.translatable(step.titleKey), centerX, TITLE_Y, 0xFFFFFF)
+        guiGraphics.drawCenteredString(font, Component.translatable(step.titleKey), centerX, TITLE_Y, 0xFFFFFFFF.toInt())
 
         if (singleImage) {
             var y = wrappedY
@@ -551,7 +551,7 @@ abstract class StepWizardScreen(
         }
         val warn = warning
         if (warn != null) {
-            MultiLineLabel.create(font, colored(warn, 0xFFAA00), contentW)
+            MultiLineLabel.create(font, colored(warn, 0xFFFFAA00.toInt()), contentW)
                 .drawCentered(guiGraphics, centerX, nextY + 4, lineHeight)
         }
     }

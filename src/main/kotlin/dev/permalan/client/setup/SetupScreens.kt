@@ -71,8 +71,8 @@ class SetupIntroScreen(
 
     override fun init() {
         val lineHeight = font.lineHeight + 2
-        bodyLabel = MultiLineLabel.create(font, colored(Component.translatable("permalan.setup.intro.body"), 0xFFFFFF), COLUMN_WIDTH)
-        risksLabel = MultiLineLabel.create(font, colored(Component.translatable("permalan.setup.intro.risks"), 0xFFFF55), COLUMN_WIDTH - 12)
+        bodyLabel = MultiLineLabel.create(font, colored(Component.translatable("permalan.setup.intro.body"), 0xFFFFFFFF.toInt()), COLUMN_WIDTH)
+        risksLabel = MultiLineLabel.create(font, colored(Component.translatable("permalan.setup.intro.risks"), 0xFFFFFF55.toInt()), COLUMN_WIDTH - 12)
 
         val bodyHeight = bodyLabel.lineCount * lineHeight
         val risksTextHeight = risksLabel.lineCount * lineHeight
@@ -103,7 +103,7 @@ class SetupIntroScreen(
         val left = centerX - COLUMN_WIDTH / 2
         val lineHeight = font.lineHeight + 2
 
-        guiGraphics.drawCenteredString(font, title, centerX, titleY, 0xFFFFFF)
+        guiGraphics.drawCenteredString(font, title, centerX, titleY, 0xFFFFFFFF.toInt())
         bodyLabel.drawLeft(guiGraphics, left, bodyY, lineHeight)
 
         guiGraphics.fill(left, riskBoxTop, left + COLUMN_WIDTH, riskBoxTop + riskBoxHeight, 0x60332200)
@@ -196,7 +196,7 @@ class ProviderScreen(
         val accounts = store.accounts()
         subtitleLabel = MultiLineLabel.create(
             font,
-            colored(Component.translatable("permalan.setup.provider2.subtitle"), 0xA0A0A0),
+            colored(Component.translatable("permalan.setup.provider2.subtitle"), 0xFFA0A0A0.toInt()),
             COLUMN_WIDTH,
         )
         val subtitleHeight = subtitleLabel.lineCount * (font.lineHeight + 1)
@@ -360,7 +360,7 @@ class ProviderScreen(
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
         val left = centerX - COLUMN_WIDTH / 2
-        guiGraphics.drawCenteredString(font, title, centerX, titleY, 0xFFFFFF)
+        guiGraphics.drawCenteredString(font, title, centerX, titleY, 0xFFFFFFFF.toInt())
         subtitleLabel.drawCentered(guiGraphics, centerX, subtitleY, font.lineHeight + 1)
 
         guiGraphics.enableScissor(left, scrollTop, left + COLUMN_WIDTH, scrollBottom)
@@ -443,7 +443,7 @@ class DropboxSetupScreen(
                 "permalan.setup.dropbox.copy_uri" to {
                     Minecraft.getInstance().keyboardHandler.clipboard = DROPBOX_REDIRECT_URI
                     status = Component.translatable("permalan.setup.dropbox.copied")
-                    statusColor = 0xFFFFFF
+                    statusColor = 0xFFFFFFFF.toInt()
                 }
             ),
             images = listOf(dropboxImage("03_redireccion", 640, 230)),
@@ -497,7 +497,7 @@ class DropboxSetupScreen(
         val key = appKeyText.trim()
         busy = true
         status = Component.translatable("permalan.setup.dropbox.waiting")
-        statusColor = 0xFFFFFF
+        statusColor = 0xFFFFFFFF.toInt()
 
         val conn = DropboxConnector(openBrowser = { url ->
             Minecraft.getInstance().execute {
@@ -518,11 +518,11 @@ class DropboxSetupScreen(
                         connected = true
                         val freeGib = String.format(Locale.ROOT, "%.1f", result.quota.freeBytes / GIB_BYTES)
                         status = Component.translatable("permalan.setup.dropbox.connected", freeGib)
-                        statusColor = 0x55FF55
+                        statusColor = 0xFF55FF55.toInt()
                     }
                     is ConnectResult.Failed -> {
                         status = Component.translatable(result.reasonKey, result.detail ?: "")
-                        statusColor = 0xFF5555
+                        statusColor = 0xFFFF5555.toInt()
                     }
                 }
                 rebuildWidgets()

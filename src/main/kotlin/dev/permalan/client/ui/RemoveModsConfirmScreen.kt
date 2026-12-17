@@ -73,7 +73,7 @@ class RemoveModsConfirmScreen(
         private const val TITLE_Y = 30
         private const val BODY_Y = 60
         private const val LINE_HEIGHT = 11
-        private const val BLOCK_COLOR = 0xFF8080
-        private const val NORMAL_COLOR = 0xFFFFFF
+        private const val BLOCK_COLOR = 0xFFFF8080.toInt()
+        private const val NORMAL_COLOR = 0xFFFFFFFF.toInt()
     }
 }

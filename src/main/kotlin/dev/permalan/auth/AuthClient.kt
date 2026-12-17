@@ -93,7 +93,7 @@ object AuthClient {
 
         override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
             renderBackground(guiGraphics, mouseX, mouseY, partialTick)
-            guiGraphics.drawCenteredString(font, title, width / 2, height / 2 - font.lineHeight / 2, 0xFFFFFF)
+            guiGraphics.drawCenteredString(font, title, width / 2, height / 2 - font.lineHeight / 2, 0xFFFFFFFF.toInt())
         }
     }
 }

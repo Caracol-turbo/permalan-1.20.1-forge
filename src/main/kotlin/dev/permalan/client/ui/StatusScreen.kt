@@ -110,7 +110,7 @@ class StatusScreen(
         val panelTop = 30
         val panelBottom = height - 60
 
-        guiGraphics.drawCenteredString(font, title.copy().append(" " + dev.permalan.PermaLan.modVersion()), centerX, 12, 0xFFFFFF)
+        guiGraphics.drawCenteredString(font, title.copy().append(" " + dev.permalan.PermaLan.modVersion()), centerX, 12, 0xFFFFFFFF.toInt())
         guiGraphics.fill(panelLeft, panelTop, panelLeft + panelW, panelBottom, 0x60000000)
         guiGraphics.renderOutline(panelLeft, panelTop, panelW, panelBottom - panelTop, 0x60FFFFFF)
 
@@ -121,7 +121,7 @@ class StatusScreen(
         val snap = snapshot
         if (!snap.hosting) {
             val msg = Component.translatable("permalan.status.not_hosting")
-            guiGraphics.drawCenteredString(font, msg, centerX, (panelTop + panelBottom - font.lineHeight) / 2, 0xAAAAAA)
+            guiGraphics.drawCenteredString(font, msg, centerX, (panelTop + panelBottom - font.lineHeight) / 2, 0xFFAAAAAA.toInt())
             return
         }
 
@@ -447,14 +447,14 @@ class StatusScreen(
         private const val COLUMN_GAP = 16
         private const val ITEM_INDENT = 8
         private const val SECTION_GAP = 6
-        private const val COLOR_HEADER = 0xFFD966
-        private const val COLOR_LABEL = 0xA0A0A0
-        private const val COLOR_VALUE = 0xFFFFFF
-        private const val COLOR_GOOD = 0x55DD55
-        private const val COLOR_WARN = 0xFFCC44
-        private const val COLOR_BAD = 0xFF5555
-        private const val COLOR_GRAY = 0x808080
-        private const val COLOR_DIM = 0xCCCCCC
+        private const val COLOR_HEADER = 0xFFFFD966.toInt()
+        private const val COLOR_LABEL = 0xFFA0A0A0.toInt()
+        private const val COLOR_VALUE = 0xFFFFFFFF.toInt()
+        private const val COLOR_GOOD = 0xFF55DD55.toInt()
+        private const val COLOR_WARN = 0xFFFFCC44.toInt()
+        private const val COLOR_BAD = 0xFFFF5555.toInt()
+        private const val COLOR_GRAY = 0xFF808080.toInt()
+        private const val COLOR_DIM = 0xFFCCCCCC.toInt()
         private const val BUTTON_HEIGHT = 20
         private const val COPY_BTN_WIDTH = 120
         private const val DEBUG_BTN_WIDTH = 136

@@ -125,8 +125,8 @@ class PasswordScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 12, 0xFFFFFF)
-        guiGraphics.drawCenteredString(font, worldName, centerX, 24, 0xAAAAAA)
+        guiGraphics.drawCenteredString(font, title, centerX, 12, 0xFFFFFFFF.toInt())
+        guiGraphics.drawCenteredString(font, worldName, centerX, 24, 0xFFAAAAAA.toInt())
 
         if (register) {
             val a = passwordBox?.value ?: ""
@@ -142,7 +142,7 @@ class PasswordScreen(
             }
         }
 
-        MultiLineLabel.create(font, colored(Component.translatable("permalan.auth.note"), 0xAAAAAA), BOX_WIDTH + 80)
+        MultiLineLabel.create(font, colored(Component.translatable("permalan.auth.note"), 0xFFAAAAAA.toInt()), BOX_WIDTH + 80)
             .drawCentered(guiGraphics, centerX, noteY, font.lineHeight + 1)
     }
 
@@ -173,7 +173,7 @@ class PasswordScreen(
         private const val GAP = 6
         private const val MAX_LENGTH = 64
         private const val MIN_LENGTH = 4
-        private const val COLOR_ERROR = 0xFF5555
+        private const val COLOR_ERROR = 0xFFFF5555.toInt()
         private const val KEY_ENTER = 257
         private const val KEY_KP_ENTER = 335
     }
