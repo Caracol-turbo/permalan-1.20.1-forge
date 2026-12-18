@@ -508,6 +508,25 @@ class WorldSettingsScreen(
         priorityHostsBtn.active = !saving
         rows.add(listOf(Cell(priorityHostsBtn, 1)))
 
+        val striped = backend as? dev.permalan.cloud.StripedBackend
+        val cloudsBtn = Button.builder(Component.translatable("permalan.settings.clouds")) {
+            val id = cloudId ?: return@builder
+            val stripedBackend = striped ?: return@builder
+            Minecraft.getInstance().show(
+                CloudsScreen(
+                    parent = this,
+                    striped = stripedBackend,
+                    // The setup wizards only use the level id to bind an account; here they never do.
+                    levelId = "",
+                    mainAccountId = dev.permalan.client.PermaLanClient.store.accountForCloud(id),
+                    editable = editable && !saving,
+                )
+            )
+        }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
+        cloudsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.clouds")))
+        cloudsBtn.active = striped != null && cloudId != null && !saving
+        rows.add(listOf(Cell(cloudsBtn, 1)))
+
         return SettingsTab("permalan.settings.tab.cloud", 1, rows, topOffset)
     }
 

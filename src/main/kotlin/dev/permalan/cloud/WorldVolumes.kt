@@ -13,9 +13,11 @@ data class VolumeSpec(
     val appKey: String,
     val refreshToken: String,
     val label: String,
+    /** Being removed: no new packs go here while its packs move to the other clouds. */
+    val draining: Boolean = false,
 ) {
     /** Never prints the credentials (volume lists end up in logs and exception messages). */
-    override fun toString(): String = "VolumeSpec(id=$id, provider=$provider, label=$label, appKey=***, refreshToken=***)"
+    override fun toString(): String = "VolumeSpec(id=$id, provider=$provider, label=$label, draining=$draining, appKey=***, refreshToken=***)"
 }
 
 /**

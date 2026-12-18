@@ -31,6 +31,7 @@ class GoogleSetupScreen(
     parent: Screen?,
     private val levelId: String,
     private val store: PermaLanStore,
+    private val onConnected: ((dev.permalan.config.CloudAccount) -> Unit)? = null,
 ) : StepWizardScreen(Component.translatable("permalan.setup.gscript.title"), parent) {
 
     private var urlText: String = store.accounts()
@@ -226,7 +227,7 @@ class GoogleSetupScreen(
                     if (attemptId != myAttempt) return@execute
                     busy = false
                     val acc = store.addAccount("gscript", url, "", "Google Drive")
-                    store.bind(levelId, acc.id)
+                    if (onConnected != null) onConnected.invoke(acc) else store.bind(levelId, acc.id)
                     connected = true
                     warning = if (version != null && version < MIN_BRIDGE_VERSION) {
                         Component.translatable("permalan.setup.google.old_bridge")

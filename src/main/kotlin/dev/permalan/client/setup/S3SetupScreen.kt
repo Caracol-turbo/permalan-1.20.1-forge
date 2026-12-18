@@ -25,6 +25,7 @@ class S3SetupScreen(
     parent: Screen?,
     private val levelId: String,
     private val store: PermaLanStore,
+    private val onConnected: ((dev.permalan.config.CloudAccount) -> Unit)? = null,
 ) : StepWizardScreen(Component.translatable("permalan.setup.s3.title"), parent) {
 
     private var endpointText: String = ""
@@ -179,7 +180,7 @@ class S3SetupScreen(
                                 outcome.cfg.credential(),
                                 "S3 (${outcome.cfg.bucket})",
                             )
-                            store.bind(levelId, acc.id)
+                            if (onConnected != null) onConnected.invoke(acc) else store.bind(levelId, acc.id)
                             connected = true
                             status = Component.translatable("permalan.setup.s3.ok")
                             statusColor = UiStyle.SUCCESS

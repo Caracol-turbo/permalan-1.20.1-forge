@@ -28,7 +28,13 @@ class StripedBackend(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : StorageBackend {
 
-    private class Member(val id: String, val label: String, val backend: StorageBackend, val isMain: Boolean) {
+    private class Member(
+        val id: String,
+        val label: String,
+        val backend: StorageBackend,
+        val isMain: Boolean,
+        val draining: Boolean = false,
+    ) {
         @Volatile var quota: Quota? = null
         @Volatile var quotaAtMillis: Long = 0L
         /** Bytes uploaded or being uploaded since [quota] was read. */
@@ -58,7 +64,7 @@ class StripedBackend(
             val spec = WorldVolumes.load(main, cloudId)?.let { WorldVolumes.parse(it.bytes) }
             val list = buildList {
                 add(Member(MAIN_ID, "main", main, isMain = true))
-                spec?.volumes?.forEach { add(Member(it.id, it.label, openVolume(it), isMain = false)) }
+                spec?.volumes?.forEach { add(Member(it.id, it.label, openVolume(it), isMain = false, draining = it.draining)) }
             }
             if (list.size > 1) PermaLan.LOG.info("World {} spreads its packs over {} clouds", cloudId, list.size)
             loaded = list
@@ -100,7 +106,6 @@ class StripedBackend(
         val members = members()
         if (!isPack(path) || members.size == 1) {
             main.upload(path, file, progress)
-            if (isPack(path) && members.size > 1) location[path] = members[0]
             return
         }
         val size = Files.size(file)
@@ -164,6 +169,109 @@ class StripedBackend(
     override val maxBlobBytes: Long get() = members().minOf { it.backend.maxBlobBytes }
 
     override val uploadParallelism: Int get() = members().minOf { it.backend.uploadParallelism }
+
+    // ------------------------------------------------------------------ managing volumes
+
+    /** One cloud of the world and its space, for the settings screen. */
+    data class CloudUsage(val id: String, val label: String, val isMain: Boolean, val draining: Boolean, val quota: Quota?)
+
+    /** Every cloud of the world with a fresh quota (null when it could not be read). */
+    fun usage(): List<CloudUsage> = members().map { m ->
+        val q = try {
+            m.backend.quota().also {
+                m.quota = it
+                m.quotaAtMillis = clock()
+                m.pendingBytes.set(0)
+            }
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Could not read the free space of cloud {}: {}", m.label, e.message)
+            null
+        }
+        CloudUsage(m.id, m.label, m.isMain, m.draining, q)
+    }
+
+    /**
+     * Adds [spec] as a volume. Reads its quota first, so a cloud that does not answer is never
+     * added. Throws IllegalArgumentException when a volume with the same id is already there.
+     */
+    fun addVolume(spec: VolumeSpec) {
+        openVolume(spec).quota()
+        updateVolumes { current ->
+            require(current.volumes.none { it.id == spec.id }) { "This cloud is already part of the world" }
+            current.copy(volumes = current.volumes + spec.copy(draining = false))
+        }
+    }
+
+    /**
+     * Removes volume [volumeId] without losing data: marks it draining (no new packs go there),
+     * moves each of its packs to the other clouds, then drops it from the list. If a move fails
+     * (for example no space elsewhere) the volume is put back in use and the error is rethrown;
+     * packs already moved simply stay where they went.
+     */
+    fun removeVolume(volumeId: String, progress: (done: Int, total: Int) -> Unit = { _, _ -> }) {
+        updateVolumes { current ->
+            require(current.volumes.any { it.id == volumeId }) { "This cloud is not part of the world" }
+            current.copy(volumes = current.volumes.map { if (it.id == volumeId) it.copy(draining = true) else it })
+        }
+        try {
+            drain(volumeId, progress)
+        } catch (e: Exception) {
+            runCatching {
+                updateVolumes { current ->
+                    current.copy(volumes = current.volumes.map { if (it.id == volumeId) it.copy(draining = false) else it })
+                }
+            }
+            throw e
+        }
+        updateVolumes { current -> current.copy(volumes = current.volumes.filterNot { it.id == volumeId }) }
+    }
+
+    private fun drain(volumeId: String, progress: (done: Int, total: Int) -> Unit) {
+        val members = members()
+        val source = members.first { it.id == volumeId }
+        val packs = source.backend.list(packsPrefix).filter { isPack(it.path) }
+        progress(0, packs.size)
+        for ((index, pack) in packs.withIndex()) {
+            val tmp = Files.createTempFile("permalan-move-", ".pack")
+            try {
+                source.backend.download(pack.path, tmp)
+                val got = Files.size(tmp)
+                if (got != pack.size) throw IOException("Moving a pack: got $got bytes, expected ${pack.size}")
+                val target = pickTarget(members.filter { it !== source }, got)
+                target.pendingBytes.addAndGet(got)
+                target.backend.upload(pack.path, tmp) {}
+                // Only delete the original once the copy reads back to its last byte.
+                if (got > 0) {
+                    val last = target.backend.readRange(pack.path, got - 1, 1)
+                    val expected = java.io.RandomAccessFile(tmp.toFile(), "r").use { it.seek(got - 1); it.readByte() }
+                    if (last.size != 1 || last[0] != expected) throw IOException("Moving a pack: the copy could not be verified")
+                }
+                location[pack.path] = target
+                source.backend.delete(pack.path)
+            } finally {
+                Files.deleteIfExists(tmp)
+            }
+            progress(index + 1, packs.size)
+        }
+    }
+
+    /** Read-modify-write of `volumes.json` with CAS, retried on conflict; reloads the list after. */
+    private fun updateVolumes(transform: (WorldVolumes) -> WorldVolumes) {
+        val path = WorldVolumes.path(cloudId)
+        repeat(CAS_ATTEMPTS) {
+            val current = main.readSmall(path)
+            val parsed = current?.let { WorldVolumes.parse(it.bytes) } ?: WorldVolumes()
+            val next = transform(parsed)
+            when (main.writeIfMatch(path, WorldVolumes.encode(next), current?.etag)) {
+                is CasResult.Ok -> {
+                    reload()
+                    return
+                }
+                is CasResult.Conflict -> Unit
+            }
+        }
+        throw IOException("volumes.json kept changing; try again")
+    }
 
     // ------------------------------------------------------------------ helpers
 
@@ -230,6 +338,7 @@ class StripedBackend(
         var best: Member? = null
         var bestFree = Long.MIN_VALUE
         for (m in members) {
+            if (m.draining) continue
             val q = cachedQuota(m) ?: continue
             val free = q.totalBytes - q.usedBytes - m.pendingBytes.get() - margin(m, q)
             if (free > bestFree) {
@@ -276,5 +385,6 @@ class StripedBackend(
         private const val QUOTA_TTL_MILLIS = 5 * 60_000L
         private const val REFRESH_MIN_INTERVAL_MILLIS = 10_000L
         private const val RELOAD_MIN_INTERVAL_MILLIS = 60_000L
+        private const val CAS_ATTEMPTS = 5
     }
 }

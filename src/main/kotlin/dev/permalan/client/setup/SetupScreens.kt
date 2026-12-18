@@ -433,6 +433,7 @@ class DropboxSetupScreen(
     parent: Screen?,
     private val levelId: String,
     private val store: PermaLanStore,
+    private val onConnected: ((dev.permalan.config.CloudAccount) -> Unit)? = null,
 ) : StepWizardScreen(Component.translatable("permalan.setup.dropbox.title"), parent) {
 
     private var appKeyText: String = store.accounts()
@@ -560,7 +561,7 @@ class DropboxSetupScreen(
                 when (result) {
                     is ConnectResult.Ok -> {
                         val acc = store.addAccount("dropbox", key, result.refreshToken, "Dropbox")
-                        store.bind(levelId, acc.id)
+                        if (onConnected != null) onConnected.invoke(acc) else store.bind(levelId, acc.id)
                         connected = true
                         val freeGib = String.format(Locale.ROOT, "%.1f", result.quota.freeBytes / GIB_BYTES)
                         status = Component.translatable("permalan.setup.dropbox.connected", freeGib)
