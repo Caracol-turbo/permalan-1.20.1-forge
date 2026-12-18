@@ -195,6 +195,63 @@ class P2pLoopbackTest {
         }
     }
 
+    /**
+     * Live (opt-in, PERMALAN_LIVE_RELAY=1): the join request travels through a public n0 relay,
+     * which the host lists in its offer, and the session then carries data as usual.
+     */
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    fun `join request arrives through the relay named in the offer`(@TempDir tempDir: Path) {
+        org.junit.jupiter.api.Assumptions.assumeTrue(System.getenv("PERMALAN_LIVE_RELAY") == "1")
+        val previousRelays = System.getProperty("permalan.relays")
+        val previousNtfy = System.getProperty("permalan.ntfy.base")
+        System.setProperty("permalan.relays", "https://euc1-1.relay.n0.iroh.link")
+        System.setProperty("permalan.ntfy.base", "")
+        val backend = LocalFolderBackend(tempDir.resolve("cloud"))
+        val cloudId = "world-relay"
+        try {
+            EchoServer().use { echo ->
+                val host = P2pHost(
+                    backend = backend,
+                    cloudId = cloudId,
+                    lanPort = echo.port,
+                    keyFile = tempDir.resolve("p2p-key"),
+                    stunServers = emptyList(),
+                    includeLoopback = true,
+                    candidateTransform = { cands -> cands.filter { it.endpoint.host == "127.0.0.1" } },
+                )
+                val offer = host.start()!!
+                val decoded = P2pSignal.decodeOffer(offer)!!
+                assertEquals("https://euc1-1.relay.n0.iroh.link", decoded.relay)
+                assertNotNull(decoded.rid)
+                // Give the host's relay connection a moment to authenticate.
+                Thread.sleep(1_500)
+
+                val client = P2pClient(
+                    backend = backend,
+                    cloudId = cloudId,
+                    offer = offer,
+                    stunServers = emptyList(),
+                    peerName = "Alex",
+                    includeLoopback = true,
+                    candidateTransform = { cands -> cands.filter { it.endpoint.host == "127.0.0.1" } },
+                )
+                try {
+                    val localPort = client.connect(timeoutMs = 12_000L)
+                    assertNotNull(localPort, "Client should connect")
+                    assertEquals("relay", P2pDiagnostics.lastRequestVia, "The request should arrive via the relay first")
+                    verifyThreeStreamsEcho(localPort!!, bytesPerStream = 64 * 1024)
+                } finally {
+                    client.close()
+                    host.stop()
+                }
+            }
+        } finally {
+            if (previousRelays == null) System.clearProperty("permalan.relays") else System.setProperty("permalan.relays", previousRelays)
+            if (previousNtfy == null) System.clearProperty("permalan.ntfy.base") else System.setProperty("permalan.ntfy.base", previousNtfy)
+        }
+    }
+
     @Test
     @Timeout(value = 60, unit = TimeUnit.SECONDS)
     fun `lossy udp proxy dropping 10 percent delivers 3 concurrent 1MB TCP streams intact`(@TempDir tempDir: Path) {

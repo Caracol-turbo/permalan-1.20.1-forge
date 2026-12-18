@@ -23,6 +23,10 @@ data class HostOffer(
     val v: Int = 1,
     val pub: String,
     val cands: List<SignalCandidate>,
+    /** The host's home relay (iroh relay protocol), when it listens on one; older hosts omit it. */
+    val relay: String? = null,
+    /** The host's endpoint id on that relay (base64 of 32 bytes). */
+    val rid: String? = null,
 )
 
 data class ClientRequest(
@@ -73,14 +77,22 @@ object P2pSignal {
 
     fun requestPath(cloudId: String, clientId: String): String = "worlds/$cloudId/p2p/$clientId.json"
 
-    fun encodeOffer(pubKeyRaw: ByteArray, candidates: List<Candidate>): Transport {
+    fun encodeOffer(
+        pubKeyRaw: ByteArray,
+        candidates: List<Candidate>,
+        relayUrl: String? = null,
+        relayId: ByteArray? = null,
+    ): Transport {
         require(pubKeyRaw.size == Crypto.PUBLIC_KEY_SIZE) {
             "Host public key must be ${Crypto.PUBLIC_KEY_SIZE} bytes"
         }
+        val withRelay = relayUrl != null && relayId != null
         val offer = HostOffer(
             v = VERSION,
             pub = encodeBase64(pubKeyRaw),
             cands = candidates.map { SignalCandidate.from(it) },
+            relay = if (withRelay) relayUrl else null,
+            rid = if (withRelay) encodeBase64(relayId!!) else null,
         )
         return Transport(TRANSPORT_TYPE, gson.toJson(offer))
     }
@@ -100,7 +112,14 @@ object P2pSignal {
         val pubBytes = decodeBase64(parsed.pub) ?: return null
         if (pubBytes.size != Crypto.PUBLIC_KEY_SIZE) return null
         val validCands = parsed.cands.orEmpty().filter(::isValidCandidate)
-        return parsed.copy(cands = validCands)
+        // Keep the relay only when both fields are sound; otherwise behave like an older host.
+        val relayOk = parsed.relay?.let { it.startsWith("https://") || it.startsWith("http://") } == true &&
+            parsed.rid?.let { decodeBase64(it)?.size == dev.permalan.p2p.relay.RelayFrames.KEY_SIZE } == true
+        return parsed.copy(
+            cands = validCands,
+            relay = if (relayOk) parsed.relay else null,
+            rid = if (relayOk) parsed.rid else null,
+        )
     }
 
     fun encodeRequest(request: ClientRequest): ByteArray =

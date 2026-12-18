@@ -44,6 +44,10 @@ class P2pHost(
     @Volatile
     private var ntfySubscriber: NtfySignal.Subscriber? = null
 
+    /** Connection to our home relay, where guests send their join requests instantly. */
+    @Volatile
+    private var relayClient: dev.permalan.p2p.relay.RelayClient? = null
+
     @Volatile
     private var upnpMapping: UpnpMapping? = null
 
@@ -125,16 +129,7 @@ class P2pHost(
                 val pubB64 = P2pSignal.encodeBase64(pubRaw)
                 val ntfyKey = NtfySignal.key(cloudId, pubB64)
                 val sub = NtfySignal.Subscriber(NtfySignal.topic(cloudId, pubB64)) { text ->
-                    val bytes = NtfySignal.open(ntfyKey, text)
-                    if (bytes != null) {
-                        val failReport = P2pSignal.decodeFailReport(bytes)
-                        if (failReport != null) {
-                            handleFailReport(failReport)
-                        } else {
-                            P2pSignal.decodeRequest(bytes)
-                                ?.let { handleRequest(it, "ntfy", keyPair, candidates) }
-                        }
-                    }
+                    handleSealedSignal(ntfyKey, text, "ntfy", keyPair, candidates)
                 }
                 ntfySubscriber = sub
                 P2pDiagnostics.ntfyStateProvider = { sub.state }
@@ -146,9 +141,65 @@ class P2pHost(
             }
         }
 
+        val relay = if (stopped.get()) null else startRelay(pubRaw, keyPair, candidates)
+
         PermaLan.LOG.info("P2P host listening on UDP port {} with {} candidate(s)", eng.localPort, candidates.size)
         P2pDiagnostics.listening = true
-        return P2pSignal.encodeOffer(pubRaw, candidates)
+        return P2pSignal.encodeOffer(pubRaw, candidates, relay?.relayUrl, relay?.let { relayIdentity?.endpointId })
+    }
+
+    @Volatile
+    private var relayIdentity: dev.permalan.p2p.relay.RelayIdentity? = null
+
+    /**
+     * Connects to the closest relay so guests can reach us there in milliseconds (the cloud file
+     * and ntfy stay as fallbacks). Returns null when the relay is turned off or fails to start.
+     */
+    private fun startRelay(
+        pubRaw: ByteArray,
+        keyPair: KeyPair,
+        candidates: List<Candidate>,
+    ): dev.permalan.p2p.relay.RelayClient? = try {
+        val home = dev.permalan.p2p.relay.RelayMap.pickHome()
+        if (home == null) {
+            null
+        } else {
+            val identity = dev.permalan.p2p.relay.RelayIdentity.loadOrCreate(keyFile.resolveSibling("relay-key"))
+            relayIdentity = identity
+            val signalKey = NtfySignal.key(cloudId, P2pSignal.encodeBase64(pubRaw))
+            val client = dev.permalan.p2p.relay.RelayClient(
+                relayUrl = home,
+                identity = identity,
+                onDatagram = { _, data ->
+                    dev.permalan.p2p.relay.RelaySignal.decode(data)
+                        ?.let { handleSealedSignal(signalKey, it, "relay", keyPair, candidates) }
+                },
+                authToken = dev.permalan.p2p.relay.RelayMap.authToken(),
+            )
+            relayClient = client
+            client.start()
+            client
+        }
+    } catch (e: Exception) {
+        PermaLan.LOG.warn("P2P relay failed to start: {}", e.message)
+        null
+    }
+
+    /** A join request or failure report sealed with the world's signaling key (ntfy or relay). */
+    private fun handleSealedSignal(
+        key: ByteArray,
+        sealedText: String,
+        via: String,
+        keyPair: KeyPair,
+        candidates: List<Candidate>,
+    ) {
+        val bytes = NtfySignal.open(key, sealedText) ?: return
+        val failReport = P2pSignal.decodeFailReport(bytes)
+        if (failReport != null) {
+            handleFailReport(failReport)
+        } else {
+            P2pSignal.decodeRequest(bytes)?.let { handleRequest(it, via, keyPair, candidates) }
+        }
     }
 
     private fun runKeepalive(eng: P2pEngine) {
@@ -188,6 +239,8 @@ class P2pHost(
             } catch (_: Exception) {
             }
         }
+        relayClient?.let { runCatching { it.close() } }
+        relayClient = null
         pollThread?.interrupt()
         pollThread = null
         keepaliveThread?.interrupt()

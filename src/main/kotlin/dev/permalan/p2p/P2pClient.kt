@@ -49,6 +49,10 @@ class P2pClient(
     @Volatile
     private var reportClientId: String? = null
 
+    /** Our connection to the host's relay, used to deliver the join request instantly. */
+    @Volatile
+    private var relayClient: dev.permalan.p2p.relay.RelayClient? = null
+
     fun connect(timeoutMs: Long = 15_000L): Int? {
         if (closed.get()) return null
         val host = decodeHostOffer() ?: return null
@@ -254,7 +258,45 @@ class P2pClient(
                 PermaLan.LOG.info("P2P: join request also sent via ntfy ({})", status)
             }, "PermaLAN-P2P-Ntfy-Send").apply { isDaemon = true }.start()
         }
+        sendViaRelay(session.host.offer, P2pSignal.encodeRequest(req), hostPubB64)
         return PendingSignal(path, cloudRequestBytes)
+    }
+
+    /**
+     * Sends the join request through the host's relay when its offer names one: it arrives in
+     * milliseconds instead of waiting for the host's next cloud poll. Runs in the background; the
+     * ntfy and cloud copies go out regardless.
+     */
+    private fun sendViaRelay(offer: HostOffer, requestBytes: ByteArray, hostPubB64: String) {
+        val relayUrl = offer.relay ?: return
+        val hostRelayId = offer.rid?.let { P2pSignal.decodeBase64(it) } ?: return
+        if (dev.permalan.p2p.relay.RelayMap.relays().isEmpty()) return
+        val sealed = try {
+            NtfySignal.seal(NtfySignal.key(cloudId, hostPubB64), requestBytes)
+        } catch (e: Exception) {
+            PermaLan.LOG.info("P2P: could not seal the relay request: {}", e.message)
+            return
+        }
+        val connected = CompletableFuture<Boolean>()
+        val client = dev.permalan.p2p.relay.RelayClient(
+            relayUrl = relayUrl,
+            identity = dev.permalan.p2p.relay.RelayIdentity.generate(),
+            onDatagram = { _, _ -> },
+            onStateChange = { state ->
+                if (state == dev.permalan.p2p.relay.RelayClient.State.CONNECTED) connected.complete(true)
+            },
+            authToken = dev.permalan.p2p.relay.RelayMap.authToken(),
+        )
+        relayClient = client
+        client.start()
+        connected.orTimeout(RELAY_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS).whenComplete { ok, _ ->
+            if (ok == true && !closed.get()) {
+                val sent = client.send(hostRelayId, dev.permalan.p2p.relay.RelaySignal.encode(dev.permalan.p2p.relay.RelaySignal.KIND_SIGNAL, sealed))
+                PermaLan.LOG.info("P2P: join request also sent via relay ({})", if (sent) "ok" else "dropped")
+            } else {
+                PermaLan.LOG.info("P2P: relay not reachable; using ntfy and the cloud only")
+            }
+        }
     }
 
     private fun hostAnswerWaitMs(timeoutMs: Long): Long =
@@ -416,6 +458,8 @@ class P2pClient(
         serverSocket = null
         acceptThread?.interrupt()
         acceptThread = null
+        relayClient?.let { runCatching { it.close() } }
+        relayClient = null
         engine?.close()
         engine = null
         signalPath?.let { deleteSignalQuietly(it) }
@@ -453,6 +497,7 @@ class P2pClient(
 
     private companion object {
         private const val GSCRIPT_CONNECT_TIMEOUT_MS = 60_000L
+        private const val RELAY_CONNECT_TIMEOUT_MS = 5_000L
         private const val NTFY_MAX_MESSAGE_CHARS = 4096
     }
 }
