@@ -39,6 +39,8 @@ jobs:
 
       - name: Changelog from the tag message
         run: |
+          # actions/checkout turns the annotated tag into a lightweight one: fetch the real tag first
+          git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}" || true
           {
             echo 'CHANGELOG<<CHANGELOG_EOF'
             git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" | sed '/-----BEGIN/,$d'
