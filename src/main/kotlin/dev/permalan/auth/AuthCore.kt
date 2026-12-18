@@ -92,12 +92,12 @@ object AuthCore {
         val point = ecKey.point
         val bigEndian = point.y.toByteArray()
         val y = ByteArray(PUB_LEN)
-        if (bigEndian.size == PUB_LEN + 1 && bigEndian[0] == 0.toByte()) {
-            System.arraycopy(bigEndian, 1, y, 0, PUB_LEN)
-        } else if (bigEndian.size <= PUB_LEN) {
-            System.arraycopy(bigEndian, 0, y, PUB_LEN - bigEndian.size, bigEndian.size)
-        } else {
-            throw IllegalStateException("Unexpected y size: " + bigEndian.size)
+        when {
+            bigEndian.size == PUB_LEN + 1 && bigEndian[0] == 0.toByte() ->
+                System.arraycopy(bigEndian, 1, y, 0, PUB_LEN)
+            bigEndian.size <= PUB_LEN ->
+                System.arraycopy(bigEndian, 0, y, PUB_LEN - bigEndian.size, bigEndian.size)
+            else -> throw IllegalStateException("Unexpected y size: " + bigEndian.size)
         }
         y.reverse()
         if (point.isXOdd) {

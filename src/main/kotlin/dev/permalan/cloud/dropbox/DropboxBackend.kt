@@ -19,7 +19,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.time.OffsetDateTime
-import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -44,7 +43,6 @@ class DropboxBackend(
 
     private val apiRoot = apiBase.trimEnd('/')
     private val contentRoot = contentBase.trimEnd('/')
-    private val oauthRoot = apiBase.trimEnd('/')
 
     private val tokenLock = Any()
     @Volatile private var cachedAccessToken: String? = null
@@ -84,7 +82,7 @@ class DropboxBackend(
             if (cachedLocked != null && nowLocked < cachedExpiresAtMillis - REFRESH_EARLY_MILLIS) {
                 return cachedLocked
             }
-            val tokens = refresh(http, oauthRoot, appKey, currentRefreshToken)
+            val tokens = refresh(http, apiRoot, appKey, currentRefreshToken)
             tokens.refreshToken?.let { currentRefreshToken = it }
             cachedAccessToken = tokens.accessToken
             cachedExpiresAtMillis = nowLocked + tokens.expiresInSeconds * 1000L

@@ -43,17 +43,17 @@ object AuthHost {
     fun onAnswer(server: MinecraftServer, profile: GameProfile, answer: AuthAnswerPayload): Component? {
         val name = profile.name
         if (name.isNullOrBlank()) {
-            return Component.translatable("permalan.auth.failed")
+            return failed()
         }
         val nonce = nonces.remove(name.lowercase(Locale.ROOT))
-            ?: return Component.translatable("permalan.auth.failed")
+            ?: return failed()
         if (answer.cancelled) {
             return Component.translatable("permalan.auth.required")
         }
         val registry = PermaLanIdentity.activeRegistry()
-            ?: return Component.translatable("permalan.auth.failed")
+            ?: return failed()
         val cloudId = HostController.settingsContext().cloudId
-            ?: return Component.translatable("permalan.auth.failed")
+            ?: return failed()
         val message = AuthCore.message(cloudId, name, nonce)
 
         val registered = registry.publicKey(name)
@@ -61,24 +61,21 @@ object AuthHost {
             return if (AuthCore.verify(registered, message, answer.sig)) {
                 null
             } else {
-                Component.translatable("permalan.auth.failed")
+                failed()
             }
         }
 
         val pub = answer.pub
         if (pub == null || pub.size != PUB_LEN) {
-            return Component.translatable("permalan.auth.failed")
+            return failed()
         }
         if (!AuthCore.verify(pub, message, answer.sig)) {
-            return Component.translatable("permalan.auth.failed")
+            return failed()
         }
         registry.setPublicKey(name, pub)
         return null
     }
 
-    /** Drops the pending nonce for this profile (disconnect). */
-    fun forget(profile: GameProfile) {
-        val name = profile.nameOrNull ?: return
-        nonces.remove(name.lowercase(Locale.ROOT))
-    }
+    /** A fresh component on every call; never share one mutable instance. */
+    private fun failed(): Component = Component.translatable("permalan.auth.failed")
 }

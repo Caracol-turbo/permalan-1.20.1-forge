@@ -27,14 +27,14 @@ object SkinService {
     private data class Mutation(val model: String, val png: ByteArray, val message: Component)
 
     @Volatile
-    var store: SkinStore? = null
+    private var store: SkinStore? = null
 
     @Volatile
     var settings: SkinSettings = SkinSettings()
 
-    val index = ConcurrentHashMap<String, SkinChoice>()
-    val pngCache = ConcurrentHashMap<String, ByteArray>()
-    val fetcher = SkinFetcher()
+    private val index = ConcurrentHashMap<String, SkinChoice>()
+    private val pngCache = ConcurrentHashMap<String, ByteArray>()
+    private val fetcher = SkinFetcher()
 
     private val lastChange = ConcurrentHashMap<UUID, Long>()
 
@@ -110,7 +110,7 @@ object SkinService {
         }
     }
 
-    fun onJoin(server: MinecraftServer, player: ServerPlayer) {
+    private fun onJoin(server: MinecraftServer, player: ServerPlayer) {
         if (!settings.skinsEnabled) return
         val gen = generation
         val storeNow = store ?: return

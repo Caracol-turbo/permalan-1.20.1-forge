@@ -31,7 +31,7 @@ object ModCheck {
         true
     }
 
-    private class Prefetch(val at: Long, val future: java.util.concurrent.CompletableFuture<CloudMods?>)
+    private data class Prefetch(val at: Long, val future: java.util.concurrent.CompletableFuture<CloudMods?>)
     private val prefetched = java.util.concurrent.ConcurrentHashMap<String, Prefetch>()
     private const val PREFETCH_MAX_AGE_MS = 30_000L
 
@@ -139,16 +139,16 @@ object ModCheck {
         return ModVerdict.Warn(Component.translatable("permalan.mods.warn.title"), lines)
     }
 
-    internal fun formatEntry(id: String, version: String): String =
+    private fun formatEntry(id: String, version: String): String =
         if (version.isEmpty()) id else "$id $version"
 
-    internal fun missingEntries(cloudMap: Map<String, String>, missing: List<String>): List<String> =
+    private fun missingEntries(cloudMap: Map<String, String>, missing: List<String>): List<String> =
         missing.map { formatEntry(it, cloudMap[it].orEmpty()) }
 
-    internal fun changedEntries(changed: List<ModChange>): List<String> =
+    private fun changedEntries(changed: List<ModChange>): List<String> =
         changed.map { "${it.id} ${it.cloudVersion} → ${it.localVersion}" }
 
-    internal fun extraEntries(extra: List<String>, localMap: Map<String, String>): List<String> =
+    private fun extraEntries(extra: List<String>, localMap: Map<String, String>): List<String> =
         extra.map { formatEntry(it, localMap[it].orEmpty()) }
 
     private fun parse(entries: List<String>): Map<String, String> {
