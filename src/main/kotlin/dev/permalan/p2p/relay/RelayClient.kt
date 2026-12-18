@@ -179,7 +179,8 @@ class RelayClient(
             }
             is RelayFrame.Status -> synchronized(lock) {
                 if (frame.rateLimited) {
-                    PermaLan.LOG.warn("Relay {}: rate limited", host())
+                    if (state != State.RATE_LIMITED) PermaLan.LOG.warn("Relay {}: rate limited", host())
+                    rateLimitedAtNanos = System.nanoTime()
                     setState(State.RATE_LIMITED)
                 } else if (state == State.RATE_LIMITED) {
                     setState(State.CONNECTED)
@@ -189,10 +190,21 @@ class RelayClient(
         }
     }
 
+    @Volatile
+    private var rateLimitedAtNanos = 0L
+
     private fun schedulePings(myGeneration: Int) {
         pingTask?.cancel(false)
         pingTask = scheduler.scheduleWithFixedDelay({
-            synchronized(lock) { if (generation != myGeneration) return@scheduleWithFixedDelay }
+            synchronized(lock) {
+                if (generation != myGeneration) return@scheduleWithFixedDelay
+                // Relays say when they start throttling but not always when they stop.
+                if (state == State.RATE_LIMITED &&
+                    System.nanoTime() - rateLimitedAtNanos > RATE_LIMIT_CLEAR_MILLIS * 1_000_000L
+                ) {
+                    setState(State.CONNECTED)
+                }
+            }
             val payload = ByteArray(RelayFrames.PING_SIZE).also(random::nextBytes)
             pendingPing = payload
             pingSentNanos = System.nanoTime()
@@ -312,6 +324,8 @@ class RelayClient(
         const val PROTOCOL_V2 = "iroh-relay-v2"
         const val PROTOCOL_V1 = "iroh-relay-v1"
         const val PING_INTERVAL_MILLIS = 15_000L
+        /** A throttled relay counts as healthy again after this long without a new RateLimited status. */
+        const val RATE_LIMIT_CLEAR_MILLIS = 20_000L
         const val PING_TIMEOUT_MILLIS = 5_000L
         const val CONNECT_TIMEOUT_MILLIS = 10_000L
         const val HANDSHAKE_TIMEOUT_MILLIS = 10_000L
