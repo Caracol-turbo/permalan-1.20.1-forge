@@ -49,7 +49,9 @@ object StagingMirror {
                 val srcMtime = Files.getLastModifiedTime(src)
                 val same = Files.isRegularFile(dst) &&
                     Files.size(dst) == srcSize &&
-                    Files.getLastModifiedTime(dst) == srcMtime
+                    // Millisecond precision: a copy keeps fewer timestamp digits on some filesystems
+                    // (Linux stores microseconds), and exact equality would recopy every file each time.
+                    Files.getLastModifiedTime(dst).toMillis() == srcMtime.toMillis()
 
                 if (same) {
                     unchanged++
