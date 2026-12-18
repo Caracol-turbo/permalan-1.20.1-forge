@@ -392,8 +392,13 @@ class ProviderScreen(
         )
     }
 
+    //? if >=1.20.5 {
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
         if (maxScroll <= 0) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
+    //?} else {
+    /*override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollY: Double): Boolean {
+        if (maxScroll <= 0) return super.mouseScrolled(mouseX, mouseY, scrollY)
+    *///?}
         if (scrollY == 0.0) return false
         val next = (scrollOffset - (scrollY * SCROLL_STEP).toInt()).coerceIn(0, maxScroll)
         if (next == scrollOffset) return true

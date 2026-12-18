@@ -5,7 +5,10 @@ import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
 import net.minecraft.network.chat.TextColor
+//? if >=1.20.5 {
 import net.minecraft.network.chat.contents.PlainTextContents
+//?} else
+/*import net.minecraft.network.chat.contents.LiteralContents as PlainTextContents*/
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.awt.Color

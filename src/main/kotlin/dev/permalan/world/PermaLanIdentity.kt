@@ -49,7 +49,7 @@ object PermaLanIdentity {
     @JvmStatic
     fun isPremium(server: MinecraftServer, profile: GameProfile): Boolean {
         val name = profile.nameOrNull ?: return false
-        val offlineId = UUIDUtil.createOfflineProfile(name).id
+        val offlineId = UUIDUtil.createOfflinePlayerUUID(name)
         if (profile.id == offlineId) return false
         return server.usesAuthentication() || server.singleplayerProfile?.id == profile.id
     }

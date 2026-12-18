@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.openLocalWorld
 import dev.permalan.compat.chatMessage
 import dev.permalan.compat.currentScreen
 import dev.permalan.compat.show
@@ -169,13 +170,11 @@ object JoinFlow {
                     role = ActiveJoin.ROLE_GUEST,
                     hostId = hostId,
                 )
-                ConnectScreen.startConnecting(
+                dev.permalan.compat.connectToServer(
                     parentScreen ?: net.minecraft.client.gui.screens.TitleScreen(),
                     mc,
                     addr,
-                    ServerData(serverLabel, "127.0.0.1:$localPort", ServerData.Type.OTHER),
-                    false,
-                    null,
+                    dev.permalan.compat.otherServerData(serverLabel, "127.0.0.1:$localPort"),
                 )
             }
             return true
@@ -526,9 +525,7 @@ object JoinFlow {
                 hostId = mc.user.profileId.toString(),
             )
             PermaLanClient.requestAutoPublish(levelId)
-            mc.createWorldOpenFlows().openWorld(levelId) {
-                mc.show(fallbackScreen)
-            }
+            mc.openLocalWorld(levelId, fallbackScreen) { mc.show(fallbackScreen) }
             val backup = backupPath
             if (backup != null) {
                 val link = Component.literal(backup.toString()).withStyle { st ->
@@ -797,13 +794,11 @@ object JoinFlow {
                 role = ActiveJoin.ROLE_GUEST,
                 hostId = hostId,
             )
-            ConnectScreen.startConnecting(
+            dev.permalan.compat.connectToServer(
                 parentScreen ?: net.minecraft.client.gui.screens.TitleScreen(),
                 mc,
                 addr,
-                ServerData(serverLabel, "${addr.host}:${addr.port}", ServerData.Type.OTHER),
-                false,
-                null,
+                dev.permalan.compat.otherServerData(serverLabel, "${addr.host}:${addr.port}"),
             )
         }
     }

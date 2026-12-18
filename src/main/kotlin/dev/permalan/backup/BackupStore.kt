@@ -315,7 +315,7 @@ class BackupStore(val dir: Path, private val clock: () -> Long = System::current
         try {
             val levelDat = legacyDir.resolve("level.dat")
             if (Files.isRegularFile(levelDat)) {
-                val root = NbtIo.readCompressed(levelDat, NbtAccounter.unlimitedHeap())
+                val root = dev.permalan.compat.readNbtFile(levelDat)
                 val levelName = root.compoundOrEmpty("Data").stringOr("LevelName", "")
                 if (levelName.isNotBlank()) {
                     return levelName.removeSuffix(LEGACY_DISPLAY_SUFFIX).trim()
@@ -382,11 +382,11 @@ class BackupStore(val dir: Path, private val clock: () -> Long = System::current
     private fun setWorldLevelName(levelDat: Path, worldName: String, createdAtMillis: Long) {
         if (!Files.isRegularFile(levelDat)) throw IOException("Backup has no level.dat: $levelDat")
         val display = restoredDisplayName(worldName, createdAtMillis)
-        val root = NbtIo.readCompressed(levelDat, NbtAccounter.unlimitedHeap())
+        val root = dev.permalan.compat.readNbtFile(levelDat)
         val data = root.compoundOrEmpty("Data")
         data.putString("LevelName", display)
         root.put("Data", data)
-        NbtIo.writeCompressed(root, levelDat)
+        dev.permalan.compat.writeNbtFile(root, levelDat)
     }
 
     private fun readMeta(): MetaState {

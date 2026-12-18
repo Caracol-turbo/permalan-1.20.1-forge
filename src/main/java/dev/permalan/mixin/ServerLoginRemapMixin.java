@@ -17,6 +17,7 @@ public abstract class ServerLoginRemapMixin {
     @Final
     private MinecraftServer server;
 
+    //? if >=1.20.5 {
     @ModifyVariable(
         // 26.4 splits login into an offline path and an online one (after authentication)
         //? if >=26.4 {
@@ -32,4 +33,20 @@ public abstract class ServerLoginRemapMixin {
         }
         return PermaLanIdentity.remap(this.server, profile);
     }
+    //?} else {
+    /*@Shadow
+    @org.jetbrains.annotations.Nullable
+    GameProfile gameProfile;
+
+    // Before 1.20.5 the profile is final (fake profile included) just before the whitelist/ban check.
+    @org.spongepowered.asm.mixin.injection.Inject(
+        method = "handleAcceptedLogin",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/server/players/PlayerList;canPlayerLogin(Ljava/net/SocketAddress;Lcom/mojang/authlib/GameProfile;)Lnet/minecraft/network/chat/Component;")
+    )
+    private void permalan$remapProfile(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (this.gameProfile != null && this.server != null) {
+            this.gameProfile = PermaLanIdentity.remap(this.server, this.gameProfile);
+        }
+    }
+    *///?}
 }

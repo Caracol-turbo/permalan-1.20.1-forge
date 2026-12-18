@@ -2,7 +2,6 @@ package dev.permalan.auth
 
 import io.netty.buffer.Unpooled
 import net.minecraft.network.FriendlyByteBuf
-import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -21,11 +20,11 @@ class AuthPayloadsTest {
                 hasPub = hasPub,
             )
             val buffer = buf()
-            AuthChallengePayload.STREAM_CODEC.encode(buffer, original)
-            val decoded = AuthChallengePayload.STREAM_CODEC.decode(buffer)
+            AuthChallengePayload.write(buffer, original)
+            val decoded = AuthChallengePayload.read(buffer)
             assertEquals(original, decoded)
             assertEquals(original.hashCode(), decoded.hashCode())
-            assertEquals(ResourceLocation.fromNamespaceAndPath("permalan", "auth_challenge"), decoded.type().id())
+            assertEquals(dev.permalan.compat.resourceId("permalan", "auth_challenge"), AuthChallengePayload.ID)
             assertArrayEquals(original.nonce, decoded.nonce)
         }
     }
@@ -39,11 +38,11 @@ class AuthPayloadsTest {
         )
         for (original in cases) {
             val buffer = buf()
-            AuthAnswerPayload.STREAM_CODEC.encode(buffer, original)
-            val decoded = AuthAnswerPayload.STREAM_CODEC.decode(buffer)
+            AuthAnswerPayload.write(buffer, original)
+            val decoded = AuthAnswerPayload.read(buffer)
             assertEquals(original, decoded)
             assertEquals(original.hashCode(), decoded.hashCode())
-            assertEquals(ResourceLocation.fromNamespaceAndPath("permalan", "auth_answer"), decoded.type().id())
+            assertEquals(dev.permalan.compat.resourceId("permalan", "auth_answer"), AuthAnswerPayload.ID)
             assertArrayEquals(original.sig, decoded.sig)
             if (original.pub == null) {
                 assertNull(decoded.pub)

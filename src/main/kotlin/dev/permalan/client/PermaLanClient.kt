@@ -16,7 +16,7 @@ import net.minecraft.core.UUIDUtil
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ConfirmScreen
 import net.minecraft.client.gui.screens.DisconnectedScreen
-import net.minecraft.client.gui.screens.GenericMessageScreen
+import dev.permalan.compat.MessageScreen
 import net.minecraft.client.gui.screens.TitleScreen
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
 import net.minecraft.client.server.IntegratedServer
@@ -175,7 +175,7 @@ object PermaLanClient {
                 val quitAfterSync = ExitSync.quitAfterSync
                 val next = when {
                     quitAfterSync -> null
-                    current is GenericMessageScreen -> TitleScreen()
+                    current is MessageScreen -> TitleScreen()
                     current != null -> current
                     mc.level == null -> TitleScreen()
                     else -> null
@@ -343,7 +343,7 @@ object PermaLanClient {
         if (!alreadyDeferred) {
             ExitSync.quitAfterSync = true
             if (mc.level != null) {
-                mc.leaveWorld(GenericMessageScreen(Component.translatable("menu.savingLevel")))
+                mc.leaveWorld(MessageScreen(Component.translatable("menu.savingLevel")))
             }
             if (!ExitSync.running) {
                 ExitSync.quitAfterSync = false

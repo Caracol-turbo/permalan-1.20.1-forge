@@ -1,5 +1,6 @@
 package dev.permalan.commands
 
+import dev.permalan.compat.latencyMs
 import dev.permalan.compat.isOwner
 import dev.permalan.compat.hostServer
 import com.mojang.brigadier.CommandDispatcher
@@ -53,7 +54,7 @@ object PingCommand {
 
     private fun line(key: String, player: ServerPlayer): Component {
         if (isHost(player)) return Component.translatable("permalan.ping.host", player.gameProfile.name)
-        val ms = player.connection.latency()
+        val ms = player.latencyMs()
         val color = when {
             ms < 80 -> ChatFormatting.GREEN
             ms < 180 -> ChatFormatting.YELLOW

@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.openLocalWorld
 import dev.permalan.client.ui.UiStyle
 import dev.permalan.compat.setShown
 import dev.permalan.compat.openLink
@@ -271,8 +272,13 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         return false
     }
 
+    //? if >=1.20.5 {
     override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
+    //?} else {
+    /*override fun renderBackground(guiGraphics: GuiGraphics) {
+        super.renderBackground(guiGraphics)
+    *///?}
         if (autoInvite == null) return
         // Modpacks often use bright title-screen panoramas: keep the progress readable on any of them.
         val left = width / 2 - PROGRESS_WIDTH / 2 - PANEL_PADDING
@@ -284,6 +290,8 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     }
 
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        //? if <1.20.5
+        /*renderBackground(guiGraphics)*/
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         if (autoInvite != null) {
             renderProgress(guiGraphics)
@@ -461,13 +469,11 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         }
         val mc = Minecraft.getInstance()
         val addr = ServerAddress.parseString(input)
-        ConnectScreen.startConnecting(
+        dev.permalan.compat.connectToServer(
             parent ?: this,
             mc,
             addr,
-            ServerData("PermaLAN", input, ServerData.Type.OTHER),
-            false,
-            null,
+            dev.permalan.compat.otherServerData("PermaLAN", input),
         )
     }
 
@@ -803,7 +809,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                 setStep(JoinStep.MODS, STEP_DONE)
                 setStep(JoinStep.OPEN, STEP_ACTIVE)
                 PermaLanClient.allowOpenOnce(localLevel)
-                mc.createWorldOpenFlows().openWorld(localLevel) { mc.show(parent) }
+                mc.openLocalWorld(localLevel, parent) { mc.show(parent) }
             }
             return false
         }

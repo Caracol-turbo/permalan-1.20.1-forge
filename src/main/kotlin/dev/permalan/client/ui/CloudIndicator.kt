@@ -70,7 +70,7 @@ object CloudIndicator {
                 // The world is already closed (final upload): a toast in the menus.
                 net.minecraft.client.gui.components.toasts.SystemToast.add(
                     mc.toastSink,
-                    net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                    dev.permalan.compat.TOAST_PERIODIC,
                     Component.translatable("permalan.indicator.failed_toast_title"),
                     Component.translatable("permalan.indicator.failed_toast"),
                 )

@@ -7,6 +7,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+//? if >=1.20.5
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.level.storage.WorldData;
@@ -45,7 +46,10 @@ public abstract class PlayerListMixin {
     //?}
 
     @Inject(method = "placeNewPlayer", at = @At("TAIL"))
+    //? if >=1.20.5 {
     private void permalan$onPlayerJoin(Connection connection, ServerPlayer player, CommonListenerCookie cookie, CallbackInfo ci) {
+    //?} else
+    /*private void permalan$onPlayerJoin(Connection connection, ServerPlayer player, CallbackInfo ci) {*/
         SkinService.onJoinStatic(player);
         dev.permalan.client.GuestLink.onPlayerJoined(player);
     }

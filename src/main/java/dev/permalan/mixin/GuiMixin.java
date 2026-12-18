@@ -1,6 +1,7 @@
 package dev.permalan.mixin;
 
 import dev.permalan.client.ui.CloudIndicator;
+//? if >=1.20.5
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
@@ -22,11 +23,16 @@ public abstract class GuiMixin {
     @Inject(
         //? if >=26.1 {
         /*method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V",
-        *///?} else
+        *///?} else if >=1.20.5 {
         method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V",
+        //?} else
+        /*method = "render(Lnet/minecraft/client/gui/GuiGraphics;F)V",*/
         at = @At("TAIL")
     )
+    //? if >=1.20.5 {
     private void permalan$onRender(GuiGraphics guiGraphics, DeltaTracker deltaTracker, CallbackInfo ci) {
+    //?} else
+    /*private void permalan$onRender(GuiGraphics guiGraphics, float partialTick, CallbackInfo ci) {*/
     //?}
         CloudIndicator.draw(guiGraphics);
     }

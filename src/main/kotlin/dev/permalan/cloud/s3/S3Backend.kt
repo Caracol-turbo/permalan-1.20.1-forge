@@ -246,7 +246,7 @@ class S3Backend(
 
     override fun serverTimeMillis(): Long {
         return try {
-            val request = signedBuilder("HEAD", bucketUri(), emptyMap(), EMPTY_SHA256).HEAD().build()
+            val request = signedBuilder("HEAD", bucketUri(), emptyMap(), EMPTY_SHA256).method("HEAD", java.net.http.HttpRequest.BodyPublishers.noBody()).build()
             val response = http.send(request, HttpResponse.BodyHandlers.discarding())
             val date = response.headers().firstValue("Date").orElse(null)
             parseRfc1123(date) ?: System.currentTimeMillis()
@@ -326,7 +326,7 @@ class S3Backend(
             key = key,
             bodyHandler = HttpResponse.BodyHandlers.discarding(),
         ) {
-            signedBuilder("HEAD", objectUri(key), emptyMap(), EMPTY_SHA256).HEAD().build()
+            signedBuilder("HEAD", objectUri(key), emptyMap(), EMPTY_SHA256).method("HEAD", java.net.http.HttpRequest.BodyPublishers.noBody()).build()
         }
         return when (response.statusCode()) {
             200 -> requiredEtag("headEtag", response)

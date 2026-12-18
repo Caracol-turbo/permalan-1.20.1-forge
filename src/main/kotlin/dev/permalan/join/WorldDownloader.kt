@@ -246,13 +246,13 @@ class WorldDownloader(
         try {
             val levelDat = oldDir.resolve("level.dat")
             if (!Files.isRegularFile(levelDat)) return
-            val root = NbtIo.readCompressed(levelDat, NbtAccounter.unlimitedHeap())
+            val root = dev.permalan.compat.readNbtFile(levelDat)
             val data = root.compoundOrEmpty("Data")
             val name = data.stringOr("LevelName", "")
             if (!name.endsWith(" (copia anterior)")) {
                 data.putString("LevelName", "$name (copia anterior)")
                 root.put("Data", data)
-                NbtIo.writeCompressed(root, levelDat)
+                dev.permalan.compat.writeNbtFile(root, levelDat)
             }
         } catch (e: Throwable) {
             PermaLan.LOG.warn("Could not rename backup world display name: {}", e.toString())

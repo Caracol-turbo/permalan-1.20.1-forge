@@ -10,10 +10,23 @@ import net.minecraft.network.chat.Component
  * readable on any of them.
  */
 abstract class PermaLanScreen(title: Component) : Screen(title) {
+    //? if >=1.20.5 {
     override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
+    //?} else {
+    /*override fun renderBackground(guiGraphics: GuiGraphics) {
+        super.renderBackground(guiGraphics)
+    *///?}
         guiGraphics.fill(0, 0, width, height, BACKGROUND_DIM_COLOR)
     }
+
+    //? if <1.20.5 {
+    /*// Before 1.20.5 Screen.render draws no background: draw it under the widgets.
+    override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        renderBackground(guiGraphics)
+        super.render(guiGraphics, mouseX, mouseY, partialTick)
+    }
+    *///?}
 
     companion object {
         const val BACKGROUND_DIM_COLOR: Int = 0x88000000.toInt()
@@ -28,8 +41,20 @@ class PermaLanConfirmScreen(
     yes: Component,
     no: Component,
 ) : net.minecraft.client.gui.screens.ConfirmScreen(callback, title, message, yes, no) {
+    //? if >=1.20.5 {
     override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
+    //?} else {
+    /*override fun renderBackground(guiGraphics: GuiGraphics) {
+        super.renderBackground(guiGraphics)
+    *///?}
         guiGraphics.fill(0, 0, width, height, PermaLanScreen.BACKGROUND_DIM_COLOR)
     }
+
+    //? if <1.20.5 {
+    /*override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        renderBackground(guiGraphics)
+        super.render(guiGraphics, mouseX, mouseY, partialTick)
+    }
+    *///?}
 }

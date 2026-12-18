@@ -106,7 +106,8 @@ fun MultiLineLabel.drawLeft(g: GuiGraphics, x: Int, y: Int, lineHeight: Int) {
 }
 
 /** [text] with an RGB colour applied to its style (alpha is ignored). */
-fun colored(text: Component, rgb: Int): Component = text.copy().withColor(rgb and 0xFFFFFF)
+fun colored(text: Component, rgb: Int): Component =
+    text.copy().withStyle { it.withColor(net.minecraft.network.chat.TextColor.fromRgb(rgb and 0xFFFFFF)) }
 
 // ---------------------------------------------------------------- widgets
 
@@ -135,7 +136,7 @@ val Minecraft.toastSink
     get() = toasts
 
 /** A toast whose body wraps over several lines where the version supports it. */
-fun Minecraft.longToast(id: net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId, title: Component, body: Component) {
+fun Minecraft.longToast(id: ToastId, title: Component, body: Component) {
     //? if >=26.2 {
     /*net.minecraft.client.gui.components.toasts.SystemToast.add(toastSink, id, title, body)
     *///?} else
@@ -225,9 +226,10 @@ fun publishLan(server: IntegratedServer, gameType: net.minecraft.world.level.Gam
 fun setCommandsForEveryone(server: MinecraftServer, allow: Boolean) {
     //? if >=26.3 {
     /*if (!server.isDedicatedServer) (server as IntegratedServer).setGuestCommandAccess(allow)
-    *///?} else {
+    *///?} else if >=1.20.5 {
     server.playerList.setAllowCommandsForAllPlayers(allow)
-    //?}
+    //?} else
+    /*server.playerList.setAllowCheatsForAllPlayers(allow)*/
 }
 
 /** Opens [url] in the system browser. */
@@ -257,10 +259,13 @@ fun Minecraft.leaveWorld(screen: Screen) {
     //? if >=1.21.9 {
     /*level?.disconnect(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE)
     disconnect(screen, false)
-    *///?} else {
+    *///?} else if >=1.20.5 {
     level?.disconnect()
     disconnect(screen)
-    //?}
+    //?} else {
+    /*level?.disconnect()
+    clearLevel(screen)
+    *///?}
 }
 
 // ---------------------------------------------------------------- chat events
@@ -351,8 +356,10 @@ fun keyOf(profile: GameProfile): PlayerKey =
 fun offlineKey(name: String): PlayerKey =
     //? if >=1.21.9 {
     /*net.minecraft.server.players.NameAndId.createOffline(name)
-    *///?} else
+    *///?} else if >=1.20.5 {
     net.minecraft.core.UUIDUtil.createOfflineProfile(name)
+    //?} else
+    /*GameProfile(net.minecraft.core.UUIDUtil.createOfflinePlayerUUID(name), name)*/
 
 /** Looks a player up by name in the server's name cache (may contact Mojang in online mode). */
 fun lookupKey(server: MinecraftServer, name: String): PlayerKey? =
@@ -412,7 +419,7 @@ fun CommandSourceStack.isGameMaster(): Boolean =
 // ---------------------------------------------------------------- lists
 
 /** Scroll offset of a list (a field before 1.21.4, accessor methods after). */
-var net.minecraft.client.gui.components.AbstractWidget.scrollY: Double
+var net.minecraft.client.gui.components.events.GuiEventListener.scrollY: Double
     //? if >=1.21.4 {
     /*get() = (this as net.minecraft.client.gui.components.AbstractScrollArea).scrollAmount()
     set(value) { (this as net.minecraft.client.gui.components.AbstractScrollArea).setScrollAmount(value) }
@@ -518,3 +525,105 @@ fun sendCustomPayload(player: net.minecraft.server.level.ServerPlayer, id: Resou
     player.connection.send(net.minecraft.network.protocol.game.ClientboundCustomPayloadPacket(id, buf))
     *///?}
 }
+
+// ---------------------------------------------------------------- 1.20.1
+// Thresholds below are ">=1.20.5": only 1.20.1 and 1.21+ are built, so the exact version where
+// each API changed between them does not matter yet.
+
+//? if >=1.20.5 {
+typealias ToastId = net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId
+//?} else
+/*typealias ToastId = net.minecraft.client.gui.components.toasts.SystemToast.SystemToastIds*/
+
+val TOAST_PERIODIC: ToastId =
+    //? if >=1.20.5 {
+    net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId.PERIODIC_NOTIFICATION
+    //?} else
+    /*net.minecraft.client.gui.components.toasts.SystemToast.SystemToastIds.PERIODIC_NOTIFICATION*/
+
+val TOAST_UNSECURE: ToastId =
+    //? if >=1.20.5 {
+    net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId.UNSECURE_SERVER_WARNING
+    //?} else
+    /*net.minecraft.client.gui.components.toasts.SystemToast.SystemToastIds.UNSECURE_SERVER_WARNING*/
+
+//? if >=1.20.5 {
+typealias MessageScreen = net.minecraft.client.gui.screens.GenericMessageScreen
+//?} else
+/*typealias MessageScreen = net.minecraft.client.gui.screens.GenericDirtMessageScreen*/
+
+/** Reads a gzipped NBT file such as level.dat. */
+fun readNbtFile(path: Path): CompoundTag =
+    //? if >=1.20.5 {
+    net.minecraft.nbt.NbtIo.readCompressed(path, net.minecraft.nbt.NbtAccounter.unlimitedHeap())
+    //?} else
+    /*net.minecraft.nbt.NbtIo.readCompressed(path.toFile())*/
+
+fun writeNbtFile(tag: CompoundTag, path: Path) {
+    //? if >=1.20.5 {
+    net.minecraft.nbt.NbtIo.writeCompressed(tag, path)
+    //?} else
+    /*net.minecraft.nbt.NbtIo.writeCompressed(tag, path.toFile())*/
+}
+
+/** A server-list entry that is not LAN or Realms. */
+fun otherServerData(name: String, ip: String): net.minecraft.client.multiplayer.ServerData =
+    //? if >=1.20.5 {
+    net.minecraft.client.multiplayer.ServerData(name, ip, net.minecraft.client.multiplayer.ServerData.Type.OTHER)
+    //?} else
+    /*net.minecraft.client.multiplayer.ServerData(name, ip, false)*/
+
+fun connectToServer(
+    screen: Screen,
+    mc: Minecraft,
+    address: net.minecraft.client.multiplayer.resolver.ServerAddress,
+    data: net.minecraft.client.multiplayer.ServerData,
+) {
+    //? if >=1.20.5 {
+    net.minecraft.client.gui.screens.ConnectScreen.startConnecting(screen, mc, address, data, false, null)
+    //?} else
+    /*net.minecraft.client.gui.screens.ConnectScreen.startConnecting(screen, mc, address, data, false)*/
+}
+
+/** Opens a singleplayer world; [onCancel] runs if the player backs out (1.21+ only). */
+fun Minecraft.openLocalWorld(levelId: String, lastScreen: Screen?, onCancel: () -> Unit) {
+    //? if >=1.20.5 {
+    createWorldOpenFlows().openWorld(levelId) { onCancel() }
+    //?} else
+    /*createWorldOpenFlows().loadLevel(lastScreen ?: net.minecraft.client.gui.screens.TitleScreen(), levelId)*/
+}
+
+/** A server-list icon the game accepts, or null (the check only exists from 1.20.5). */
+fun validServerIcon(bytes: ByteArray): ByteArray? =
+    //? if >=1.20.5 {
+    net.minecraft.client.multiplayer.ServerData.validateIcon(bytes)
+    //?} else
+    /*bytes*/
+
+/** Marks a server-list entry as answered (no such state before 1.20.5). */
+fun markPinged(data: net.minecraft.client.multiplayer.ServerData) {
+    //? if >=1.20.5 {
+    data.setState(net.minecraft.client.multiplayer.ServerData.State.SUCCESSFUL)
+    //?} else
+    /*data.pinged = true*/
+}
+
+fun EditBox.cursorToEnd() {
+    //? if >=1.20.5 {
+    moveCursorToEnd(false)
+    //?} else
+    /*moveCursorToEnd()*/
+}
+
+fun multiLineLabel(font: Font, width: Int, maxLines: Int, text: Component): MultiLineLabel =
+    //? if >=1.20.5 {
+    MultiLineLabel.create(font, width, maxLines, text)
+    //?} else
+    /*MultiLineLabel.create(font, text, width, maxLines)*/
+
+/** The player's latency in ms. */
+fun ServerPlayer.latencyMs(): Int =
+    //? if >=1.20.5 {
+    connection.latency()
+    //?} else
+    /*latency*/

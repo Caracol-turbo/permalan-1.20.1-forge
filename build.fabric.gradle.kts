@@ -10,7 +10,11 @@ plugins {
 version = sc.properties["mod.version"]
 base.archivesName = "${sc.properties["mod.id"]}-fabric-${sc.current.version}"
 
-val requiredJava: JavaVersion = if (sc.current.parsed >= "26.1") JavaVersion.VERSION_25 else JavaVersion.VERSION_21
+val requiredJava: JavaVersion = when {
+    sc.current.parsed >= "26.1" -> JavaVersion.VERSION_25
+    sc.current.parsed >= "1.20.5" -> JavaVersion.VERSION_21
+    else -> JavaVersion.VERSION_17
+}
 
 // The other loader's entrypoints don't compile here.
 sourceSets.main {

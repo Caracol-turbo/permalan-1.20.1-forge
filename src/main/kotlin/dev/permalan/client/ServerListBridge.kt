@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.cursorToEnd
 import dev.permalan.compat.show
 import dev.permalan.compat.textFormatter
 import dev.permalan.compat.mcVersionName
@@ -51,7 +52,7 @@ object ServerListBridge {
         if (invite == null) {
             SystemToast.add(
                 Minecraft.getInstance().toastSink,
-                SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                dev.permalan.compat.TOAST_PERIODIC,
                 Component.translatable("permalan.serverlist.invalid_title"),
                 Component.translatable("permalan.serverlist.invalid"),
             )
@@ -181,7 +182,7 @@ object ServerListBridge {
                             data.setIconBytes(null)
                         }
                     } else {
-                        val valid = finalIconBytes?.let { ServerData.validateIcon(it) }
+                        val valid = finalIconBytes?.let { dev.permalan.compat.validServerIcon(it) }
                         if (valid != null && !valid.contentEquals(data.iconBytes)) {
                             data.setIconBytes(valid)
                         }
@@ -190,7 +191,7 @@ object ServerListBridge {
                 data.version = Component.literal(mcVersionName())
                 data.protocol = mcProtocolVersion()
                 data.ping = 0L
-                data.setState(ServerData.State.SUCCESSFUL)
+                dev.permalan.compat.markPinged(data)
                 onCompleted?.run()
             }
         }
@@ -209,7 +210,7 @@ object ServerListBridge {
                 return Component.translatable("permalan.serverlist.already", invite.name)
             }
         }
-        list.add(ServerData(invite.name, trimmed, ServerData.Type.OTHER), false)
+        list.add(dev.permalan.compat.otherServerData(invite.name, trimmed), false)
         list.save()
         return Component.translatable("permalan.serverlist.added", invite.name)
     }
@@ -247,7 +248,7 @@ object ServerListBridge {
             if (cloudId in present) continue
             val name = dev.permalan.client.setup.prettyWorldName(levelId)
             val invite = store.inviteFor(levelId, name) ?: continue
-            list.add(ServerData(name, InviteCodec.encode(invite), ServerData.Type.OTHER), false)
+            list.add(dev.permalan.compat.otherServerData(name, InviteCodec.encode(invite)), false)
             present.add(cloudId)
             added++
         }
@@ -288,7 +289,7 @@ object ServerListBridge {
         // A prefilled invite is masked, so the player cannot see it is there: select it all, so typing
         // or pasting a new invite replaces it instead of being glued after it (= "invalid invite").
         if (isPermaLan(box.value)) {
-            box.moveCursorToEnd(false)
+            box.cursorToEnd()
             box.setHighlightPos(0)
         }
         box.textFormatter { visible, firstIndex ->

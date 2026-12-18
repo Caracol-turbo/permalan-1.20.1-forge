@@ -11,8 +11,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(WorldOpenFlows.class)
 public abstract class WorldOpenFlowsMixin {
 
+    //? if >=1.20.5 {
     @Inject(method = "openWorld(Ljava/lang/String;Ljava/lang/Runnable;)V", at = @At("HEAD"), cancellable = true)
     private void permalan$joinCheck(String levelId, Runnable onFail, CallbackInfo ci) {
+    //?} else {
+    /*@Inject(method = "loadLevel(Lnet/minecraft/client/gui/screens/Screen;Ljava/lang/String;)V", at = @At("HEAD"), cancellable = true)
+    private void permalan$joinCheck(net.minecraft.client.gui.screens.Screen lastScreen, String levelId, CallbackInfo ci) {
+    *///?}
         if (PermaLanClient.interceptOpenWorld(levelId)) {
             ci.cancel();
         }

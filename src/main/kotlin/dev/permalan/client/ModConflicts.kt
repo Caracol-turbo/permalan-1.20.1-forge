@@ -51,7 +51,7 @@ object ModConflicts {
         if (crashes.isNotEmpty()) {
             PermaLan.LOG.warn("Mods that crash the game together are installed: {}", crashes)
             mc.longToast(
-                    SystemToast.SystemToastId.UNSECURE_SERVER_WARNING,
+                    dev.permalan.compat.TOAST_UNSECURE,
                     Component.translatable("permalan.conflicts.crash.title"),
                     Component.translatable("permalan.conflicts.crash.body", crashes.joinToString(", ")),
             )
@@ -59,7 +59,7 @@ object ModConflicts {
         if (managers.isNotEmpty()) {
             PermaLan.LOG.warn("Other mods that open the world to other players are installed: {}", managers)
             mc.longToast(
-                    SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                    dev.permalan.compat.TOAST_PERIODIC,
                     Component.translatable("permalan.conflicts.lan.title"),
                     Component.translatable("permalan.conflicts.lan.body", managers.joinToString(", ")),
             )

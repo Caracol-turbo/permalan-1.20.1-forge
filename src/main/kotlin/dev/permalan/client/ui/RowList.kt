@@ -13,7 +13,12 @@ internal abstract class RowList<E : ContainerObjectSelectionList.Entry<E>>(
     height: Int,
     y: Int,
     itemHeight: Int,
-) : ContainerObjectSelectionList<E>(mc, width, height, y, itemHeight) {
+)
+//? if >=1.20.5 {
+    : ContainerObjectSelectionList<E>(mc, width, height, y, itemHeight)
+//?} else
+/*    : ContainerObjectSelectionList<E>(mc, width, height, y, y + height, itemHeight)*/
+{
 
     abstract override fun getRowWidth(): Int
 

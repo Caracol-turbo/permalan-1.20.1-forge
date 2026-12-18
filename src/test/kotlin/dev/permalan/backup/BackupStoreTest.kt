@@ -18,8 +18,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import net.minecraft.nbt.CompoundTag
-import net.minecraft.nbt.NbtAccounter
-import net.minecraft.nbt.NbtIo
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -44,11 +42,11 @@ class BackupStoreTest {
         val data = CompoundTag()
         data.putString("LevelName", levelName)
         root.put("Data", data)
-        NbtIo.writeCompressed(root, worldDir.resolve("level.dat"))
+        dev.permalan.compat.writeNbtFile(root, worldDir.resolve("level.dat"))
     }
 
     private fun readLevelName(worldDir: Path): String {
-        val root = NbtIo.readCompressed(worldDir.resolve("level.dat"), NbtAccounter.unlimitedHeap())
+        val root = dev.permalan.compat.readNbtFile(worldDir.resolve("level.dat"))
         return root.compoundOrEmpty("Data").stringOr("LevelName", "")
     }
 

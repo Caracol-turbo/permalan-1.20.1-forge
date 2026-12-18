@@ -8,19 +8,25 @@ import dev.permalan.skins.SkinPayload
 import net.minecraft.client.Minecraft
 //? if >=1.21.9 {
 /*import net.minecraft.world.entity.player.PlayerSkin
-*///?} else
+*///?} else if >=1.20.5 {
 import net.minecraft.client.resources.PlayerSkin
+//?}
 import net.minecraft.resources.ResourceLocation
 import java.io.ByteArrayInputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+
+//? if >=1.20.5 {
+typealias SkinEntry = PlayerSkin
+//?} else
+/*data class SkinEntry(val texture: ResourceLocation, val slim: Boolean)*/
 
 /**
  * Client-side cache of remote player skins received through [SkinPayload]. Applies textures on the
  * render thread; [PlayerInfoSkinMixin] reads from here instead of the profile's own skin.
  */
 object SkinCache {
-    private val skins = ConcurrentHashMap<UUID, PlayerSkin>()
+    private val skins = ConcurrentHashMap<UUID, SkinEntry>()
 
     /** Called from the payload receiver (network thread on Fabric); schedules the work on the render thread. */
     @JvmStatic
@@ -69,9 +75,10 @@ object SkinCache {
             if (slim) net.minecraft.world.entity.player.PlayerModelType.SLIM else net.minecraft.world.entity.player.PlayerModelType.WIDE,
             true,
         )
-        *///?} else {
+        *///?} else if >=1.20.5 {
         skins[p.playerUuid] = PlayerSkin(location, null, null, null, if (slim) PlayerSkin.Model.SLIM else PlayerSkin.Model.WIDE, true)
-        //?}
+        //?} else
+        /*skins[p.playerUuid] = SkinEntry(location, slim)*/
         PermaLan.LOG.info("Applied PermaLAN skin for {} ({})", p.playerUuid, p.model)
     }
 
@@ -126,14 +133,16 @@ object SkinCache {
         }
     }
 
-    private fun textureOf(skin: PlayerSkin): ResourceLocation =
+    private fun textureOf(skin: SkinEntry): ResourceLocation =
         //? if >=1.21.9 {
         /*skin.body().texturePath()
-        *///?} else
+        *///?} else if >=1.20.5 {
         skin.texture()
+        //?} else
+        /*skin.texture*/
 
     @JvmStatic
-    fun skinFor(uuid: UUID): PlayerSkin? = skins[uuid]
+    fun skinFor(uuid: UUID): SkinEntry? = skins[uuid]
 
     @JvmStatic
     fun clear() {

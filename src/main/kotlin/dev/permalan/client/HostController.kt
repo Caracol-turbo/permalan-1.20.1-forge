@@ -465,7 +465,7 @@ object HostController {
             )
             SystemToast.add(
                 mc.toastSink,
-                SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                dev.permalan.compat.TOAST_PERIODIC,
                 Component.translatable("permalan.e4mc.toast_title"),
                 Component.translatable("permalan.e4mc.toast_body"),
             )

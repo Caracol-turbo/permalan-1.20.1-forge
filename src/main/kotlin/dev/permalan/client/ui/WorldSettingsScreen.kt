@@ -153,16 +153,24 @@ class WorldSettingsScreen(
         }
     }
 
+    //? if >=1.20.5 {
     override fun setInitialFocus() {
         // Do not grab the keyboard on open (tabs and edit boxes stay unfocused until clicked).
     }
+    //?}
 
+    //? if >=1.20.5 {
     override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+    //?} else
+    /*override fun renderBackground(guiGraphics: GuiGraphics) {*/
         // Called from super.render while the widget pose is shifted down by TITLE_BAND; undo that shift
         // so the vanilla background and the dimming fill cover the full physical screen.
         guiGraphics.pushPose()
         guiGraphics.translate(0.0f, -TITLE_BAND.toFloat())
+        //? if >=1.20.5 {
         super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
+        //?} else
+        /*super.renderBackground(guiGraphics)*/
         guiGraphics.popPose()
     }
 
@@ -200,7 +208,7 @@ class WorldSettingsScreen(
         if (status != null) {
             val labelWidth = columnWidth()
             statusLabel.get(status, statusColor, labelWidth) {
-                MultiLineLabel.create(font, labelWidth, 2, colored(status, statusColor))
+                dev.permalan.compat.multiLineLabel(font, labelWidth, 2, colored(status, statusColor))
             }.drawCentered(guiGraphics, centerX, height - FOOTER_HEIGHT + 1, LINE_HEIGHT)
         }
     }
@@ -228,8 +236,13 @@ class WorldSettingsScreen(
         super.mouseDragged(mouseX, mouseY - TITLE_BAND, button, dragX, dragY)
     //?}
 
+    //? if >=1.20.5 {
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean =
         super.mouseScrolled(mouseX, mouseY - TITLE_BAND, scrollX, scrollY)
+    //?} else {
+    /*override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollY: Double): Boolean =
+        super.mouseScrolled(mouseX, mouseY - TITLE_BAND, scrollY)
+    *///?}
 
     //? if >=1.21.9 {
     /*override fun keyPressed(event: net.minecraft.client.input.KeyEvent): Boolean {
@@ -291,7 +304,7 @@ class WorldSettingsScreen(
         val warning = DrawWidget(columnWidth, WARNING_HEIGHT) { g, x, y, w, _ ->
             if (!draft.onlineMode) {
                 warningLabel.get(onlineModeWarning, COLOR_WARN, w) {
-                    MultiLineLabel.create(font, w, 2, colored(onlineModeWarning, COLOR_WARN))
+                    dev.permalan.compat.multiLineLabel(font, w, 2, colored(onlineModeWarning, COLOR_WARN))
                 }.drawCentered(g, x + w / 2, y, LINE_HEIGHT)
             }
         }
