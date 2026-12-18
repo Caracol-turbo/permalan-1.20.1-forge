@@ -66,6 +66,9 @@ kotlin {
 tasks {
     test {
         useJUnitPlatform()
+        // Unit tests never reach the public relays; RelayLiveTest builds its clients itself and
+        // only runs with PERMALAN_LIVE_RELAY=1.
+        systemProperty("permalan.relays", "off")
     }
 
     processResources {
