@@ -114,25 +114,14 @@ class LeaseManager(
     }
 
     @Synchronized
-    fun heartbeat(transports: List<Transport>? = null): Boolean {
-        val held = heldLease ?: return false
-        val v = backend.readSmall(leasePath)
-        if (v == null) {
-            forget()
-            return false
-        }
-        val current = LeaseJson.fromJson(v.bytes)
-        if (current.epoch != held.epoch || current.holder?.id != self.id) {
-            forget()
-            return false
-        }
+    fun heartbeat(transports: List<Transport>? = null): Boolean = withHeldLease { current, etag ->
         val next = current.copy(
             heartbeatMillis = clock(),
             transports = transports ?: current.transports,
             startPhase = if (current.state == LeaseState.HOSTING) null else current.startPhase,
             startProgress = if (current.state == LeaseState.HOSTING) null else current.startProgress,
         )
-        return writeCas(next, v.etag)
+        writeCas(next, etag)
     }
 
     /**
@@ -140,56 +129,22 @@ class LeaseManager(
      * heartbeat at the same time. Returns false when the lease is no longer held by this manager.
      */
     @Synchronized
-    fun setStartPhase(phase: String?, progress: Int?): Boolean {
-        val held = heldLease ?: return false
-        val v = backend.readSmall(leasePath)
-        if (v == null) {
-            forget()
-            return false
-        }
-        val current = LeaseJson.fromJson(v.bytes)
-        if (current.epoch != held.epoch || current.holder?.id != self.id) {
-            forget()
-            return false
-        }
+    fun setStartPhase(phase: String?, progress: Int?): Boolean = withHeldLease { current, etag ->
         val next = current.copy(
             startPhase = phase,
             startProgress = progress?.coerceIn(0, 100),
             heartbeatMillis = clock(),
         )
-        return writeCas(next, v.etag)
+        writeCas(next, etag)
     }
 
     @Synchronized
-    fun commitHead(newHead: String): Boolean {
-        val held = heldLease ?: return false
-        val v = backend.readSmall(leasePath)
-        if (v == null) {
-            forget()
-            return false
-        }
-        val current = LeaseJson.fromJson(v.bytes)
-        if (current.epoch != held.epoch || current.holder?.id != self.id) {
-            forget()
-            return false
-        }
-        val next = current.copy(head = newHead, heartbeatMillis = clock())
-        return writeCas(next, v.etag)
+    fun commitHead(newHead: String): Boolean = withHeldLease { current, etag ->
+        writeCas(current.copy(head = newHead, heartbeatMillis = clock()), etag)
     }
 
     @Synchronized
-    fun release(handoffTo: Holder? = null): Boolean {
-        val held = heldLease ?: return false
-        val v = backend.readSmall(leasePath)
-        if (v == null) {
-            forget()
-            return false
-        }
-        val current = LeaseJson.fromJson(v.bytes)
-        if (current.epoch != held.epoch || current.holder?.id != self.id) {
-            forget()
-            return false
-        }
+    fun release(handoffTo: Holder? = null): Boolean = withHeldLease { current, etag ->
         val next = current.copy(
             state = if (handoffTo != null) LeaseState.HANDOFF else LeaseState.IDLE,
             handoffTo = handoffTo,
@@ -197,13 +152,32 @@ class LeaseManager(
             startPhase = null,
             startProgress = null,
         )
-        return when (val r = backend.writeIfMatch(leasePath, LeaseJson.toJson(next), v.etag)) {
+        when (backend.writeIfMatch(leasePath, LeaseJson.toJson(next), etag)) {
             is CasResult.Ok -> {
                 forget()
                 true
             }
             is CasResult.Conflict -> false
         }
+    }
+
+    /**
+     * Reads the lease and runs [update] with it and its etag only while this manager still holds it
+     * (same epoch and holder); otherwise forgets the held lease and returns false. Call under the monitor.
+     */
+    private inline fun withHeldLease(update: (current: Lease, etag: String) -> Boolean): Boolean {
+        val held = heldLease ?: return false
+        val v = backend.readSmall(leasePath)
+        if (v == null) {
+            forget()
+            return false
+        }
+        val current = LeaseJson.fromJson(v.bytes)
+        if (current.epoch != held.epoch || current.holder?.id != self.id) {
+            forget()
+            return false
+        }
+        return update(current, v.etag)
     }
 
     private fun writeCas(next: Lease, expectedEtag: String): Boolean {

@@ -249,12 +249,7 @@ class BackupStore(val dir: Path, private val clock: () -> Long = System::current
             ?: throw IllegalArgumentException("Backup not found: $name")
         val baseName = "${sanitize(entry.worldName)}-copia-${stampOf(clock())}"
         Files.createDirectories(savesDir)
-        var levelId = baseName
-        var counter = 2
-        while (Files.exists(savesDir.resolve(levelId))) {
-            levelId = "$baseName-$counter"
-            counter++
-        }
+        val levelId = freeChildName(savesDir, baseName)
         val newDir = savesDir.resolve(levelId)
         try {
             if (entry.isDirectory) {
@@ -279,15 +274,17 @@ class BackupStore(val dir: Path, private val clock: () -> Long = System::current
 
     // ---- internals ----
 
+    /** [baseName], or the first of "baseName-2", "baseName-3"… that does not exist in [parent]. */
+    private fun freeChildName(parent: Path, baseName: String): String =
+        generateSequence(2) { it + 1 }
+            .map { "$baseName-$it" }
+            .let { sequenceOf(baseName) + it }
+            .first { !Files.exists(parent.resolve(it)) }
+
     private fun adopt(oldWorldDir: Path, worldName: String, createdAt: Long): Path {
         Files.createDirectories(dir)
         val baseName = "${sanitize(worldName)}$ANTERIOR_TAG-${stampOf(createdAt)}"
-        var targetName = baseName
-        var counter = 2
-        while (Files.exists(dir.resolve(targetName))) {
-            targetName = "$baseName-$counter"
-            counter++
-        }
+        val targetName = freeChildName(dir, baseName)
         val target = dir.resolve(targetName)
         Files.move(oldWorldDir, target)
         try {
