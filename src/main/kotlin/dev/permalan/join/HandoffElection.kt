@@ -262,7 +262,7 @@ object HandoffElection {
                             deleteOwnEntry(backend, cloudId, self.id)
                             ownWritten = false
                             val decision = JoinDecision.Connect(
-                                holderName = holder!!.name,
+                                holderName = holder.name,
                                 transports = JoinPlanner.order(status.lease.transports),
                             )
                             if (onConnect(holder.id, decision)) {

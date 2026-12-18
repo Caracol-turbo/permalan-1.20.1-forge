@@ -401,7 +401,7 @@ class BackupStore(val dir: Path, private val clock: () -> Long = System::current
             }
             if (parsed == null) return fallback
             val entries = LinkedHashMap<String, StoredEntryJson>()
-            parsed.entries?.forEach { (key, value) -> if (key != null && value != null) entries[key] = value }
+            parsed.entries?.forEach { (key, value) -> if (value != null) entries[key] = value }
             MetaState((parsed.retentionDays ?: DEFAULT_RETENTION_DAYS).coerceIn(0, MAX_RETENTION_DAYS), entries)
         } catch (e: Exception) {
             fallback

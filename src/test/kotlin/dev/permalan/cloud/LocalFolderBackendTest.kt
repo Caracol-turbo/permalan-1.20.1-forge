@@ -30,7 +30,7 @@ class LocalFolderBackendTest {
 
         val first = b.writeIfMatch("world/lease.json", bytes, null)
         assertTrue(first is CasResult.Ok)
-        val etag = (first as CasResult.Ok).etag
+        val etag = first.etag
         assertEquals(sha256Hex(bytes), etag)
 
         val second = b.writeIfMatch("world/lease.json", "other".toByteArray(), null)
@@ -51,7 +51,7 @@ class LocalFolderBackendTest {
 
         val ok = b.writeIfMatch("a.json", v2, etag1)
         assertTrue(ok is CasResult.Ok)
-        val etag2 = (ok as CasResult.Ok).etag
+        val etag2 = ok.etag
         assertEquals(sha256Hex(v2), etag2)
 
         val stale = b.writeIfMatch("a.json", "v3".toByteArray(), etag1)

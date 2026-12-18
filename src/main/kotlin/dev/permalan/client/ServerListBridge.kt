@@ -216,7 +216,7 @@ object ServerListBridge {
     fun isPermanentWorld(levelId: String): Boolean = try {
         val store = PermaLanClient.store
         val binding = store.binding(levelId)
-        binding?.cloudId != null && store.account(binding!!.accountId) != null
+        binding?.cloudId != null && store.account(binding.accountId) != null
     } catch (e: Exception) {
         false
     }

@@ -124,7 +124,7 @@ class DropboxConnector(
                 val tokens = exchangeCode(
                     http = http,
                     appKey = appKey,
-                    code = code!!,
+                    code = code,
                     pkce = pkce,
                     redirectUri = redirectUri,
                 )

@@ -662,7 +662,7 @@ class Kcp(
     }
 
     private fun shrinkBuf() {
-        sndUna = if (sndBuf.isNotEmpty()) sndBuf.first.sn else sndNxt
+        sndUna = if (sndBuf.isNotEmpty()) sndBuf.first().sn else sndNxt
     }
 
     private fun parseAck(sn: Long) {
@@ -741,7 +741,7 @@ class Kcp(
 
     private fun drainRcvBufToQueue() {
         while (rcvBuf.isNotEmpty()) {
-            val seg = rcvBuf.first
+            val seg = rcvBuf.first()
             if (seg.sn == rcvNxt && rcvQueue.size < rcvWnd) {
                 rcvBuf.removeFirst()
                 rcvQueue.addLast(seg)

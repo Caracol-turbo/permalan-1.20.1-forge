@@ -189,7 +189,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         addRenderableWidget(e4mcBtn)
 
         knownWorldsShown = false
-        if (!busy && autoInvite == null && !statusShowsE4mc) {
+        if (!busy && !statusShowsE4mc) {
             val known = PermaLanClient.store.knownRemoteWorlds().take(MAX_KNOWN_WORLDS)
             if (known.isNotEmpty()) {
                 knownWorldsShown = true
@@ -396,14 +396,14 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     }
 
     private fun renderDownloadBar(guiGraphics: GuiGraphics, left: Int, centerX: Int, top: Int): Int {
-        guiGraphics.fill(left, top, left + PROGRESS_WIDTH, top + BAR_HEIGHT, COLOR_BAR_BG.toInt())
+        guiGraphics.fill(left, top, left + PROGRESS_WIDTH, top + BAR_HEIGHT, COLOR_BAR_BG)
         val total = downloadTotal
         val done = downloadDone
         if (total > 0L) {
             val filled = (PROGRESS_WIDTH.toLong() * done.coerceIn(0L, total) / total).toInt()
                 .coerceIn(0, PROGRESS_WIDTH)
             if (filled > 0) {
-                guiGraphics.fill(left, top, left + filled, top + BAR_HEIGHT, COLOR_BAR_FILL.toInt())
+                guiGraphics.fill(left, top, left + filled, top + BAR_HEIGHT, COLOR_BAR_FILL)
             }
         }
         var y = top + BAR_HEIGHT + 4

@@ -228,8 +228,8 @@ object CloudGc {
             val versioned = backend.readSmall(path)
                 ?: throw IllegalStateException("Missing manifest: $path")
             val json = String(versioned.bytes, Charsets.UTF_8)
+            // fromJson throws on empty input (Kotlin null check on Gson's result), caught below.
             val parsed = ManifestJson.fromJson(json)
-                ?: throw IllegalStateException("Empty or null manifest JSON: $path")
             // Gson can bypass Kotlin non-null checks when fields are missing from malformed JSON.
             @Suppress("SENSELESS_COMPARISON")
             if (parsed.files == null || parsed.regions == null) {

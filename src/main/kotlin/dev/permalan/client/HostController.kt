@@ -436,7 +436,7 @@ object HostController {
             generation = lastGeneration ?: session?.currentGeneration(),
             lastSyncMillis = lastSyncMillis,
             lastSyncBytes = lastSyncBytes,
-            nextSyncInMillis = if (hosting) session?.nextSyncInMillis() else null,
+            nextSyncInMillis = if (hosting) session.nextSyncInMillis() else null,
             syncing = hosting && syncing,
             transports = state.transports,
             players = players,
