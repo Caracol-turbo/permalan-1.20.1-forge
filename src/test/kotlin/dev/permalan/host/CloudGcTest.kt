@@ -333,6 +333,258 @@ class CloudGcTest {
         assertEquals(listOf("p6.pack", "p7.pack", "p8.pack"), listNames(backend, "$root/packs/"))
     }
 
+    private fun overwriteManifest(cloudDir: Path, gen: Long, json: String) {
+        Files.writeString(cloudDir.resolve("$root/manifests/$gen.json"), json, Charsets.UTF_8)
+    }
+
+    /** JSON for [m] with every (empty) region turned into `{}`, so Gson yields chunks == null. */
+    private fun jsonWithNullChunks(m: Manifest): String {
+        val json = ManifestJson.toJson(m)
+        val broken = json.replace("{\"chunks\":{}}", "{}")
+        check(broken != json) { "expected an empty region in $json" }
+        return broken
+    }
+
+    @Test
+    fun `unreadable non-kept manifest is never deleted and its packs stay`() {
+        val cloudDir = tmp.resolve("cloud")
+        val backend = LocalFolderBackend(cloudDir)
+
+        uploadPack(backend, "p1.pack", 100)
+        uploadPack(backend, "p2.pack", 200)
+        val s3 = uploadPack(backend, "p3.pack", 300)
+        uploadPack(backend, "p4.pack", 400)
+        uploadPack(backend, "p5.pack", 500)
+
+        val ms = (1L..5L).map { manifest(it, files = mapOf("f$it" to ref("p$it.pack"))) }
+        ms.forEach { putManifest(backend, it) }
+        // 1.json parses but lacks files/regions (incomplete); 2.json is not JSON at all.
+        overwriteManifest(cloudDir, 1L, "{\"generation\":1}")
+        overwriteManifest(cloudDir, 2L, "not valid json {{{")
+
+        val stats = CloudGc.collect(backend, root, ms[4], keep = 1)
+
+        assertEquals(listOf(5L, 4L), stats.kept)
+        assertEquals(1, stats.manifestsDeleted)
+        assertEquals(1, stats.packsDeleted)
+        assertEquals(s3, stats.bytesFreed)
+        assertEquals(listOf("1.json", "2.json", "4.json", "5.json"), listNames(backend, "$root/manifests/"))
+        assertEquals(listOf("p1.pack", "p2.pack", "p4.pack", "p5.pack"), listNames(backend, "$root/packs/"))
+    }
+
+    @Test
+    fun `aborts and deletes nothing when a kept manifest has a malformed region`() {
+        val cloudDir = tmp.resolve("cloud")
+        val backend = LocalFolderBackend(cloudDir)
+
+        (1..4).forEach { uploadPack(backend, "p$it.pack", 100) }
+        val ms = (1L..4L).map { manifest(it, files = mapOf("f$it" to ref("p$it.pack"))) }
+        ms.forEach { putManifest(backend, it) }
+        // Gen 3 is the head's predecessor (kept) and has a region whose chunks map is missing.
+        val broken = manifest(3, files = mapOf("f3" to ref("p3.pack")), regions = mapOf("r.0.0.mca" to RegionManifest(emptyMap())))
+        overwriteManifest(cloudDir, 3L, jsonWithNullChunks(broken))
+
+        val stats = CloudGc.collect(backend, root, ms[3], keep = 1)
+
+        assertEquals(GcStats(0, 0, 0L, emptyList()), stats)
+        assertEquals(listOf("1.json", "2.json", "3.json", "4.json"), listNames(backend, "$root/manifests/"))
+        assertEquals(listOf("p1.pack", "p2.pack", "p3.pack", "p4.pack"), listNames(backend, "$root/packs/"))
+    }
+
+    @Test
+    fun `deleted manifest with a malformed region is still deleted with its file packs`() {
+        val cloudDir = tmp.resolve("cloud")
+        val backend = LocalFolderBackend(cloudDir)
+
+        val s1 = uploadPack(backend, "p1.pack", 100)
+        uploadPack(backend, "p2.pack", 200)
+        uploadPack(backend, "p3.pack", 300)
+        val ms = (1L..3L).map { manifest(it, files = mapOf("f$it" to ref("p$it.pack"))) }
+        ms.forEach { putManifest(backend, it) }
+        val broken = manifest(1, files = mapOf("f1" to ref("p1.pack")), regions = mapOf("r.0.0.mca" to RegionManifest(emptyMap())))
+        overwriteManifest(cloudDir, 1L, jsonWithNullChunks(broken))
+
+        val stats = CloudGc.collect(backend, root, ms[2], keep = 1)
+
+        assertEquals(listOf(3L, 2L), stats.kept)
+        assertEquals(1, stats.manifestsDeleted)
+        assertEquals(1, stats.packsDeleted)
+        assertEquals(s1, stats.bytesFreed)
+        assertEquals(listOf("2.json", "3.json"), listNames(backend, "$root/manifests/"))
+        assertEquals(listOf("p2.pack", "p3.pack"), listNames(backend, "$root/packs/"))
+    }
+
+    @Test
+    fun `files in manifests folder that are not generation json are ignored`() {
+        val backend = LocalFolderBackend(tmp.resolve("cloud"))
+
+        uploadPack(backend, "p1.pack", 100)
+        uploadPack(backend, "p2.pack", 200)
+        uploadPack(backend, "p3.pack", 300)
+        val ms = (1L..3L).map { manifest(it, files = mapOf("f$it" to ref("p$it.pack"))) }
+        ms.forEach { putManifest(backend, it) }
+        val oldJson = ManifestJson.toJson(manifest(1, files = mapOf("f1" to ref("p1.pack")))).toByteArray(Charsets.UTF_8)
+        for (name in listOf("head.json", "abc.json", "1.json.tmp", "99999999999999999999.json")) {
+            assertIs<CasResult.Ok>(backend.writeIfMatch("$root/manifests/$name", oldJson, null))
+        }
+
+        val stats = CloudGc.collect(backend, root, ms[2], keep = 1)
+
+        assertEquals(listOf(3L, 2L), stats.kept)
+        assertEquals(1, stats.manifestsDeleted)
+        assertEquals(
+            listOf("1.json.tmp", "2.json", "3.json", "99999999999999999999.json", "abc.json", "head.json").sorted(),
+            listNames(backend, "$root/manifests/").sorted(),
+        )
+        assertEquals(listOf("p2.pack", "p3.pack"), listNames(backend, "$root/packs/"))
+    }
+
+    @Test
+    fun `keep below 1 is treated as 1`() {
+        val backend = LocalFolderBackend(tmp.resolve("cloud"))
+
+        (1..3).forEach { uploadPack(backend, "p$it.pack", 100) }
+        val ms = (1L..3L).map { manifest(it, files = mapOf("f$it" to ref("p$it.pack"))) }
+        ms.forEach { putManifest(backend, it) }
+
+        // Head is gen 2, so gen 3 is kept only through the newest-K rule with K coerced to 1.
+        val stats = CloudGc.collect(backend, root, ms[1], keep = 0)
+
+        assertEquals(listOf(3L, 2L, 1L), stats.kept)
+        assertEquals(0, stats.manifestsDeleted)
+        assertEquals(0, stats.packsDeleted)
+        assertEquals(listOf("1.json", "2.json", "3.json"), listNames(backend, "$root/manifests/"))
+    }
+
+    @Test
+    fun `newest K counts manifests above the head and an unkept one above the head is deleted`() {
+        val backend = LocalFolderBackend(tmp.resolve("cloud"))
+
+        val sizes = (1..5).map { uploadPack(backend, "p$it.pack", it * 100) }
+        val ms = (1L..5L).map { manifest(it, files = mapOf("f$it" to ref("p$it.pack"))) }
+        ms.forEach { putManifest(backend, it) }
+
+        val stats = CloudGc.collect(backend, root, ms[2], keep = 1)
+
+        assertEquals(listOf(5L, 3L, 2L), stats.kept)
+        assertEquals(2, stats.manifestsDeleted)
+        assertEquals(2, stats.packsDeleted)
+        assertEquals(sizes[0] + sizes[3], stats.bytesFreed)
+        assertEquals(listOf("2.json", "3.json", "5.json"), listNames(backend, "$root/manifests/"))
+        assertEquals(listOf("p2.pack", "p3.pack", "p5.pack"), listNames(backend, "$root/packs/"))
+    }
+
+    @Test
+    fun `head is taken from memory and its cloud copy is never read`() {
+        val cloudDir = tmp.resolve("cloud")
+        val backend = LocalFolderBackend(cloudDir)
+
+        uploadPack(backend, "p1.pack", 100)
+        uploadPack(backend, "p2.pack", 200)
+        val s0 = uploadPack(backend, "p0.pack", 50)
+        val m1 = manifest(1, files = mapOf("f1" to ref("p1.pack"), "g" to ref("p0.pack")))
+        val m2 = manifest(2, files = mapOf("f2" to ref("p2.pack")))
+        // The in-memory head references p1.pack (shared with the deleted gen 1).
+        val m3 = manifest(3, files = mapOf("f3" to ref("p1.pack")))
+        listOf(m1, m2, m3).forEach { putManifest(backend, it) }
+        overwriteManifest(cloudDir, 3L, "not valid json {{{")
+
+        val stats = CloudGc.collect(backend, root, m3, keep = 1)
+
+        assertEquals(listOf(3L, 2L), stats.kept)
+        assertEquals(1, stats.manifestsDeleted)
+        assertEquals(1, stats.packsDeleted)
+        assertEquals(s0, stats.bytesFreed)
+        assertEquals(listOf("2.json", "3.json"), listNames(backend, "$root/manifests/"))
+        assertEquals(listOf("p1.pack", "p2.pack"), listNames(backend, "$root/packs/"))
+    }
+
+    @Test
+    fun `head missing from the cloud listing is kept with its predecessor`() {
+        val backend = LocalFolderBackend(tmp.resolve("cloud"))
+
+        val sizes = (1..4).map { uploadPack(backend, "p$it.pack", it * 100) }
+        val ms = (1L..3L).map { manifest(it, files = mapOf("f$it" to ref("p$it.pack"))) }
+        ms.forEach { putManifest(backend, it) }
+        val head = manifest(4, files = mapOf("f4" to ref("p4.pack")))
+
+        val stats = CloudGc.collect(backend, root, head, keep = 1)
+
+        assertEquals(listOf(4L, 3L), stats.kept)
+        assertEquals(2, stats.manifestsDeleted)
+        assertEquals(2, stats.packsDeleted)
+        assertEquals(sizes[0] + sizes[1], stats.bytesFreed)
+        assertEquals(listOf("3.json"), listNames(backend, "$root/manifests/"))
+        assertEquals(listOf("p3.pack", "p4.pack"), listNames(backend, "$root/packs/"))
+    }
+
+    @Test
+    fun `min age boundary is strict - exactly two hours old is deleted`() {
+        val now = 1_700_000_000_000L
+        val twoHours = 2L * 3_600_000L
+        val backend = LocalFolderBackend(tmp.resolve("cloud"), clock = { now })
+
+        val sizes = (1..5).map { uploadPack(backend, "p$it.pack", it * 100) }
+        val created = listOf(now - twoHours, now - twoHours + 1L, now - 10L * 3_600_000L, now - 10L * 3_600_000L, now)
+        val ms = (1L..5L).map { manifest(it, createdAtMillis = created[(it - 1).toInt()], files = mapOf("f$it" to ref("p$it.pack"))) }
+        ms.forEach { putManifest(backend, it) }
+
+        val stats = CloudGc.collect(backend, root, ms[4], keep = 1)
+
+        assertEquals(listOf(5L, 4L, 2L), stats.kept)
+        assertEquals(2, stats.manifestsDeleted)
+        assertEquals(sizes[0] + sizes[2], stats.bytesFreed)
+        assertEquals(listOf("2.json", "4.json", "5.json"), listNames(backend, "$root/manifests/"))
+        assertEquals(listOf("p2.pack", "p4.pack", "p5.pack"), listNames(backend, "$root/packs/"))
+    }
+
+    @Test
+    fun `history age limits are strict - exactly 48h gets no hourly and exactly 14d no daily protection`() {
+        // now is 800 s into its hour bucket and about 22.2 h into its UTC day bucket.
+        val now = 1_700_000_000_000L
+        val hour = 3_600_000L
+        val day = 86_400_000L
+        val backend = LocalFolderBackend(tmp.resolve("cloud"), clock = { now })
+
+        val sizes = (1..6).map { uploadPack(backend, "p$it.pack", it * 100) }
+        val created = listOf(
+            now - 14L * day, // gen 1: alone in its day bucket, exactly 14 days old -> deleted
+            now - 14L * day + 2L * hour, // gen 2: next day bucket, alone -> kept (daily)
+            now - 48L * hour, // gen 3: alone in its hour bucket, exactly 48 h, not newest of its day -> deleted
+            now - 47L * hour, // gen 4: same day as gen 3, newer -> kept (hourly and daily)
+            now - 10L * 60_000L, // gen 5: head's predecessor
+            now, // gen 6: head
+        )
+        val ms = (1L..6L).map { manifest(it, createdAtMillis = created[(it - 1).toInt()], files = mapOf("f$it" to ref("p$it.pack"))) }
+        ms.forEach { putManifest(backend, it) }
+
+        val stats = CloudGc.collect(backend, root, ms[5], keep = 1, history = true)
+
+        assertEquals(listOf(6L, 5L, 4L, 2L), stats.kept)
+        assertEquals(2, stats.manifestsDeleted)
+        assertEquals(2, stats.packsDeleted)
+        assertEquals(sizes[0] + sizes[2], stats.bytesFreed)
+        assertEquals(listOf("2.json", "4.json", "5.json", "6.json"), listNames(backend, "$root/manifests/"))
+    }
+
+    @Test
+    fun `trailing slash on root is ignored`() {
+        val backend = LocalFolderBackend(tmp.resolve("cloud"))
+
+        val s1 = uploadPack(backend, "p1.pack", 100)
+        uploadPack(backend, "p2.pack", 200)
+        uploadPack(backend, "p3.pack", 300)
+        val ms = (1L..3L).map { manifest(it, files = mapOf("f$it" to ref("p$it.pack"))) }
+        ms.forEach { putManifest(backend, it) }
+
+        val stats = CloudGc.collect(backend, "$root/", ms[2], keep = 1)
+
+        assertEquals(listOf(3L, 2L), stats.kept)
+        assertEquals(s1, stats.bytesFreed)
+        assertEquals(listOf("2.json", "3.json"), listNames(backend, "$root/manifests/"))
+        assertEquals(listOf("p2.pack", "p3.pack"), listNames(backend, "$root/packs/"))
+    }
+
     @Test
     fun `chooseKeep respects 200 MiB floor and 20 percent threshold`() {
         val mib = 1024L * 1024L
