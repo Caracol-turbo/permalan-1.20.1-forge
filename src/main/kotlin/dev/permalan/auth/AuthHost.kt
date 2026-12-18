@@ -1,5 +1,6 @@
 package dev.permalan.auth
 
+import dev.permalan.compat.nameOrNull
 import com.mojang.authlib.GameProfile
 import dev.permalan.client.HostController
 import dev.permalan.world.PermaLanIdentity
@@ -21,7 +22,7 @@ object AuthHost {
     /** null = no check for this player (passwords off, not a PermaLAN world, or the host's own memory connection). */
     fun challengeFor(server: MinecraftServer, profile: GameProfile, memoryConnection: Boolean): AuthChallengePayload? {
         if (memoryConnection) return null
-        val name = profile.name ?: return null
+        val name = profile.nameOrNull ?: return null
         if (name.isBlank()) return null
         val registry = PermaLanIdentity.activeRegistry() ?: return null
         val cloudId = HostController.settingsContext().cloudId ?: return null
@@ -77,7 +78,7 @@ object AuthHost {
 
     /** Drops the pending nonce for this profile (disconnect). */
     fun forget(profile: GameProfile) {
-        val name = profile.name ?: return
+        val name = profile.nameOrNull ?: return
         nonces.remove(name.lowercase(Locale.ROOT))
     }
 }

@@ -389,7 +389,18 @@ fun setWhitelistEnabled(server: MinecraftServer, enabled: Boolean) {
 
 /** The server a player is on (the field became private in newer versions). */
 val ServerPlayer.hostServer: MinecraftServer
+    //? if >=1.21.11 {
+    /*get() = level().server
+    *///?} else
     get() = (level() as ServerLevel).server
+
+/** The server's player list, or null while it is not set up (nullable only in some versions' mappings). */
+val MinecraftServer.playerListOrNull: net.minecraft.server.players.PlayerList?
+    get() = playerList
+
+/** The profile's name, or null (nullable in older authlib, a non-null record field in 26.4). */
+val GameProfile.nameOrNull: String?
+    get() = name
 
 /** Permission level 2 (game master), as used by /gamemode and friends. */
 fun CommandSourceStack.isGameMaster(): Boolean =

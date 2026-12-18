@@ -173,7 +173,11 @@ object ServerListBridge {
                 }
                 if (settings != null) {
                     if (settings.iconHash == null) {
-                        if (data.iconBytes != null) data.setIconBytes(null)
+                        if (data.iconBytes != null) {
+                            // null is how vanilla clears a server icon; 1.21.1's mappings just mark the parameter non-null.
+                            @Suppress("TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
+                            data.setIconBytes(null)
+                        }
                     } else {
                         val valid = finalIconBytes?.let { ServerData.validateIcon(it) }
                         if (valid != null && !valid.contentEquals(data.iconBytes)) {
@@ -309,7 +313,8 @@ object ServerListBridge {
     @JvmStatic
     fun nameInviteEntry(data: ServerData) {
         if (!isPermaLan(data.ip)) return
-        val name = data.name?.trim().orEmpty()
+        val rawName: String? = data.name // nullable on 1.21.1, non-null on newer mappings
+        val name = rawName?.trim().orEmpty()
         val generic = name.isEmpty() ||
             name.equals(InviteCodec.PREFIX.trimEnd(':'), ignoreCase = true) ||
             name == net.minecraft.client.resources.language.I18n.get("selectServer.defaultName")

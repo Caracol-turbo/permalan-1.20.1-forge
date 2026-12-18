@@ -1,5 +1,6 @@
 package dev.permalan.world
 
+import dev.permalan.compat.nameOrNull
 import com.mojang.authlib.GameProfile
 import dev.permalan.PermaLan
 import dev.permalan.mixin.MinecraftServerAccessor
@@ -47,7 +48,7 @@ object PermaLanIdentity {
 
     @JvmStatic
     fun isPremium(server: MinecraftServer, profile: GameProfile): Boolean {
-        val name = profile.name ?: return false
+        val name = profile.nameOrNull ?: return false
         val offlineId = UUIDUtil.createOfflineProfile(name).id
         if (profile.id == offlineId) return false
         return server.usesAuthentication() || server.singleplayerProfile?.id == profile.id

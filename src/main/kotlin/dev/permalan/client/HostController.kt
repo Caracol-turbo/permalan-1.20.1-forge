@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.playerListOrNull
 import dev.permalan.compat.chatMessage
 import dev.permalan.compat.overlayMessage
 import dev.permalan.compat.leaveWorld
@@ -356,7 +357,7 @@ object HostController {
             currentServer === server && (currentSession?.active == true || starting)
         }
         if (!active) return
-        val playerList = server.playerList ?: return
+        val playerList = server.playerListOrNull ?: return
         val hasGuests = playerList.players.any { !isOwner(server, it) }
         if (hasGuests) {
             playerList.broadcastSystemMessage(Component.translatable("permalan.handoff.host_leaving"), false)
@@ -782,7 +783,7 @@ object HostController {
         if (srv.isRunning) {
             try {
                 srv.execute {
-                    val playerList = srv.playerList
+                    val playerList = srv.playerListOrNull
                     playerList?.broadcastSystemMessage(
                         Component.translatable("permalan.host.lease_lost_kick"),
                         false,

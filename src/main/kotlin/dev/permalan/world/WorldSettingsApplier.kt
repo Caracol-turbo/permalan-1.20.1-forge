@@ -1,5 +1,6 @@
 package dev.permalan.world
 
+import dev.permalan.compat.nameOrNull
 import dev.permalan.compat.setCommandsForEveryone
 import dev.permalan.PermaLan
 import dev.permalan.compat.PlayerKey
@@ -59,8 +60,9 @@ object WorldSettingsApplier {
         val hostProfile = server.singleplayerProfile
         if (hostProfile != null) {
             whiteList.add(whitelistEntry(keyOf(hostProfile)))
-            if (!settings.onlineMode && hostProfile.name != null) {
-                whiteList.add(whitelistEntry(offlineKey(hostProfile.name)))
+            val hostName = hostProfile.nameOrNull
+            if (!settings.onlineMode && hostName != null) {
+                whiteList.add(whitelistEntry(offlineKey(hostName)))
             }
         }
 

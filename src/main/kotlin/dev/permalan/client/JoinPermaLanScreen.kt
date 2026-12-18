@@ -102,7 +102,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     override fun init() {
         if (autoInvite != null && !autoStarted) {
             autoStarted = true
-            minecraft?.execute { startInviteConnect(autoInvite) }
+            Minecraft.getInstance().execute { startInviteConnect(autoInvite) }
         }
         if (!busy) {
             closeActiveP2pIfDisconnected()
