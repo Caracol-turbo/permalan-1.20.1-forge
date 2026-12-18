@@ -38,6 +38,9 @@ class P2pHost(
     private var engine: P2pEngine? = null
 
     @Volatile
+    private var voiceBridge: HostVoiceBridge? = null
+
+    @Volatile
     private var pollThread: Thread? = null
     private var keepaliveThread: Thread? = null
 
@@ -145,7 +148,9 @@ class P2pHost(
 
         PermaLan.LOG.info("P2P host listening on UDP port {} with {} candidate(s)", eng.localPort, candidates.size)
         P2pDiagnostics.listening = true
-        return P2pSignal.encodeOffer(pubRaw, candidates, relay?.relayUrl, relay?.let { relayIdentity?.endpointId })
+        val voicePort = VoiceChat.hostPort(lanPort)
+        if (voicePort != null) voiceBridge = HostVoiceBridge(eng, voicePort)
+        return P2pSignal.encodeOffer(pubRaw, candidates, relay?.relayUrl, relay?.let { relayIdentity?.endpointId }, voicePort)
     }
 
     @Volatile
@@ -253,6 +258,8 @@ class P2pHost(
         pollThread = null
         keepaliveThread?.interrupt()
         keepaliveThread = null
+        voiceBridge?.close()
+        voiceBridge = null
         engine?.close()
         engine = null
         val mapping = upnpMapping

@@ -399,6 +399,7 @@
   "permalan.ping.self": "Tu ping (%s): %s",
   "permalan.ping.other": "%s: %s",
   "permalan.ping.host": "%s: anfitrión (0 ms, juega en su propio PC)",
+  "permalan.ping.no_reply": "sin respuesta en 5 s",
   "permalan.ping.not_found": "No hay ningún jugador conectado llamado %s.",
   "permalan.ping.all_header": "Ping de los %s jugadores conectados:",
   "permalan.setup.gscript.script_missing": "La URL funciona, pero el proyecto publicado no tiene el script de PermaLAN (sigue con el «myFunction» de ejemplo). Vuelve al paso 2: pega el script en Code.gs y guarda. Después publica una versión nueva: Deploy → Manage deployments (Gestionar implementaciones) → lápiz → Version: New version → Deploy. La URL no cambia.",

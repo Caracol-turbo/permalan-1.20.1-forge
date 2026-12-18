@@ -5,6 +5,7 @@
   "compatibilityLevel": "${mixin_java}",
   "mixins": [
     "MinecraftServerStatusIconAccessor",
+    "PongMixin",
     "ServerLoginRemapMixin"
   ],
   "client": [

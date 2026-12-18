@@ -2,7 +2,7 @@
 
 # PermaLAN
 
-[![Minecraft 1.21.1 – 26.4.1](https://img.shields.io/badge/Minecraft-1.21.1%20%E2%80%93%2026.4.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05) [![Discord](https://img.shields.io/badge/Discord-lex05-5865F2?logo=discord&logoColor=white)](https://discord.com/users/461604931489628164)
+[![Minecraft 1.20.1 – 26.4.1](https://img.shields.io/badge/Minecraft-1.20.1%20%E2%80%93%2026.4.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05) [![Discord](https://img.shields.io/badge/Discord-lex05-5865F2?logo=discord&logoColor=white)](https://discord.com/users/461604931489628164)
 
 > A singleplayer world that stays online with your friends: hosted by whoever is playing, saved in your own cloud.
 
@@ -85,9 +85,9 @@ The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works 
 
 ## Requirements
 
-- **Minecraft Java Edition** 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge: up to 26.3, until NeoForge supports 26.4)
+- **Minecraft Java Edition** 1.20.1 (Fabric only), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge: up to 26.3, until NeoForge supports 26.4)
 - **Fabric** (Fabric API and Fabric Language Kotlin, Fabric Loader 0.16 or newer) or **NeoForge** (with Kotlin for Forge)
-- **Java 21** for 1.21.x, **Java 25** for 26.x (the launcher usually provides it)
+- **Java 17** for 1.20.1, **Java 21** for 1.21.x, **Java 25** for 26.x (the launcher usually provides it)
 - Every player needs the mod
 - A Dropbox account, a Google Drive account (through a Google Apps Script bridge) or an S3-compatible bucket (Cloudflare R2, Backblaze B2, MinIO…)
 
@@ -114,6 +114,7 @@ A guest tries these paths in order and uses the first one that works:
 
 - **Mod check.** Before a guest joins, their mod list is compared with the world's.
 - **Mods you do not need.** It also warns about other mods that open the world to players — **Custom LAN**, **LAN World Plug-n-Play**, **World Host** and **Essential** — because they are unnecessary with PermaLAN.
+- **Simple Voice Chat.** Works on every connection path. When the host has it, voice travels inside the encrypted P2P session (direct or relay), and over UPnP its UDP port is opened too. Install it on the host and on every guest who wants voice.
 - **Distant Horizons.** LOD cache files are not uploaded to the cloud.
 - **Menu mods** that replace the Singleplayer/Multiplayer screens (e.g. **Dreams Menu**) work: permanent worlds stay out of Singleplayer, invites stay masked, and joining goes through PermaLAN.
 

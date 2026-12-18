@@ -288,6 +288,30 @@ class P2pEngine {
         punchAccumulators.clear()
     }
 
+    // ---------------------------------------------------------------- unreliable datagrams (voice chat)
+
+    /** Receives datagrams the peer sent with [sendDatagram] (called on the engine thread). */
+    @Volatile
+    var datagramHandler: ((sessionId: Int, data: ByteArray) -> Unit)? = null
+
+    /**
+     * Sends [data] once, unreliably and encrypted, over the session's current path (direct or relay).
+     * Only for peers that announced support (a host with a voice port in its offer, or a guest that sent
+     * one first): older versions would take it for a stream.
+     */
+    fun sendDatagram(sessionId: Int, data: ByteArray) {
+        if (data.isEmpty() || data.size > MAX_DATAGRAM_PAYLOAD) return
+        enqueueCommand {
+            val session = sessions[sessionId] ?: return@enqueueCommand
+            val chan = session.secureChannel ?: return@enqueueCommand
+            val peer = session.peerAddress ?: return@enqueueCommand
+            val plain = ByteArray(4 + data.size)
+            plain[0] = 0xFF.toByte(); plain[1] = 0xFF.toByte(); plain[2] = 0xFF.toByte(); plain[3] = 0xFF.toByte()
+            System.arraycopy(data, 0, plain, 4, data.size)
+            sendUdp(session, chan.seal(plain), peer)
+        }
+    }
+
     private fun enqueueCommand(cmd: () -> Unit) {
         if (closed.get()) return
         commands.offer(cmd)
@@ -565,6 +589,10 @@ class P2pEngine {
             session.pathKind = matchCandidateKind(session.candidates, sender)
         }
 
+        if (plain.size > 4 && readU32LE(plain, 0) == DATAGRAM_CONV) {
+            datagramHandler?.invoke(session.sessionId, plain.copyOfRange(4, plain.size))
+            return
+        }
         if (plain.size < Kcp.IKCP_OVERHEAD) return
         val conv = readU32LE(plain, 0)
 
@@ -697,6 +725,7 @@ class P2pEngine {
             if (stream.sendWindow != sendWindow) {
                 stream.kcp.wndsize(sendWindow, DEFAULT_SEND_WINDOW)
                 stream.sendWindow = sendWindow
+                stream.inboundLimit = if (sendWindow == RELAY_SEND_WINDOW) RELAY_INBOUND_BYTES else Long.MAX_VALUE
             }
         }
         val streamIter = session.streams.entries.iterator()
@@ -712,8 +741,10 @@ class P2pEngine {
             }
 
             var newlyQueued = false
-            while (!stream.localEofSent && stream.kcp.waitSnd() < MAX_KCP_WAIT_SND) {
+            val maxWaitSnd = if (stream.sendWindow == RELAY_SEND_WINDOW) RELAY_SEND_WINDOW else MAX_KCP_WAIT_SND
+            while (!stream.localEofSent && stream.kcp.waitSnd() < maxWaitSnd) {
                 val chunk = stream.inboundFromTcp.poll() ?: break
+                stream.inboundBytes.addAndGet(-chunk.size.toLong())
                 if (chunk.isEmpty()) {
                     stream.kcp.send(EMPTY_BYTES)
                     stream.localEofSent = true
@@ -775,6 +806,12 @@ class P2pEngine {
                     val n = input.read(buf)
                     if (n < 0) break
                     if (n > 0) {
+                        // Over the relay, hold back the game's data while a little is still waiting:
+                        // whatever we buffer here delays every later packet (keepalives too).
+                        while (stream.inboundBytes.get() >= stream.inboundLimit && !stream.socketClosed) {
+                            Thread.sleep(2)
+                        }
+                        stream.inboundBytes.addAndGet(n.toLong())
                         stream.inboundFromTcp.put(buf.copyOf(n))
                         wakeup()
                     }
@@ -906,8 +943,16 @@ class P2pEngine {
         if (isRelay(target)) {
             // Public relays throttle a client above ~128 KB/s by slowing down (not dropping): pace
             // our sends below that instead of overflowing the relay queue.
-            if (session.relayQueue.size >= RELAY_QUEUE_MAX) return
-            session.relayQueue.addLast(target to bytes)
+            // Keep the queue short: a long one delays everything behind it (game packets, acks,
+            // voice) by seconds. KCP resends what is dropped here, at the pace the relay allows.
+            if (bytes.size <= RELAY_PRIORITY_MAX_SIZE) {
+                if (session.relayPriority.size >= RELAY_QUEUE_MAX) return
+                session.relayPriority.addLast(target to bytes)
+            } else {
+                if (session.relayQueueBytes + bytes.size > RELAY_QUEUE_MAX_BYTES) return
+                session.relayQueue.addLast(target to bytes)
+                session.relayQueueBytes += bytes.size
+            }
             flushRelay(session, System.nanoTime())
             return
         }
@@ -922,12 +967,16 @@ class P2pEngine {
 
     /** Sends queued relay packets as the token bucket ([RELAY_RATE_BYTES_PER_SEC]) allows. */
     private fun flushRelay(session: SessionState, nowNs: Long) {
-        if (session.relayQueue.isEmpty()) return
+        if (session.relayQueue.isEmpty() && session.relayPriority.isEmpty()) return
         val elapsed = (nowNs - session.relayTokensAtNs).coerceAtLeast(0L)
         session.relayTokensAtNs = nowNs
         session.relayTokens = minOf(RELAY_BURST_BYTES.toDouble(), session.relayTokens + elapsed * RELAY_RATE_BYTES_PER_SEC / 1e9)
-        while (session.relayQueue.isNotEmpty() && session.relayTokens >= session.relayQueue.first().second.size) {
-            val (target, bytes) = session.relayQueue.removeFirst()
+        while (true) {
+            val queue = if (session.relayPriority.isNotEmpty()) session.relayPriority else session.relayQueue
+            val next = queue.firstOrNull() ?: break
+            if (session.relayTokens < next.second.size) break
+            val (target, bytes) = queue.removeFirst()
+            if (queue === session.relayQueue) session.relayQueueBytes -= bytes.size
             session.relayTokens -= bytes.size
             val peer = relayPeerByAddr[target] ?: continue
             if (relaySender?.invoke(peer, bytes) == true) session.bytesOut += bytes.size
@@ -1051,6 +1100,9 @@ class P2pEngine {
         var nextRepunchMs: Long = 0L
         /** Packets waiting for the relay pacer, and its token bucket. */
         val relayQueue = ArrayDeque<Pair<InetSocketAddress, ByteArray>>()
+        /** Small packets (acknowledgements, keepalives, voice) that go ahead of bulk data. */
+        val relayPriority = ArrayDeque<Pair<InetSocketAddress, ByteArray>>()
+        var relayQueueBytes: Int = 0
         var relayTokens: Double = RELAY_BURST_BYTES.toDouble()
         var relayTokensAtNs: Long = System.nanoTime()
         var nextProbeCounter: Long = 1L
@@ -1092,6 +1144,9 @@ class P2pEngine {
         val outboundToTcp = LinkedBlockingQueue<ByteArray>()
         val inboundEofPushed = AtomicBoolean(false)
         val outboundEofPushed = AtomicBoolean(false)
+        /** Bytes read from the game and not yet handed to KCP, and how many may wait there. */
+        val inboundBytes = java.util.concurrent.atomic.AtomicLong(0)
+        @Volatile var inboundLimit: Long = Long.MAX_VALUE
         /** The KCP send window in use (smaller while the session runs over the relay). */
         var sendWindow: Int = DEFAULT_SEND_WINDOW
 
@@ -1152,7 +1207,12 @@ class P2pEngine {
         private const val RELAY_RATE_BYTES_PER_SEC = 100 * 1024
         private const val RELAY_BURST_BYTES = 24 * 1024
         private const val RELAY_QUEUE_MAX = 512
-        private const val RELAY_SEND_WINDOW = 48
+        // Over the relay (~100 KB/s) every buffered KB is ~10 ms of delay for whatever comes next:
+        // keep game data waiting in the reader, KCP and the pacer to ~0.4 s in all.
+        private const val RELAY_SEND_WINDOW = 16
+        private const val RELAY_QUEUE_MAX_BYTES = 24 * 1024
+        private const val RELAY_INBOUND_BYTES = 8L * 1024
+        private const val RELAY_PRIORITY_MAX_SIZE = 320
         private const val DEFAULT_SEND_WINDOW = 256
         private const val DEAD_SESSION_TIMEOUT_MS = 45_000L
         private const val CONV_DROP_DELAY_MS = 10_000L
@@ -1163,6 +1223,10 @@ class P2pEngine {
         private const val MAX_TRACKED_PROBES = 128
         private val EMPTY_BYTES = ByteArray(0)
         private val OPEN_MARKER = byteArrayOf(0x01)
+
+        /** Conversation id reserved for unreliable datagrams; streams never reach it. */
+        private const val DATAGRAM_CONV = 0xFFFFFFFFL
+        const val MAX_DATAGRAM_PAYLOAD = 1200
 
         private fun monotonicMs(): Long = System.nanoTime() / 1_000_000L
 

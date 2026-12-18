@@ -27,6 +27,8 @@ data class HostOffer(
     val relay: String? = null,
     /** The host's endpoint id on that relay (base64 of 32 bytes). */
     val rid: String? = null,
+    /** UDP port of the host's Simple Voice Chat server, carried over the P2P session; null without it. */
+    val voice: Int? = null,
 )
 
 data class ClientRequest(
@@ -84,6 +86,7 @@ object P2pSignal {
         candidates: List<Candidate>,
         relayUrl: String? = null,
         relayId: ByteArray? = null,
+        voicePort: Int? = null,
     ): Transport {
         require(pubKeyRaw.size == Crypto.PUBLIC_KEY_SIZE) {
             "Host public key must be ${Crypto.PUBLIC_KEY_SIZE} bytes"
@@ -95,6 +98,7 @@ object P2pSignal {
             cands = candidates.map { SignalCandidate.from(it) },
             relay = if (rid != null) relayUrl else null,
             rid = rid,
+            voice = voicePort?.takeIf { it in 1..65535 },
         )
         return Transport(TRANSPORT_TYPE, gson.toJson(offer))
     }
@@ -121,6 +125,7 @@ object P2pSignal {
             cands = validCands,
             relay = if (relayOk) parsed.relay else null,
             rid = if (relayOk) parsed.rid else null,
+            voice = parsed.voice?.takeIf { it in 1..65535 },
         )
     }
 

@@ -16,6 +16,7 @@ class HostTransports(
     private var tailscaleTransports: List<Transport> = emptyList()
     private var upnpTransport: Transport? = null
     private var upnpMapping: UpnpMapping? = null
+    private var voiceMapping: UpnpMapping? = null
     private var stopped = false
     private var started = false
     private var lastPublished: List<Transport>? = null
@@ -56,6 +57,8 @@ class HostTransports(
             stopped = true
             mappingToUnmap = upnpMapping
             upnpMapping = null
+            voiceMapping?.let { v -> Thread({ safeUnmap(v) }, "PermaLAN-UPnP-Unmap").apply { isDaemon = true }.start() }
+            voiceMapping = null
             upnpTransport = null
         }
         if (mappingToUnmap != null) {
@@ -108,6 +111,7 @@ class HostTransports(
             }
             PermaLan.LOG.info("UPnP mapped {}:{} -> local port {}", mapping.externalIp, mapping.externalPort, port)
             toPublish?.let { onChange(it) }
+            mapVoicePort(gateway)
         } catch (e: Exception) {
             PermaLan.LOG.warn("UPnP transport setup failed: {}", e.message)
         } finally {
@@ -115,6 +119,30 @@ class HostTransports(
                 onUpnpFinished?.invoke()
             }
         }
+    }
+
+    /**
+     * Simple Voice Chat listens on a UDP port, and its clients use the port number the server
+     * tells them: open the same external port, or leave voice chat to the P2P bridge.
+     */
+    private fun mapVoicePort(gateway: UpnpGateway) {
+        // Usually the same number as the game's TCP port, but UDP needs its own mapping.
+        val voicePort = dev.permalan.p2p.VoiceChat.hostPort(port) ?: return
+        val mapping = try {
+            UpnpClient.map(gateway, voicePort, "PermaLAN voice $voicePort", protocol = "UDP")
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("UPnP voice chat port {} not mapped: {}", voicePort, e.message)
+            null
+        } ?: return
+        if (mapping.externalPort != voicePort) {
+            PermaLan.LOG.warn("UPnP voice chat port {} is taken on the router", voicePort)
+            safeUnmap(mapping)
+            return
+        }
+        val keep = synchronized(stateLock) {
+            if (stopped) false else { voiceMapping = mapping; true }
+        }
+        if (!keep) safeUnmap(mapping) else PermaLan.LOG.info("UPnP mapped voice chat UDP port {}", voicePort)
     }
 
     private fun isStopped(): Boolean = synchronized(stateLock) { stopped }

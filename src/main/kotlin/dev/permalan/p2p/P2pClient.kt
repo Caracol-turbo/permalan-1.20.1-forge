@@ -445,6 +445,10 @@ class P2pClient(
             ss.localPort,
         )
         P2pDiagnostics.lastResult = "connected"
+        val voicePort = session.host.offer.voice
+        if (voicePort != null && VoiceChat.installed()) {
+            voiceBridge = GuestVoiceBridge.start(eng, sessionId, voicePort)
+        }
         val connectedPunch = eng.punchStats(sessionId) ?: P2pPunchStats(0, 0, emptyMap())
         P2pDiagnostics.lastPunch = connectedPunch.describe()
         P2pDiagnostics.lastPunchAtMillis = System.currentTimeMillis()
@@ -486,6 +490,9 @@ class P2pClient(
         }
     }
 
+    @Volatile
+    private var voiceBridge: GuestVoiceBridge? = null
+
     fun close() {
         if (!closed.compareAndSet(false, true)) return
         connectFuture?.complete(false)
@@ -498,6 +505,8 @@ class P2pClient(
         acceptThread = null
         relayClient?.let { runCatching { it.close() } }
         relayClient = null
+        voiceBridge?.close()
+        voiceBridge = null
         engine?.close()
         engine = null
         signalPath?.let { deleteSignalQuietly(it) }
