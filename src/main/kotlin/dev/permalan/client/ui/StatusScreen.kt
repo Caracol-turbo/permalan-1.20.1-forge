@@ -358,12 +358,7 @@ class StatusScreen(
         return describe.substringBefore(", pairs tried=")
     }
 
-    private fun clipText(text: String, maxWidth: Int): String {
-        if (font.width(text) <= maxWidth) return text
-        val ellipsis = "…"
-        val available = (maxWidth - font.width(ellipsis)).coerceAtLeast(0)
-        return font.plainSubstrByWidth(text, available) + ellipsis
-    }
+    private fun clipText(text: String, maxWidth: Int): String = font.ellipsize(text, maxWidth)
 
     private fun copyButtonLabel(): Component {
         return if (copiedUntilMs > System.currentTimeMillis()) {

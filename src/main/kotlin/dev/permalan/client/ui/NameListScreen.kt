@@ -535,11 +535,7 @@ class NameListScreen(
         ) {
             val textY = top + (height - font.lineHeight) / 2
             val maxNameW = if (removeBtn != null) width - REMOVE_BTN_WIDTH - 12 else width - 8
-            val clipped = if (font.width(playerName) > maxNameW) {
-                font.plainSubstrByWidth(playerName, (maxNameW - font.width("…")).coerceAtLeast(0)) + "…"
-            } else {
-                playerName
-            }
+            val clipped = font.ellipsize(playerName, maxNameW)
             guiGraphics.drawString(font, clipped, left + 4, textY, 0xFFFFFFFF.toInt(), false)
 
             if (removeBtn != null) {

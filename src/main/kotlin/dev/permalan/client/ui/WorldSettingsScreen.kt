@@ -201,8 +201,10 @@ class WorldSettingsScreen(
 
         val status = statusMessage
         if (status != null) {
-            MultiLineLabel.create(font, columnWidth(), 2, colored(status, statusColor))
-                .drawCentered(guiGraphics, centerX, height - FOOTER_HEIGHT + 1, LINE_HEIGHT)
+            val labelWidth = columnWidth()
+            statusLabel.get(status, statusColor, labelWidth) {
+                MultiLineLabel.create(font, labelWidth, 2, colored(status, statusColor))
+            }.drawCentered(guiGraphics, centerX, height - FOOTER_HEIGHT + 1, LINE_HEIGHT)
         }
     }
 
@@ -291,12 +293,9 @@ class WorldSettingsScreen(
         // Non-premium warning, wrapped to the column width (never overflows the screen).
         val warning = DrawWidget(columnWidth, WARNING_HEIGHT) { g, x, y, w, _ ->
             if (!draft.onlineMode) {
-                MultiLineLabel.create(
-                    font,
-                    w,
-                    2,
-                    colored(Component.translatable("permalan.settings.online_mode.warning"), COLOR_WARN),
-                ).drawCentered(g, x + w / 2, y, LINE_HEIGHT)
+                warningLabel.get(onlineModeWarning, COLOR_WARN, w) {
+                    MultiLineLabel.create(font, w, 2, colored(onlineModeWarning, COLOR_WARN))
+                }.drawCentered(g, x + w / 2, y, LINE_HEIGHT)
             }
         }
         rows.add(listOf(Cell(warning, 1)))
@@ -1074,6 +1073,11 @@ class WorldSettingsScreen(
             layout.setY(rectangle.top() + topOffset)
         }
     }
+
+    // Wrapped once per text/width change instead of every frame.
+    private val statusLabel = CachedLabel()
+    private val warningLabel = CachedLabel()
+    private val onlineModeWarning: Component = Component.translatable("permalan.settings.online_mode.warning")
 
     private companion object {
         private const val COLUMN_WIDTH = 360

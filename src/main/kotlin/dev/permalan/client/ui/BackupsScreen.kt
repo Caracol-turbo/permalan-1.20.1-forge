@@ -368,12 +368,7 @@ class BackupsScreen(
         else -> Component.translatable("permalan.backups.expires", daysLeft).string to COLOR_EXPIRES
     }
 
-    private fun fit(text: String, maxWidth: Int): String =
-        if (font.width(text) <= maxWidth) {
-            text
-        } else {
-            font.plainSubstrByWidth(text, (maxWidth - font.width("…")).coerceAtLeast(0)) + "…"
-        }
+    private fun fit(text: String, maxWidth: Int): String = font.ellipsize(text, maxWidth)
 
     // ---- List and rows ----
 

@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.client.ui.CachedLabel
 import dev.permalan.compat.show
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
@@ -83,9 +84,12 @@ class HandoffScreen(
         val lineHeight = font.lineHeight + 2
 
         guiGraphics.drawCenteredString(font, title, centerX, maxOf(20, centerY - 46), COLOR_NORMAL)
-        MultiLineLabel.create(font, colored(status, statusColor), MAX_TEXT_WIDTH)
-            .drawCentered(guiGraphics, centerX, centerY - 18, lineHeight)
+        statusLabel.get(status, statusColor, MAX_TEXT_WIDTH) {
+            MultiLineLabel.create(font, colored(status, statusColor), MAX_TEXT_WIDTH)
+        }.drawCentered(guiGraphics, centerX, centerY - 18, lineHeight)
     }
+
+    private val statusLabel = CachedLabel()
 
     private fun startElection() {
         if (phase == Phase.RUNNING) return

@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.client.ui.ellipsize
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.AbstractButton
@@ -91,10 +92,7 @@ class ProviderCard(
             if (font.width(cons) <= remaining) {
                 g.drawString(font, cons, consX, line2Y, consColor, true)
             } else {
-                val ellipsis = "…"
-                val avail = (remaining - font.width(ellipsis)).coerceAtLeast(0)
-                val truncated = font.plainSubstrByWidth(cons.string, avail) + ellipsis
-                g.drawString(font, truncated, consX, line2Y, consColor, true)
+                g.drawString(font, font.ellipsize(cons.string, remaining), consX, line2Y, consColor, true)
             }
         }
     }

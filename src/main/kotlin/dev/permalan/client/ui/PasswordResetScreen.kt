@@ -81,10 +81,13 @@ class PasswordResetScreen(
 
         val status = statusMessage
         if (status != null) {
-            MultiLineLabel.create(font, colored(status, statusColor), COLUMN_WIDTH)
-                .drawCentered(guiGraphics, centerX, listBottom + 3, font.lineHeight + 1)
+            statusLabel.get(status, statusColor, COLUMN_WIDTH) {
+                MultiLineLabel.create(font, colored(status, statusColor), COLUMN_WIDTH)
+            }.drawCentered(guiGraphics, centerX, listBottom + 3, font.lineHeight + 1)
         }
     }
+
+    private val statusLabel = CachedLabel()
 
     override fun onClose() {
         Minecraft.getInstance().show(parent)
@@ -198,11 +201,7 @@ class PasswordResetScreen(
         ) {
             val textY = top + (height - font.lineHeight) / 2
             val maxNameW = width - RESET_BTN_WIDTH - 12
-            val clipped = if (font.width(playerName) > maxNameW) {
-                font.plainSubstrByWidth(playerName, (maxNameW - font.width("…")).coerceAtLeast(0)) + "…"
-            } else {
-                playerName
-            }
+            val clipped = font.ellipsize(playerName, maxNameW)
             guiGraphics.drawString(font, clipped, left + 4, textY, 0xFFFFFFFF.toInt(), false)
 
             resetBtn.x = left + width - RESET_BTN_WIDTH - 2

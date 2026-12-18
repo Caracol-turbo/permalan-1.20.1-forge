@@ -142,9 +142,14 @@ class PasswordScreen(
             }
         }
 
-        MultiLineLabel.create(font, colored(Component.translatable("permalan.auth.note"), 0xFFAAAAAA.toInt()), BOX_WIDTH + 80)
-            .drawCentered(guiGraphics, centerX, noteY, font.lineHeight + 1)
+        noteLabel.get(note, noteColor, BOX_WIDTH + 80) {
+            MultiLineLabel.create(font, colored(note, noteColor), BOX_WIDTH + 80)
+        }.drawCentered(guiGraphics, centerX, noteY, font.lineHeight + 1)
     }
+
+    private val noteLabel = CachedLabel()
+    private val note: Component = Component.translatable("permalan.auth.note")
+    private val noteColor = 0xFFAAAAAA.toInt()
 
     override fun onClose() {
         finish(null)

@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.client.ui.ellipsize
 import dev.permalan.compat.setShown
 import dev.permalan.compat.openLink
 import dev.permalan.compat.chatMessage
@@ -163,14 +164,7 @@ class ConnectedCloudCard(
         g.drawString(font, worldCount, x + width - 6 - font.width(worldCount), y + 6, 0xFFA0A0A0.toInt(), true)
 
         val maxLine2Width = width - 12
-        val text = worldsLine.string
-        val shown = if (font.width(text) <= maxLine2Width) {
-            text
-        } else {
-            val ellipsis = "…"
-            val avail = (maxLine2Width - font.width(ellipsis)).coerceAtLeast(0)
-            font.plainSubstrByWidth(text, avail) + ellipsis
-        }
+        val shown = font.ellipsize(worldsLine.string, maxLine2Width)
         g.drawString(font, shown, x + 6, y + 17, 0xFFA0A0A0.toInt(), true)
     }
 }
