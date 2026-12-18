@@ -32,7 +32,8 @@ public abstract class EditServerScreenMixin extends net.minecraft.client.gui.scr
     private void permalan$acceptInvite(CallbackInfo ci) {
         if (ipEdit != null) ServerListBridge.stripBeforeInvite(ipEdit);
         if (addButton != null && ipEdit != null && ServerListBridge.isPermaLan(ipEdit.getValue())) {
-            addButton.active = nameEdit == null || !nameEdit.getValue().isBlank();
+            // A blank name is fine: onAdd fills it from the invite (newer versions start the name empty)
+            addButton.active = true;
         }
     }
 

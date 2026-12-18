@@ -303,7 +303,7 @@
   "permalan.mods.continue": "Continue anyway",
   "permalan.mods.back": "Back",
   "permalan.mods.cancelled": "Cancelled: your mods do not match the world.",
-  "permalan.mods.remove.button": "Remove these mods from the world…",
+  "permalan.mods.remove.button": "Remove these mods…",
   "permalan.mods.remove.step1.title": "Remove these mods from the world?",
   "permalan.mods.remove.step1.body": "You will remove from the world: %s. After that, nobody will need them to join.",
   "permalan.mods.remove.step2.title": "Things will be deleted forever",

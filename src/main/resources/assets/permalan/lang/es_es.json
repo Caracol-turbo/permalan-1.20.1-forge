@@ -303,7 +303,7 @@
   "permalan.mods.continue": "Continuar igualmente",
   "permalan.mods.back": "Volver",
   "permalan.mods.cancelled": "Cancelado: tus mods no coinciden con los del mundo.",
-  "permalan.mods.remove.button": "Quitar estos mods del mundo…",
+  "permalan.mods.remove.button": "Quitar estos mods…",
   "permalan.mods.remove.step1.title": "¿Quitar estos mods del mundo?",
   "permalan.mods.remove.step1.body": "Vas a quitar del mundo: %s. Después, nadie los necesitará para entrar.",
   "permalan.mods.remove.step2.title": "Se borrarán cosas para siempre",
