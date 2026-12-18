@@ -1,6 +1,9 @@
 package dev.permalan.skins
 
 import com.google.gson.JsonParser
+import dev.permalan.util.arr
+import dev.permalan.util.obj
+import dev.permalan.util.str
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -64,7 +67,7 @@ class SkinFetcher(
             .GET()
             .build()
         val profile = getJson(profileReq) ?: return null
-        val id = profile.get("id")?.takeIf { it.isJsonPrimitive }?.asString ?: return null
+        val id = profile.str("id") ?: return null
 
         val sessionReq = HttpRequest.newBuilder(
             URI.create("${sessionApi.trimEnd('/')}/session/minecraft/profile/$id"),
@@ -74,16 +77,12 @@ class SkinFetcher(
             .build()
         val session = getJson(sessionReq) ?: return null
 
-        val texturesValue = session.get("properties")
-            ?.takeIf { it.isJsonArray }
-            ?.asJsonArray
+        val texturesValue = session.arr("properties")
             ?.firstOrNull { el ->
-                el.isJsonObject && el.asJsonObject.get("name")?.takeIf { it.isJsonPrimitive }?.asString == "textures"
+                el.isJsonObject && el.asJsonObject.str("name") == "textures"
             }
             ?.asJsonObject
-            ?.get("value")
-            ?.takeIf { it.isJsonPrimitive }
-            ?.asString
+            ?.str("value")
             ?: return null
 
         val texturesJson = try {
@@ -91,20 +90,12 @@ class SkinFetcher(
         } catch (e: RuntimeException) {
             throw SkinFetchException(ERROR_NETWORK)
         }
-        val skinObj = texturesJson.get("textures")
-            ?.takeIf { it.isJsonObject }
-            ?.asJsonObject
-            ?.get("SKIN")
-            ?.takeIf { it.isJsonObject }
-            ?.asJsonObject
+        val skinObj = texturesJson.obj("textures")
+            ?.obj("SKIN")
             ?: return null
-        val url = skinObj.get("url")?.takeIf { it.isJsonPrimitive }?.asString ?: return null
-        val model = skinObj.get("metadata")
-            ?.takeIf { it.isJsonObject }
-            ?.asJsonObject
-            ?.get("model")
-            ?.takeIf { it.isJsonPrimitive }
-            ?.asString
+        val url = skinObj.str("url") ?: return null
+        val model = skinObj.obj("metadata")
+            ?.str("model")
             ?.takeIf { it == "slim" }
             ?: "classic"
 

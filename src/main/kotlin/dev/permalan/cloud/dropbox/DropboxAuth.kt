@@ -2,6 +2,8 @@ package dev.permalan.cloud.dropbox
 
 import com.google.gson.JsonParser
 import com.sun.net.httpserver.HttpServer
+import dev.permalan.util.longLenient
+import dev.permalan.util.strLenient
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.URLDecoder
@@ -120,10 +122,10 @@ private fun requestTokens(http: HttpClient, oauthBase: String, form: Map<String,
     } catch (e: Exception) {
         throw IOException("Dropbox token response was not a JSON object", e)
     }
-    val accessToken = json.get("access_token")?.takeIf { !it.isJsonNull }?.asString
+    val accessToken = json.strLenient("access_token")
         ?: throw IOException("Dropbox token response missing access_token")
-    val refreshToken = json.get("refresh_token")?.takeIf { !it.isJsonNull }?.asString
-    val expiresIn = json.get("expires_in")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+    val refreshToken = json.strLenient("refresh_token")
+    val expiresIn = json.longLenient("expires_in") ?: 0L
     return Tokens(accessToken, refreshToken, expiresIn)
 }
 

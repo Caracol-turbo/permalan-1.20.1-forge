@@ -7,6 +7,10 @@ import dev.permalan.cloud.Quota
 import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.Versioned
+import dev.permalan.util.boolLenient
+import dev.permalan.util.longLenient
+import dev.permalan.util.obj
+import dev.permalan.util.strLenient
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.URI
@@ -502,17 +506,17 @@ class DropboxBackend(
             page.getAsJsonArray("entries")?.forEach { element ->
                 if (!element.isJsonObject) return@forEach
                 val entry = element.asJsonObject
-                if (entry.get(".tag")?.takeIf { !it.isJsonNull }?.asString != "file") return@forEach
-                val display = entry.get("path_display")?.takeIf { !it.isJsonNull }?.asString
-                    ?: entry.get("path_lower")?.takeIf { !it.isJsonNull }?.asString
+                if (entry.strLenient(".tag") != "file") return@forEach
+                val display = entry.strLenient("path_display")
+                    ?: entry.strLenient("path_lower")
                     ?: return@forEach
-                val size = entry.get("size")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
-                val rev = entry.get("rev")?.takeIf { !it.isJsonNull }?.asString ?: ""
+                val size = entry.longLenient("size") ?: 0L
+                val rev = entry.strLenient("rev") ?: ""
                 result.add(RemoteFile(display.trimStart('/'), size, rev))
             }
-            val hasMore = page.get("has_more")?.takeIf { !it.isJsonNull }?.asBoolean ?: false
+            val hasMore = page.boolLenient("has_more") ?: false
             if (!hasMore) break
-            val cursor = page.get("cursor")?.takeIf { !it.isJsonNull }?.asString ?: break
+            val cursor = page.strLenient("cursor") ?: break
             val continueBody = JsonObject().apply { addProperty("cursor", cursor) }.toString()
             response = execute(HttpResponse.BodyHandlers.ofByteArray()) { token ->
                 jsonPost("$apiRoot/2/files/list_folder/continue", continueBody, token)
@@ -544,9 +548,9 @@ class DropboxBackend(
         }
         if (response.statusCode() != 200) throw ioError("get_space_usage", response)
         val json = parseJson(response.body())
-        val used = json.get("used")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
-        val allocation = json.get("allocation")?.takeIf { it.isJsonObject }?.asJsonObject
-        val allocated = allocation?.get("allocated")?.takeIf { !it.isJsonNull }?.asLong
+        val used = json.longLenient("used") ?: 0L
+        val allocation = json.obj("allocation")
+        val allocated = allocation?.longLenient("allocated")
             ?: throw IOException("Dropbox get_space_usage: missing allocation.allocated")
         return Quota(totalBytes = allocated, usedBytes = used)
     }

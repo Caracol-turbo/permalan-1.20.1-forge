@@ -11,6 +11,11 @@ import dev.permalan.cloud.Quota
 import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.Versioned
+import dev.permalan.util.arr
+import dev.permalan.util.bool
+import dev.permalan.util.long
+import dev.permalan.util.obj
+import dev.permalan.util.str
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.URI
@@ -107,9 +112,9 @@ class GoogleScriptBackend(
         }
         return try {
             val res = call("token", emptyMap())
-            val fresh = res.get("token")?.takeIf { it.isJsonPrimitive }?.asString
+            val fresh = res.str("token")
                 ?: throw IOException("Google bridge token: missing token")
-            val expiresAt = res.get("expiresAt")?.takeIf { it.isJsonPrimitive }?.asLong
+            val expiresAt = res.long("expiresAt")
                 ?: throw IOException("Google bridge token: missing expiresAt")
             cachedToken = fresh
             cachedTokenExpiresAtMillis = expiresAt
@@ -128,7 +133,7 @@ class GoogleScriptBackend(
     private fun folderId(dir: String): String {
         folderIds[dir]?.let { return it }
         val res = call("folder", mapOf("dir" to dir))
-        val id = res.get("id")?.takeIf { it.isJsonPrimitive }?.asString
+        val id = res.str("id")
             ?: throw IOException("Google bridge folder: missing id")
         folderIds[dir] = id
         return id
@@ -138,8 +143,7 @@ class GoogleScriptBackend(
     private fun driveFileId(path: String): String {
         fileIds[path]?.let { return it }
         val res = call("locate", mapOf("paths" to listOf(path)))
-        val id = res.get("ids")?.takeIf { it.isJsonObject }?.asJsonObject
-            ?.get(path)?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+        val id = res.obj("ids")?.str(path)
             ?: throw FileNotFoundException(path)
         fileIds[path] = id
         return id
@@ -225,8 +229,7 @@ class GoogleScriptBackend(
         } catch (e: JsonParseException) {
             throw NonRetryableBridgeException("Drive upload returned non-JSON", e)
         }
-        return json.takeIf { it.isJsonObject }?.asJsonObject?.get("id")
-            ?.takeIf { it.isJsonPrimitive }?.asString
+        return json.takeIf { it.isJsonObject }?.asJsonObject?.str("id")
             ?: throw IOException("Drive upload: missing id")
     }
 
@@ -328,10 +331,9 @@ class GoogleScriptBackend(
         }
 
         val json = element.asJsonObject
-        val okElem = json.get("ok")
-        val ok = okElem != null && okElem.isJsonPrimitive && okElem.asBoolean
+        val ok = json.bool("ok") == true
         if (!ok) {
-            val error = json.get("error")?.takeIf { it.isJsonPrimitive }?.asString ?: "unknown error"
+            val error = json.str("error") ?: "unknown error"
             if (error.contains("has not been used in project") || error.contains("accessNotConfigured") ||
                 error.contains("SERVICE_DISABLED")
             ) {
@@ -358,10 +360,10 @@ class GoogleScriptBackend(
     override fun readSmall(path: String): Versioned? {
         flushRegistrations()
         val res = call("read", mapOf("path" to path))
-        if (res.get("absent")?.takeIf { it.isJsonPrimitive }?.asBoolean == true) return null
-        val dataB64 = res.get("data")?.takeIf { it.isJsonPrimitive }?.asString
+        if (res.bool("absent") == true) return null
+        val dataB64 = res.str("data")
             ?: throw IOException("Google bridge read: missing data")
-        val etag = res.get("etag")?.takeIf { it.isJsonPrimitive }?.asString
+        val etag = res.str("etag")
             ?: throw IOException("Google bridge read: missing etag")
         return Versioned(decodeBase64(dataB64), etag)
     }
@@ -370,11 +372,11 @@ class GoogleScriptBackend(
         flushRegistrations()
         val dataB64 = Base64.getEncoder().encodeToString(bytes)
         val res = call("cas", mapOf("path" to path, "data" to dataB64, "expected" to expectedEtag))
-        if (res.get("conflict")?.takeIf { it.isJsonPrimitive }?.asBoolean == true) {
-            val current = res.get("current")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+        if (res.bool("conflict") == true) {
+            val current = res.str("current")
             return CasResult.Conflict(current)
         }
-        val etag = res.get("etag")?.takeIf { it.isJsonPrimitive }?.asString
+        val etag = res.str("etag")
             ?: throw IOException("Google bridge cas: missing etag")
         return CasResult.Ok(etag)
     }
@@ -423,9 +425,7 @@ class GoogleScriptBackend(
         if (length <= 0) return ByteArray(0)
         if (accessToken() == null) {
             val res = call("get", mapOf("path" to path, "offset" to offset, "length" to length))
-            val dataB64 = res.get("data")?.takeIf { it.isJsonPrimitive }?.asString
-                ?: throw IOException("Google bridge get: missing data")
-            return decodeBase64(dataB64)
+            return bridgeGetData(res)
         }
         val id = driveFileId(path)
         val resp = driveMedia(id, "bytes=$offset-${offset + length - 1L}")
@@ -453,9 +453,7 @@ class GoogleScriptBackend(
                 return resp.body
             }
             val res = call("get", mapOf("path" to path))
-            val dataB64 = res.get("data")?.takeIf { it.isJsonPrimitive }?.asString
-                ?: throw IOException("Google bridge get: missing data")
-            return decodeBase64(dataB64)
+            return bridgeGetData(res)
         }
         val out = ByteArray(Math.toIntExact(size))
         val slices = (0 until size step DOWNLOAD_SLICE.toLong()).toList()
@@ -517,14 +515,14 @@ class GoogleScriptBackend(
     override fun list(prefix: String): List<RemoteFile> {
         flushRegistrations()
         val res = call("list", mapOf("prefix" to prefix))
-        val array = res.get("files")?.takeIf { it.isJsonArray }?.asJsonArray ?: return emptyList()
+        val array = res.arr("files") ?: return emptyList()
         val out = ArrayList<RemoteFile>(array.size())
         for (element in array) {
             if (!element.isJsonObject) continue
             val obj = element.asJsonObject
-            val path = obj.get("path")?.takeIf { it.isJsonPrimitive }?.asString ?: continue
-            val size = obj.get("size")?.takeIf { it.isJsonPrimitive }?.asLong ?: 0L
-            val etag = obj.get("etag")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
+            val path = obj.str("path") ?: continue
+            val size = obj.long("size") ?: 0L
+            val etag = obj.str("etag") ?: ""
             out.add(RemoteFile(path, size, etag))
         }
         return out
@@ -551,9 +549,9 @@ class GoogleScriptBackend(
             for (element in files) {
                 if (!element.isJsonObject) continue
                 val obj = element.asJsonObject
-                val name = obj.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: continue
-                val size = obj.get("size")?.takeIf { it.isJsonPrimitive }?.asString?.toLongOrNull() ?: 0L
-                val version = obj.get("version")?.takeIf { it.isJsonPrimitive }?.asLong ?: 0L
+                val name = obj.str("name") ?: continue
+                val size = obj.str("size")?.toLongOrNull() ?: 0L
+                val version = obj.long("version") ?: 0L
                 out.add(RemoteFile(path = dir + "/" + name, size = size, etag = "dv$version"))
             }
             out
@@ -584,8 +582,7 @@ class GoogleScriptBackend(
                         } catch (e: JsonParseException) {
                             throw NonRetryableBridgeException("Drive list returned non-JSON", e)
                         }
-                        parsed.takeIf { it.isJsonObject }?.asJsonObject
-                            ?.get("files")?.takeIf { it.isJsonArray }?.asJsonArray
+                        parsed.takeIf { it.isJsonObject }?.asJsonObject?.arr("files")
                             ?: throw NonRetryableBridgeException("Drive list: missing files")
                     }
                     status == 401 -> throw DriveUnauthorizedException("Drive list HTTP $status")
@@ -612,9 +609,9 @@ class GoogleScriptBackend(
 
     override fun quota(): Quota {
         val res = call("ping", emptyMap())
-        val total = res.get("total")?.takeIf { it.isJsonPrimitive }?.asLong
+        val total = res.long("total")
             ?: throw IOException("Google bridge ping: missing total")
-        val used = res.get("used")?.takeIf { it.isJsonPrimitive }?.asLong
+        val used = res.long("used")
             ?: throw IOException("Google bridge ping: missing used")
         return Quota(totalBytes = total, usedBytes = used)
     }
@@ -626,7 +623,7 @@ class GoogleScriptBackend(
                 val localBefore = System.currentTimeMillis()
                 val res = call("ping", emptyMap())
                 val localAfter = System.currentTimeMillis()
-                val serverTime = res.get("time")?.takeIf { it.isJsonPrimitive }?.asLong
+                val serverTime = res.long("time")
                     ?: throw IOException("Google bridge ping: missing time")
                 skewMillis = serverTime - (localBefore + localAfter) / 2L
                 lastPingLocalMillis = localAfter
@@ -635,6 +632,10 @@ class GoogleScriptBackend(
             return System.currentTimeMillis() + skewMillis
         }
     }
+
+    /** Decoded base64 `data` field of a bridge `get` response. */
+    private fun bridgeGetData(res: JsonObject): ByteArray =
+        decodeBase64(res.str("data") ?: throw IOException("Google bridge get: missing data"))
 
     private fun decodeBase64(data: String): ByteArray = try {
         Base64.getDecoder().decode(data)
