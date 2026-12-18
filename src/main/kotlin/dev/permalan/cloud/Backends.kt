@@ -23,4 +23,19 @@ object Backends {
                 else -> throw IllegalArgumentException("Unknown cloud provider: ${account.provider}")
             }
         }
+
+    private val worlds = java.util.concurrent.ConcurrentHashMap<String, StripedBackend>()
+
+    /**
+     * The storage of world [cloudId] whose main cloud is [account]: packs may also live on the
+     * extra clouds listed in its `volumes.json`. One instance per world for the whole game
+     * session, so the volume list and the pack locations stay cached.
+     */
+    fun forWorld(account: CloudAccount, cloudId: String): StripedBackend =
+        worlds.computeIfAbsent("${account.provider}\u0000${account.appKey}\u0000${account.refreshToken}\u0000$cloudId") {
+            StripedBackend(create(account), cloudId, ::openVolume)
+        }
+
+    private fun openVolume(spec: VolumeSpec): StorageBackend =
+        create(CloudAccount("volume-${spec.id}", spec.provider, spec.appKey, spec.refreshToken, spec.label, 0L))
 }

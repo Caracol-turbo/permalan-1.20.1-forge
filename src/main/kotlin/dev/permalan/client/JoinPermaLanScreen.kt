@@ -538,7 +538,9 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val store = PermaLanClient.store
         val account = store.addAccount(invite.provider, invite.appKey, invite.refreshToken, label)
         store.rememberGuestWorld(invite.cloudId, account.id)
-        val backend = Backends.create(account)
+        val backend = Backends.forWorld(account, invite.cloudId)
+        // volumes.json is read while the lease and server time are fetched, not after.
+        java.util.concurrent.CompletableFuture.runAsync { runCatching { backend.preload() } }
         val self = Holder(mc.user.profileId.toString(), mc.user.name)
         val leaseManager = LeaseManager(backend, "worlds/${invite.cloudId}/lease.json", self)
 

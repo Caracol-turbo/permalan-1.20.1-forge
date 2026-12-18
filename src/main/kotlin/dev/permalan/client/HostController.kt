@@ -159,7 +159,7 @@ object HostController {
         account: dev.permalan.config.CloudAccount,
     ): HostStart {
         val mc = Minecraft.getInstance()
-        val backend = Backends.create(account)
+        val backend = Backends.forWorld(account, cloudId)
         val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)
         val worldDir = (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT)
         val self = Holder(mc.user.profileId.toString(), mc.user.name)

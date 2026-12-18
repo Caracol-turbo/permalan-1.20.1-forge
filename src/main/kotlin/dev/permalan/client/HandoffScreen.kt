@@ -111,7 +111,7 @@ class HandoffScreen(
                     failWithComponent(mc, myAttempt, Component.translatable("permalan.handoff.failed", "Account not found"))
                     return@Thread
                 }
-                val backend = Backends.create(account)
+                val backend = Backends.forWorld(account, activeJoin.cloudId)
                 val outcome = HandoffElection.run(
                     backend = backend,
                     cloudId = activeJoin.cloudId,
