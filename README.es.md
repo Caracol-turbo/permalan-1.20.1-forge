@@ -2,7 +2,7 @@
 
 # PermaLAN
 
-[![Minecraft 1.21.1 – 26.4.1](https://img.shields.io/badge/Minecraft-1.21.1%20%E2%80%93%2026.4.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05)
+[![Minecraft 1.21.1 – 26.4.1](https://img.shields.io/badge/Minecraft-1.21.1%20%E2%80%93%2026.4.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05) [![Discord](https://img.shields.io/badge/Discord-lex05-5865F2?logo=discord&logoColor=white)](https://discord.com/users/461604931489628164)
 
 > Un mundo de un jugador que sigue en marcha con tus amigos: lo aloja quien esté jugando y se guarda en tu propia nube.
 
@@ -154,7 +154,7 @@ Los jars de cada versión de Minecraft soportada quedan en `build/libs/<versión
 
 PermaLAN es gratuito y de código abierto. Si te ahorra pagar un servidor, puedes invitarme a un café en [Ko-fi](https://ko-fi.com/lxgnzlz05). ¡Gracias!
 
-Dudas, fallos o ideas: abre una [issue](https://github.com/Gnevoo/permalan/issues) o escríbeme por Discord: **lex05**.
+Dudas, fallos o ideas: abre una [issue](https://github.com/Gnevoo/permalan/issues) o escríbeme por Discord: [**lex05**](https://discord.com/users/461604931489628164).
 
 ## Agradecimientos
 

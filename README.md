@@ -2,7 +2,7 @@
 
 # PermaLAN
 
-[![Minecraft 1.21.1 – 26.4.1](https://img.shields.io/badge/Minecraft-1.21.1%20%E2%80%93%2026.4.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05)
+[![Minecraft 1.21.1 – 26.4.1](https://img.shields.io/badge/Minecraft-1.21.1%20%E2%80%93%2026.4.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05) [![Discord](https://img.shields.io/badge/Discord-lex05-5865F2?logo=discord&logoColor=white)](https://discord.com/users/461604931489628164)
 
 > A singleplayer world that stays online with your friends: hosted by whoever is playing, saved in your own cloud.
 
@@ -154,7 +154,7 @@ The jars for every supported Minecraft version end up in `build/libs/<version>/`
 
 PermaLAN is free and open source. If it saves you a server bill, you can buy me a coffee on [Ko-fi](https://ko-fi.com/lxgnzlz05). Thank you!
 
-Questions, bugs or ideas: open an [issue](https://github.com/Gnevoo/permalan/issues) or write to me on Discord: **lex05**.
+Questions, bugs or ideas: open an [issue](https://github.com/Gnevoo/permalan/issues) or write to me on Discord: [**lex05**](https://discord.com/users/461604931489628164).
 
 ## Acknowledgements
 
