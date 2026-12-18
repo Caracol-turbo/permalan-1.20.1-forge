@@ -170,12 +170,18 @@ class P2pHost(
             val client = dev.permalan.p2p.relay.RelayClient(
                 relayUrl = home,
                 identity = identity,
-                onDatagram = { _, data ->
-                    dev.permalan.p2p.relay.RelaySignal.decode(data)
-                        ?.let { handleSealedSignal(signalKey, it, "relay", keyPair, candidates) }
+                onDatagram = { source, data ->
+                    val sealed = dev.permalan.p2p.relay.RelaySignal.decode(data)
+                    if (sealed != null) {
+                        handleSealedSignal(signalKey, sealed, "relay", keyPair, candidates)
+                    } else {
+                        // Session traffic of a guest using the relay path.
+                        engine?.onRelayDatagram(source, data)
+                    }
                 },
                 authToken = dev.permalan.p2p.relay.RelayMap.authToken(),
             )
+            engine?.attachRelay { peer, bytes -> client.send(peer, bytes) }
             relayClient = client
             client.start()
             client
@@ -497,6 +503,12 @@ class P2pHost(
             peerCandidates = peerCandidates,
             lanPort = lanPort,
             localCandidates = localCandidates,
+            // The guest's id on our relay: the session may start there and move to a direct path.
+            relayPeer = if (relayClient != null) {
+                req.rid?.let { P2pSignal.decodeBase64(it) }?.takeIf { it.size == dev.permalan.p2p.relay.RelayFrames.KEY_SIZE }
+            } else {
+                null
+            },
         )
     }
 

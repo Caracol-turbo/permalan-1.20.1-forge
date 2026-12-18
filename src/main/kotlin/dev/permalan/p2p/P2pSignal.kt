@@ -38,6 +38,8 @@ data class ClientRequest(
     val cands: List<SignalCandidate>,
     val t: Long,
     val name: String? = null,
+    /** The guest's endpoint id on the host's relay (base64), so the host can answer there; older guests omit it. */
+    val rid: String? = null,
 )
 
 data class P2pFailReport(

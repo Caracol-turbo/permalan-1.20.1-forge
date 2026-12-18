@@ -110,6 +110,59 @@ class P2pEngine {
 
     fun punchStats(sessionId: Int): P2pPunchStats? = punchAccumulators[sessionId]?.snapshot()
 
+    // ---------------------------------------------------------------- relay path
+    //
+    // A relay (iroh relay protocol, see p2p/relay) is one more candidate path to a peer. Each relay
+    // peer gets a placeholder unresolved address, so the probe/handshake/data code treats it like
+    // any UDP path. A working direct path is always preferred; while on the relay, hole punching
+    // is retried now and then, and a direct path that goes silent falls back to the relay.
+
+    /** Sends a datagram to a peer through the relay; set by the P2P host or client owning the relay connection. */
+    @Volatile
+    private var relaySender: ((peerId: ByteArray, bytes: ByteArray) -> Boolean)? = null
+    private val relayAddrByPeer = ConcurrentHashMap<String, InetSocketAddress>()
+    private val relayPeerByAddr = ConcurrentHashMap<InetSocketAddress, ByteArray>()
+    private val nextRelayPort = AtomicInteger(1)
+
+    fun attachRelay(sender: (peerId: ByteArray, bytes: ByteArray) -> Boolean) {
+        relaySender = sender
+    }
+
+    /** A datagram that arrived from [peerId] through the relay. */
+    fun onRelayDatagram(peerId: ByteArray, bytes: ByteArray) {
+        val addr = relayAddress(peerId)
+        enqueueCommand {
+            val nowNs = System.nanoTime()
+            handleDatagram(bytes, addr, nowNs, nowNs / 1_000_000L)
+        }
+    }
+
+    private fun relayAddress(peerId: ByteArray): InetSocketAddress =
+        relayAddrByPeer.computeIfAbsent(peerId.joinToString("") { "%02x".format(it) }) {
+            InetSocketAddress.createUnresolved(RELAY_HOST, nextRelayPort.getAndIncrement() and 0xffff)
+                .also { relayPeerByAddr[it] = peerId.copyOf() }
+        }
+
+    private fun isRelay(addr: InetSocketAddress?): Boolean =
+        addr != null && addr.isUnresolved && addr.hostString == RELAY_HOST
+
+    private fun withRelay(resolved: List<ResolvedCandidate>, relayPeer: ByteArray?): List<ResolvedCandidate> =
+        if (relayPeer == null) resolved else resolved + ResolvedCandidate(RELAY_KIND, relayAddress(relayPeer))
+
+    /** Makes [path] the session's path (logging moves between direct and relay). */
+    private fun switchPath(session: SessionState, path: InetSocketAddress, kind: String, nowMs: Long) {
+        val wasRelay = isRelay(session.peerAddress)
+        session.peerAddress = path
+        session.pathKind = kind
+        session.lastFromPeerMs = nowMs
+        if (wasRelay && !isRelay(path)) {
+            PermaLan.LOG.info("P2P session {}: moved from the relay to a direct path ({})", session.sessionId, kind)
+        } else if (!wasRelay && isRelay(path)) {
+            PermaLan.LOG.info("P2P session {}: direct path silent, using the relay", session.sessionId)
+        }
+        refreshStats()
+    }
+
     fun addHostSession(
         sessionId: Int,
         peerName: String,
@@ -119,8 +172,9 @@ class P2pEngine {
         peerCandidates: List<Candidate>,
         lanPort: Int,
         localCandidates: List<Candidate> = emptyList(),
+        relayPeer: ByteArray? = null,
     ) {
-        val resolved = resolveCandidates(peerCandidates)
+        val resolved = withRelay(resolveCandidates(peerCandidates), relayPeer)
         val localKinds = localCandidates.map { it.kind }.distinct()
         val tokenCopy = token.copyOf()
         val pubCopy = expectedClientPub.copyOf()
@@ -156,8 +210,9 @@ class P2pEngine {
         peerCandidates: List<Candidate>,
         onConnected: (Boolean) -> Unit,
         localCandidates: List<Candidate> = emptyList(),
+        relayPeer: ByteArray? = null,
     ) {
-        val resolved = resolveCandidates(peerCandidates)
+        val resolved = withRelay(resolveCandidates(peerCandidates), relayPeer)
         val localKinds = localCandidates.map { it.kind }.distinct()
         val tokenCopy = token.copyOf()
         val punch = PunchAccumulator()
@@ -333,6 +388,8 @@ class P2pEngine {
                 }
             }
         }
+        // A valid packet over the path in use keeps it alive (see the direct-path silence check).
+        if (session.lastValidPacketMs == nowMs && sender == session.peerAddress) session.lastFromPeerMs = nowMs
     }
 
     private fun handleProbe(
@@ -358,6 +415,9 @@ class P2pEngine {
             session.pathConfirmed = true
             session.pathKind = matchCandidateKind(session.candidates, sender)
             refreshStats()
+        } else if (isRelay(session.peerAddress) && !isRelay(sender)) {
+            // The peer reached us directly: its NAT lets our answers back on that path.
+            switchPath(session, sender, matchCandidateKind(session.candidates, sender), nowMs)
         }
     }
 
@@ -389,6 +449,11 @@ class P2pEngine {
                 session.bestRttNs = rttNs
             }
             refreshStats()
+        } else if (isRelay(session.peerAddress) && !isRelay(sender)) {
+            if (rttNs != Long.MAX_VALUE) session.bestRttNs = rttNs
+            switchPath(session, sender, candKind, nowMs)
+        } else if (isRelay(sender) && !isRelay(session.peerAddress)) {
+            // A direct path is in use: the relay only stays as the fallback.
         } else if (rttNs != Long.MAX_VALUE) {
             if (sender == session.peerAddress) {
                 if (session.bestRttNs == Long.MAX_VALUE || rttNs < session.bestRttNs) {
@@ -567,12 +632,20 @@ class P2pEngine {
             val punchAge = nowMs - session.createdAtMs
             val punchFor = if (session.isClient) CLIENT_PUNCH_DURATION_MS else HOST_PUNCH_DURATION_MS
             val punchEvery = if (punchAge < PUNCH_FAST_PHASE_MS) PUNCH_INTERVAL_MS else PUNCH_SLOW_INTERVAL_MS
-            if (!session.pathConfirmed &&
-                punchAge < punchFor &&
+            val onRelay = isRelay(session.peerAddress)
+            if (onRelay && punchAge >= punchFor && nowMs >= session.nextRepunchMs) {
+                // On the relay: try the direct candidates again for a few seconds now and then.
+                session.repunchUntilMs = nowMs + REPUNCH_WINDOW_MS
+                session.nextRepunchMs = nowMs + REPUNCH_INTERVAL_MS
+            }
+            if ((!session.pathConfirmed || onRelay) &&
+                (punchAge < punchFor || nowMs < session.repunchUntilMs) &&
                 nowMs - session.lastPunchSentMs >= punchEvery
             ) {
                 session.lastPunchSentMs = nowMs
                 for (cand in session.candidates) {
+                    // Once on the relay there is no need to probe it; only the direct candidates.
+                    if (session.pathConfirmed && isRelay(cand.address)) continue
                     val counter = session.nextProbeCounter++
                     val mac = Crypto.probeMac(session.token, FrameType.PROBE, session.sessionId, counter)
                     val probe = Frames.encode(Frame.Probe(session.sessionId, counter, mac))
@@ -591,16 +664,36 @@ class P2pEngine {
             }
 
             val peer = session.peerAddress
-            if (peer != null && session.handshakeDone && nowMs - session.lastKeepaliveSentMs >= KEEPALIVE_INTERVAL_MS) {
+            val relayCandidate = session.candidates.firstOrNull { isRelay(it.address) }
+            if (relayCandidate != null && peer != null && !isRelay(peer) && session.handshakeDone &&
+                nowMs - session.lastFromPeerMs >= DIRECT_SILENCE_MS
+            ) {
+                // The direct path went quiet (both sides send keepalives every 2 s on it): fall back
+                // to the relay at once, and punch again soon.
+                switchPath(session, relayCandidate.address, RELAY_KIND, nowMs)
+                session.nextRepunchMs = nowMs + REPUNCH_AFTER_FALLBACK_MS
+            }
+            val keepaliveEvery =
+                if (relayCandidate != null && peer != null && !isRelay(peer)) DIRECT_KEEPALIVE_WITH_RELAY_MS else KEEPALIVE_INTERVAL_MS
+            if (peer != null && session.handshakeDone && nowMs - session.lastKeepaliveSentMs >= keepaliveEvery) {
                 session.lastKeepaliveSentMs = nowMs
                 sendUdp(session, Frames.encode(Frame.Keepalive(session.sessionId)), peer)
             }
 
+            flushRelay(session, nowNs)
             tickStreams(session, nowMs)
         }
     }
 
     private fun tickStreams(session: SessionState, nowMs: Long) {
+        // A smaller send window over the relay keeps KCP from queueing far more than it can carry.
+        val sendWindow = if (isRelay(session.peerAddress)) RELAY_SEND_WINDOW else DEFAULT_SEND_WINDOW
+        for (stream in session.streams.values) {
+            if (stream.sendWindow != sendWindow) {
+                stream.kcp.wndsize(sendWindow, DEFAULT_SEND_WINDOW)
+                stream.sendWindow = sendWindow
+            }
+        }
         val streamIter = session.streams.entries.iterator()
         while (streamIter.hasNext()) {
             val stream = streamIter.next().value
@@ -804,12 +897,34 @@ class P2pEngine {
     }
 
     private fun sendUdp(session: SessionState, bytes: ByteArray, target: InetSocketAddress) {
+        if (isRelay(target)) {
+            // Public relays throttle a client above ~128 KB/s by slowing down (not dropping): pace
+            // our sends below that instead of overflowing the relay queue.
+            if (session.relayQueue.size >= RELAY_QUEUE_MAX) return
+            session.relayQueue.addLast(target to bytes)
+            flushRelay(session, System.nanoTime())
+            return
+        }
         try {
             val sent = channel.send(ByteBuffer.wrap(bytes), target)
             if (sent > 0) {
                 session.bytesOut += sent
             }
         } catch (_: Exception) {
+        }
+    }
+
+    /** Sends queued relay packets as the token bucket ([RELAY_RATE_BYTES_PER_SEC]) allows. */
+    private fun flushRelay(session: SessionState, nowNs: Long) {
+        if (session.relayQueue.isEmpty()) return
+        val elapsed = (nowNs - session.relayTokensAtNs).coerceAtLeast(0L)
+        session.relayTokensAtNs = nowNs
+        session.relayTokens = minOf(RELAY_BURST_BYTES.toDouble(), session.relayTokens + elapsed * RELAY_RATE_BYTES_PER_SEC / 1e9)
+        while (session.relayQueue.isNotEmpty() && session.relayTokens >= session.relayQueue.first().second.size) {
+            val (target, bytes) = session.relayQueue.removeFirst()
+            session.relayTokens -= bytes.size
+            val peer = relayPeerByAddr[target] ?: continue
+            if (relaySender?.invoke(peer, bytes) == true) session.bytesOut += bytes.size
         }
     }
 
@@ -856,6 +971,7 @@ class P2pEngine {
     }
 
     private fun matchCandidateKind(candidates: List<ResolvedCandidate>, sender: InetSocketAddress): String {
+        if (isRelay(sender)) return RELAY_KIND
         for (c in candidates) {
             if (c.address.port == sender.port && c.address.address == sender.address) {
                 return c.kind
@@ -922,6 +1038,15 @@ class P2pEngine {
         var lastPunchSentMs: Long = 0L
         var lastHelloSentMs: Long = 0L
         var lastKeepaliveSentMs: Long = 0L
+        /** Last valid packet over the path in use (detects a silent direct path). */
+        var lastFromPeerMs: Long = 0L
+        /** While on the relay: punch the direct candidates until this time, next window at [nextRepunchMs]. */
+        var repunchUntilMs: Long = 0L
+        var nextRepunchMs: Long = 0L
+        /** Packets waiting for the relay pacer, and its token bucket. */
+        val relayQueue = ArrayDeque<Pair<InetSocketAddress, ByteArray>>()
+        var relayTokens: Double = RELAY_BURST_BYTES.toDouble()
+        var relayTokensAtNs: Long = System.nanoTime()
         var nextProbeCounter: Long = 1L
 
         var bytesIn: Long = 0L
@@ -961,6 +1086,8 @@ class P2pEngine {
         val outboundToTcp = LinkedBlockingQueue<ByteArray>()
         val inboundEofPushed = AtomicBoolean(false)
         val outboundEofPushed = AtomicBoolean(false)
+        /** The KCP send window in use (smaller while the session runs over the relay). */
+        var sendWindow: Int = DEFAULT_SEND_WINDOW
 
         @Volatile
         var socket: Socket? = null
@@ -1006,6 +1133,21 @@ class P2pEngine {
         private const val PRE_HANDSHAKE_TIMEOUT_MS = 75_000L
         private const val HELLO_RETRY_MS = 50L
         private const val KEEPALIVE_INTERVAL_MS = 15_000L
+        private const val RELAY_HOST = "relay.permalan.invalid"
+        private const val RELAY_KIND = "relay"
+        /** Hole punching retries while on the relay (iroh retries about every 60 s too). */
+        private const val REPUNCH_INTERVAL_MS = 60_000L
+        private const val REPUNCH_WINDOW_MS = 5_000L
+        private const val REPUNCH_AFTER_FALLBACK_MS = 5_000L
+        /** Keepalives on a direct path that has the relay as fallback, and the silence that triggers it. */
+        private const val DIRECT_KEEPALIVE_WITH_RELAY_MS = 2_000L
+        private const val DIRECT_SILENCE_MS = 6_500L
+        /** Measured on n0's public relay: it signals RateLimited from ~128 KB/s and throttles above. */
+        private const val RELAY_RATE_BYTES_PER_SEC = 100 * 1024
+        private const val RELAY_BURST_BYTES = 24 * 1024
+        private const val RELAY_QUEUE_MAX = 512
+        private const val RELAY_SEND_WINDOW = 48
+        private const val DEFAULT_SEND_WINDOW = 256
         private const val DEAD_SESSION_TIMEOUT_MS = 45_000L
         private const val CONV_DROP_DELAY_MS = 10_000L
         private const val MAX_KCP_WAIT_SND = 512

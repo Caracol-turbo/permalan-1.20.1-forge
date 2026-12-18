@@ -252,6 +252,100 @@ class P2pLoopbackTest {
         }
     }
 
+    /** Runs [body] with the public n0 EU relay enabled and ntfy off, restoring both properties after. */
+    private fun withLiveRelay(body: () -> Unit) {
+        org.junit.jupiter.api.Assumptions.assumeTrue(System.getenv("PERMALAN_LIVE_RELAY") == "1")
+        val previousRelays = System.getProperty("permalan.relays")
+        val previousNtfy = System.getProperty("permalan.ntfy.base")
+        System.setProperty("permalan.relays", "https://euc1-1.relay.n0.iroh.link")
+        System.setProperty("permalan.ntfy.base", "")
+        try {
+            body()
+        } finally {
+            if (previousRelays == null) System.clearProperty("permalan.relays") else System.setProperty("permalan.relays", previousRelays)
+            if (previousNtfy == null) System.clearProperty("permalan.ntfy.base") else System.setProperty("permalan.ntfy.base", previousNtfy)
+        }
+    }
+
+    /** Live: with no direct candidate at all (an impossible NAT), the whole session runs through the relay. */
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    fun `session runs entirely through the relay when no direct path exists`(@TempDir tempDir: Path) = withLiveRelay {
+        val backend = LocalFolderBackend(tempDir.resolve("cloud"))
+        val cloudId = "world-relay-only"
+        EchoServer().use { echo ->
+            val host = P2pHost(
+                backend = backend,
+                cloudId = cloudId,
+                lanPort = echo.port,
+                keyFile = tempDir.resolve("p2p-key"),
+                stunServers = emptyList(),
+                candidateTransform = { emptyList() },
+            )
+            val offer = host.start()!!
+            Thread.sleep(1_500)
+            val client = P2pClient(
+                backend = backend,
+                cloudId = cloudId,
+                offer = offer,
+                stunServers = emptyList(),
+                peerName = "Alex",
+                candidateTransform = { emptyList() },
+            )
+            try {
+                val localPort = client.connect(timeoutMs = 15_000L)
+                assertNotNull(localPort, "Client should connect through the relay")
+                verifyThreeStreamsEcho(localPort!!, bytesPerStream = 256 * 1024)
+                assertEquals("relay", client.stats()!!.pathKind)
+                assertEquals("relay", host.stats().single().pathKind)
+            } finally {
+                client.close()
+                host.stop()
+            }
+        }
+    }
+
+    /** Live: when a direct path works, the session ends up on it even if the relay answered first. */
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    fun `session settles on the direct path when one works`(@TempDir tempDir: Path) = withLiveRelay {
+        val backend = LocalFolderBackend(tempDir.resolve("cloud"))
+        val cloudId = "world-relay-direct"
+        EchoServer().use { echo ->
+            val host = P2pHost(
+                backend = backend,
+                cloudId = cloudId,
+                lanPort = echo.port,
+                keyFile = tempDir.resolve("p2p-key"),
+                stunServers = emptyList(),
+                includeLoopback = true,
+                candidateTransform = { cands -> cands.filter { it.endpoint.host == "127.0.0.1" } },
+            )
+            val offer = host.start()!!
+            Thread.sleep(1_500)
+            val client = P2pClient(
+                backend = backend,
+                cloudId = cloudId,
+                offer = offer,
+                stunServers = emptyList(),
+                peerName = "Alex",
+                includeLoopback = true,
+                candidateTransform = { cands -> cands.filter { it.endpoint.host == "127.0.0.1" } },
+            )
+            try {
+                val localPort = client.connect(timeoutMs = 15_000L)
+                assertNotNull(localPort)
+                val deadline = System.currentTimeMillis() + 10_000
+                while (client.stats()?.pathKind == "relay" && System.currentTimeMillis() < deadline) Thread.sleep(100)
+                assertEquals("local4", client.stats()!!.pathKind)
+                verifyThreeStreamsEcho(localPort!!, bytesPerStream = 256 * 1024)
+            } finally {
+                client.close()
+                host.stop()
+            }
+        }
+    }
+
     @Test
     @Timeout(value = 60, unit = TimeUnit.SECONDS)
     fun `lossy udp proxy dropping 10 percent delivers 3 concurrent 1MB TCP streams intact`(@TempDir tempDir: Path) {

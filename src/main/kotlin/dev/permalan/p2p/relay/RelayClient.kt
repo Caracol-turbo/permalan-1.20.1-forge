@@ -109,7 +109,7 @@ class RelayClient(
         builder.buildAsync(URI.create(wsUrl(relayUrl)), listener).whenComplete { _, error ->
             if (error != null) {
                 PermaLan.LOG.info("Relay {}: connection failed: {}", host(), error.cause?.message ?: error.message)
-                scheduler.execute { scheduleReconnect(myGeneration) }
+                runSoon { scheduleReconnect(myGeneration) }
             }
         }
         // The relay must challenge us (or confirm a header auth) promptly.
@@ -246,6 +246,16 @@ class RelayClient(
         }
     }
 
+    /** Runs [task] on the client's thread, unless the client is already closed. */
+    private fun runSoon(task: () -> Unit) {
+        if (scheduler.isShutdown) return
+        try {
+            scheduler.execute(task)
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // Closed meanwhile.
+        }
+    }
+
     private fun setState(next: State) {
         if (state == next) return
         state = next
@@ -270,7 +280,7 @@ class RelayClient(
                 val needed = buffer.position() + data.remaining()
                 if (needed > RelayFrames.MAX_FRAME_SIZE + 1024) {
                     PermaLan.LOG.warn("Relay {}: frame too large", host())
-                    scheduler.execute { dropConnection(myGeneration) }
+                    runSoon { dropConnection(myGeneration) }
                     return null
                 }
                 buffer = ByteBuffer.allocate(maxOf(needed, buffer.capacity() * 2)).put(buffer.flip())
@@ -280,20 +290,21 @@ class RelayClient(
                 buffer.flip()
                 val frame = ByteArray(buffer.remaining()).also { buffer.get(it) }
                 buffer.clear()
-                scheduler.execute { onFrame(myGeneration, frame) }
+                runSoon { onFrame(myGeneration, frame) }
             }
             webSocket.request(1)
             return null
         }
 
         override fun onClose(webSocket: WebSocket, statusCode: Int, reason: String): CompletionStage<*>? {
-            scheduler.execute { dropConnection(myGeneration) }
+            runSoon { dropConnection(myGeneration) }
             return null
         }
 
         override fun onError(webSocket: WebSocket, error: Throwable) {
+            if (state == State.CLOSED) return
             PermaLan.LOG.info("Relay {}: {}", host(), error.toString())
-            scheduler.execute { dropConnection(myGeneration) }
+            runSoon { dropConnection(myGeneration) }
         }
     }
 

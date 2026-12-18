@@ -96,6 +96,7 @@ class P2pClient(
         val ephPubRaw: ByteArray,
         val eng: P2pEngine,
         val localCandidates: List<Candidate>,
+        val relay: RelayLink?,
     )
 
     /** Signaling request already built; the cloud copy is written by [writeCloudRequest]. */
@@ -131,7 +132,11 @@ class P2pClient(
             peerCandidates.size,
             Candidates.formatKindCounts(peerCandidates),
         )
-        if (peerCandidates.isEmpty()) {
+        // Without direct candidates the host may still be reached through its relay (an impossible
+        // NAT): only give up when there is no relay either.
+        val relayUsable = hostOffer.relay != null && hostOffer.rid != null &&
+            dev.permalan.p2p.relay.RelayMap.relays().isNotEmpty()
+        if (peerCandidates.isEmpty() && !relayUsable) {
             PermaLan.LOG.info("P2P: host offer contains no candidates")
             return null
         }
@@ -157,6 +162,7 @@ class P2pClient(
             return null
         }
         engine = eng
+        val relay = openRelay(host.offer, eng)
 
         val localCandidates = gatherLocalCandidates(eng) ?: return null
 
@@ -164,7 +170,46 @@ class P2pClient(
             close()
             return null
         }
-        return ClientSession(host, clientId, token, sessionId, hello, ephPubRaw, eng, localCandidates)
+        return ClientSession(host, clientId, token, sessionId, hello, ephPubRaw, eng, localCandidates, relay)
+    }
+
+    /** Our side of the host's relay: the client, our id on it, the host's id, and when we are authenticated. */
+    private class RelayLink(
+        val client: dev.permalan.p2p.relay.RelayClient,
+        val selfId: ByteArray,
+        val hostId: ByteArray,
+        val connected: CompletableFuture<Boolean>,
+    )
+
+    /**
+     * Connects to the relay the host's offer names (when it names one and the relay is not turned
+     * off). The relay then carries the join request instantly and serves as a session path: the
+     * session starts on whichever path answers first and moves to a direct one when punching works.
+     */
+    private fun openRelay(offer: HostOffer, eng: P2pEngine): RelayLink? {
+        val relayUrl = offer.relay ?: return null
+        val hostRelayId = offer.rid?.let { P2pSignal.decodeBase64(it) } ?: return null
+        if (dev.permalan.p2p.relay.RelayMap.relays().isEmpty()) return null
+        val identity = dev.permalan.p2p.relay.RelayIdentity.generate()
+        val connected = CompletableFuture<Boolean>()
+        val client = dev.permalan.p2p.relay.RelayClient(
+            relayUrl = relayUrl,
+            identity = identity,
+            onDatagram = { source, data ->
+                // Only the host talks to us here; signaling messages are not for the client.
+                if (source.contentEquals(hostRelayId) && dev.permalan.p2p.relay.RelaySignal.decode(data) == null) {
+                    eng.onRelayDatagram(source, data)
+                }
+            },
+            onStateChange = { state ->
+                if (state == dev.permalan.p2p.relay.RelayClient.State.CONNECTED) connected.complete(true)
+            },
+            authToken = dev.permalan.p2p.relay.RelayMap.authToken(),
+        )
+        eng.attachRelay { peer, bytes -> client.send(peer, bytes) }
+        relayClient = client
+        client.start()
+        return RelayLink(client, identity.endpointId, hostRelayId, connected)
     }
 
     private fun gatherLocalCandidates(eng: P2pEngine): List<Candidate>? {
@@ -212,6 +257,7 @@ class P2pClient(
             peerCandidates = session.host.candidates,
             onConnected = { ok -> ready.complete(ok) },
             localCandidates = session.localCandidates,
+            relayPeer = session.relay?.hostId,
         )
         return ready
     }
@@ -229,6 +275,7 @@ class P2pClient(
             cands = session.localCandidates.map { SignalCandidate.from(it) },
             t = backend.serverTimeMillis(),
             name = peerName,
+            rid = session.relay?.let { P2pSignal.encodeBase64(it.selfId) },
         )
 
         val hostPubB64 = session.host.offer.pub
@@ -258,40 +305,26 @@ class P2pClient(
                 PermaLan.LOG.info("P2P: join request also sent via ntfy ({})", status)
             }, "PermaLAN-P2P-Ntfy-Send").apply { isDaemon = true }.start()
         }
-        sendViaRelay(session.host.offer, P2pSignal.encodeRequest(req), hostPubB64)
+        session.relay?.let { sendViaRelay(it, P2pSignal.encodeRequest(req), hostPubB64) }
         return PendingSignal(path, cloudRequestBytes)
     }
 
     /**
-     * Sends the join request through the host's relay when its offer names one: it arrives in
-     * milliseconds instead of waiting for the host's next cloud poll. Runs in the background; the
-     * ntfy and cloud copies go out regardless.
+     * Sends the join request through the host's relay as soon as we are authenticated there: it
+     * arrives in milliseconds instead of waiting for the host's next cloud poll. The ntfy and cloud
+     * copies go out regardless.
      */
-    private fun sendViaRelay(offer: HostOffer, requestBytes: ByteArray, hostPubB64: String) {
-        val relayUrl = offer.relay ?: return
-        val hostRelayId = offer.rid?.let { P2pSignal.decodeBase64(it) } ?: return
-        if (dev.permalan.p2p.relay.RelayMap.relays().isEmpty()) return
+    private fun sendViaRelay(link: RelayLink, requestBytes: ByteArray, hostPubB64: String) {
         val sealed = try {
             NtfySignal.seal(NtfySignal.key(cloudId, hostPubB64), requestBytes)
         } catch (e: Exception) {
             PermaLan.LOG.info("P2P: could not seal the relay request: {}", e.message)
             return
         }
-        val connected = CompletableFuture<Boolean>()
-        val client = dev.permalan.p2p.relay.RelayClient(
-            relayUrl = relayUrl,
-            identity = dev.permalan.p2p.relay.RelayIdentity.generate(),
-            onDatagram = { _, _ -> },
-            onStateChange = { state ->
-                if (state == dev.permalan.p2p.relay.RelayClient.State.CONNECTED) connected.complete(true)
-            },
-            authToken = dev.permalan.p2p.relay.RelayMap.authToken(),
-        )
-        relayClient = client
-        client.start()
-        connected.orTimeout(RELAY_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS).whenComplete { ok, _ ->
+        link.connected.orTimeout(RELAY_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS).whenComplete { ok, _ ->
             if (ok == true && !closed.get()) {
-                val sent = client.send(hostRelayId, dev.permalan.p2p.relay.RelaySignal.encode(dev.permalan.p2p.relay.RelaySignal.KIND_SIGNAL, sealed))
+                val message = dev.permalan.p2p.relay.RelaySignal.encode(dev.permalan.p2p.relay.RelaySignal.KIND_SIGNAL, sealed)
+                val sent = link.client.send(link.hostId, message)
                 PermaLan.LOG.info("P2P: join request also sent via relay ({})", if (sent) "ok" else "dropped")
             } else {
                 PermaLan.LOG.info("P2P: relay not reachable; using ntfy and the cloud only")
