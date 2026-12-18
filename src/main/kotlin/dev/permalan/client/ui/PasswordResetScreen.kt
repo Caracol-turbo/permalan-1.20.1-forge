@@ -58,7 +58,7 @@ class PasswordResetScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 8, 0xFFFFFFFF.toInt())
+        guiGraphics.drawCenteredString(font, title, centerX, 8, UiStyle.TEXT)
 
         val centerListY = (listTop + listBottom - font.lineHeight) / 2
         if (PermaLanIdentity.activeRegistry() == null) {
@@ -143,21 +143,8 @@ class PasswordResetScreen(
         height: Int,
         y: Int,
         itemHeight: Int,
-    ) : ContainerObjectSelectionList<PlayerEntry>(mc, width, height, y, itemHeight) {
-
+    ) : RowList<PlayerEntry>(mc, width, height, y, itemHeight) {
         override fun getRowWidth(): Int = COLUMN_WIDTH
-
-        //? if >=1.21.4 {
-        /*override fun scrollBarX(): Int = this.width / 2 + COLUMN_WIDTH / 2 + 6
-        *///?} else
-        override fun getScrollbarPosition(): Int = this.width / 2 + COLUMN_WIDTH / 2 + 6
-
-        fun replaceEntries(entries: List<PlayerEntry>) {
-            clearEntries()
-            for (entry in entries) {
-                addEntry(entry)
-            }
-        }
     }
 
     private inner class PlayerEntry(
@@ -202,7 +189,7 @@ class PasswordResetScreen(
             val textY = top + (height - font.lineHeight) / 2
             val maxNameW = width - RESET_BTN_WIDTH - 12
             val clipped = font.ellipsize(playerName, maxNameW)
-            guiGraphics.drawString(font, clipped, left + 4, textY, 0xFFFFFFFF.toInt(), false)
+            guiGraphics.drawString(font, clipped, left + 4, textY, UiStyle.TEXT, false)
 
             resetBtn.x = left + width - RESET_BTN_WIDTH - 2
             resetBtn.y = top + (height - ITEM_BTN_HEIGHT) / 2
@@ -217,10 +204,10 @@ class PasswordResetScreen(
     private companion object {
         private const val COLUMN_WIDTH = 300
         private const val RESET_BTN_WIDTH = 84
-        private const val BUTTON_HEIGHT = 20
+        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
         private const val ITEM_BTN_HEIGHT = 18
         private const val ITEM_HEIGHT = 22
-        private const val COLOR_INFO = 0xFFFFFFFF.toInt()
-        private const val COLOR_WARN = 0xFFFFFF55.toInt()
+        private const val COLOR_INFO = UiStyle.TEXT
+        private const val COLOR_WARN = UiStyle.WARN
     }
 }

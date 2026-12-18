@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.client.ui.UiStyle
 import dev.permalan.compat.openLink
 import com.google.gson.JsonParser
 import dev.permalan.cloud.gscript.GoogleScriptBackend
@@ -174,12 +175,12 @@ class GoogleSetupScreen(
         }
         if (text == null) {
             status = Component.translatable("permalan.setup.error.generic", missingMessage)
-            statusColor = 0xFFFF5555.toInt()
+            statusColor = UiStyle.ERROR
             return
         }
         Minecraft.getInstance().keyboardHandler.clipboard = text
         status = Component.translatable(copiedKey)
-        statusColor = 0xFFFFFFFF.toInt()
+        statusColor = UiStyle.TEXT
     }
 
     /** Maps a failed connection attempt to an actionable message instead of the raw error text. */
@@ -202,14 +203,14 @@ class GoogleSetupScreen(
         val url = urlText.trim()
         if (!GSCRIPT_URL_REGEX.matches(url)) {
             status = Component.translatable("permalan.setup.gscript.bad_url")
-            statusColor = 0xFFFF5555.toInt()
+            statusColor = UiStyle.ERROR
             return
         }
 
         val myAttempt = ++attemptId
         busy = true
         status = Component.translatable("permalan.setup.gscript.testing")
-        statusColor = 0xFFFFFFFF.toInt()
+        statusColor = UiStyle.TEXT
         rebuildWidgets()
 
         Thread({
@@ -234,7 +235,7 @@ class GoogleSetupScreen(
                     }
                     val freeGib = String.format(Locale.ROOT, "%.1f", quota.freeBytes / GIB_BYTES)
                     status = Component.translatable("permalan.setup.dropbox.connected", freeGib)
-                    statusColor = 0xFF55FF55.toInt()
+                    statusColor = UiStyle.SUCCESS
                     rebuildWidgets()
                 }
             } catch (e: Exception) {
@@ -243,7 +244,7 @@ class GoogleSetupScreen(
                     if (attemptId != myAttempt) return@execute
                     busy = false
                     status = failure
-                    statusColor = 0xFFFF5555.toInt()
+                    statusColor = UiStyle.ERROR
                     rebuildWidgets()
                 }
             }
@@ -277,7 +278,7 @@ class GoogleSetupScreen(
         attemptId++
         busy = false
         status = Component.translatable("permalan.setup.error.cancelled")
-        statusColor = 0xFFFF5555.toInt()
+        statusColor = UiStyle.ERROR
         rebuildWidgets()
     }
 

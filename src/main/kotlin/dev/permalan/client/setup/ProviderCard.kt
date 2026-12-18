@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.client.ui.UiStyle
 import dev.permalan.client.ui.ellipsize
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -8,9 +9,9 @@ import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.network.chat.Component
 
 enum class Difficulty(val key: String, val color: Int) {
-    EASY("permalan.setup.difficulty.easy", 0xFF55FF55.toInt()),
+    EASY("permalan.setup.difficulty.easy", UiStyle.SUCCESS),
     MEDIUM("permalan.setup.difficulty.medium", 0xFFFFDD55.toInt()),
-    HARD("permalan.setup.difficulty.hard", 0xFFFF5555.toInt()),
+    HARD("permalan.setup.difficulty.hard", UiStyle.ERROR),
 }
 
 class ProviderCard(
@@ -59,14 +60,14 @@ class ProviderCard(
         val outlineColor = if (!active) {
             0xFF303030.toInt()
         } else if (isHovered() || isFocused()) {
-            0xFFFFFFFF.toInt()
+            UiStyle.TEXT
         } else {
             0xFF505860.toInt()
         }
         g.renderOutline(x, y, width, height, outlineColor)
 
         val font = Minecraft.getInstance().font
-        val titleColor = if (active) 0xFFFFFFFF.toInt() else 0xFF808080.toInt()
+        val titleColor = if (active) UiStyle.TEXT else UiStyle.GRAY
         g.drawString(font, title, x + 6, y + 5, titleColor, true)
 
         val diffComp = Component.translatable(difficulty.key)
@@ -74,7 +75,7 @@ class ProviderCard(
         g.drawString(font, diffComp, diffX, y + 5, difficulty.color, true)
 
         val timeWithSep = Component.empty().append(timeText).append(" · ")
-        val timeColor = if (active) 0xFFA0A0A0.toInt() else 0xFF707070.toInt()
+        val timeColor = if (active) UiStyle.MUTED else 0xFF707070.toInt()
         g.drawString(font, timeWithSep, diffX - font.width(timeWithSep), y + 5, timeColor, true)
 
         val line2Y = y + 20

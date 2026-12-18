@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.client.ui.UiStyle
 import dev.permalan.compat.show
 import dev.permalan.compat.blitTexture
 import net.minecraft.client.Minecraft
@@ -21,11 +22,11 @@ class WizardImageViewerScreen(
 
     companion object {
         private const val MARGIN = 30
-        private const val BUTTON_HEIGHT = 20
+        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
         private const val ARROW_SIZE = 20
         private const val BACK_WIDTH = 100
-        private const val IMAGE_BORDER_COLOR = 0xFF808080.toInt()
-        private const val CAPTION_COLOR = 0xFFC0C0C0.toInt()
+        private const val IMAGE_BORDER_COLOR = UiStyle.GRAY
+        private const val CAPTION_COLOR = UiStyle.CAPTION
     }
 
     private var imageIndex: Int = if (images.isEmpty()) 0 else index.coerceIn(0, images.lastIndex)

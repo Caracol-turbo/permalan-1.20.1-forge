@@ -120,7 +120,7 @@ class BackupsScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 8, 0xFFFFFFFF.toInt())
+        guiGraphics.drawCenteredString(font, title, centerX, 8, UiStyle.TEXT)
 
         val status = statusMessage
         if (status != null) {
@@ -378,14 +378,9 @@ class BackupsScreen(
         height: Int,
         y: Int,
         itemHeight: Int,
-    ) : ContainerObjectSelectionList<BackupRow>(mc, width, height, y, itemHeight) {
+    ) : RowList<BackupRow>(mc, width, height, y, itemHeight) {
 
         override fun getRowWidth(): Int = listRowWidth
-
-        //? if >=1.21.4 {
-        /*override fun scrollBarX(): Int = this.width / 2 + listRowWidth / 2 + 6
-        *///?} else
-        override fun getScrollbarPosition(): Int = this.width / 2 + listRowWidth / 2 + 6
 
         override fun setSelected(entry: BackupRow?) {
             super.setSelected(entry)
@@ -395,10 +390,7 @@ class BackupsScreen(
 
         fun replaceRows(rows: List<BackupRow>, selectName: String?) {
             val prevScroll = scrollY
-            clearEntries()
-            for (row in rows) {
-                addEntry(row)
-            }
+            replaceEntries(rows)
             val target = if (selectName != null) {
                 children().firstOrNull { it.item.name == selectName }
             } else {
@@ -467,12 +459,12 @@ class BackupsScreen(
             val x = left + 4
             if (item.name == selectedName) {
                 // ContainerObjectSelectionList draws no selection: outline the selected row.
-                guiGraphics.fill(left - 2, top - 2, left + width + 2, top + height + 2, 0xFF808080.toInt())
+                guiGraphics.fill(left - 2, top - 2, left + width + 2, top + height + 2, UiStyle.GRAY)
                 guiGraphics.fill(left - 1, top - 1, left + width + 1, top + height + 1, 0xFF000000.toInt())
             }
 
             val text = rowText(maxWidth)
-            guiGraphics.drawString(font, text.name, x, top + 2, 0xFFFFFFFF.toInt(), false)
+            guiGraphics.drawString(font, text.name, x, top + 2, UiStyle.TEXT, false)
             guiGraphics.drawString(font, text.line2, x, top + 12, COLOR_LINE2, false)
             text.line3?.let { (line, color) ->
                 guiGraphics.drawString(font, line, x, top + 22, color, false)
@@ -500,18 +492,18 @@ class BackupsScreen(
     private companion object {
         private const val MAX_ROW_WIDTH = 368
         private const val MAX_BUTTON_WIDTH = 120
-        private const val BUTTON_HEIGHT = 20
+        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
         private const val GAP = 4
         private const val ROW_HEIGHT = 36
         private const val LIST_TOP = 40
         private const val SUBTITLE_Y = 22
-        private const val COLOR_INFO = 0xFFFFFFFF.toInt()
-        private const val COLOR_OK = 0xFF55FF55.toInt()
-        private const val COLOR_KEPT = 0xFF55FF55.toInt()
-        private const val COLOR_EXPIRES = 0xFFFFAA00.toInt()
-        private const val COLOR_ERROR = 0xFFFF5555.toInt()
-        private const val COLOR_LINE2 = 0xFFA0A0A0.toInt()
-        private const val COLOR_SUBTITLE = 0xFFA0A0A0.toInt()
+        private const val COLOR_INFO = UiStyle.TEXT
+        private const val COLOR_OK = UiStyle.SUCCESS
+        private const val COLOR_KEPT = UiStyle.SUCCESS
+        private const val COLOR_EXPIRES = UiStyle.ORANGE
+        private const val COLOR_ERROR = UiStyle.ERROR
+        private const val COLOR_LINE2 = UiStyle.MUTED
+        private const val COLOR_SUBTITLE = UiStyle.MUTED
         private val RETENTION_OPTIONS = intArrayOf(7, 15, 30, 60, 90, 0)
         private val DATE_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault())

@@ -218,7 +218,7 @@ object CloudIndicator {
         lines.add("players (${status.players.size}): $playersText" to 0xFFDDDDDD.toInt())
         status.lastError?.let { err ->
             val clipped = if (err.length > 48) err.take(47) + "…" else err
-            lines.add("err: $clipped" to 0xFFFF5555.toInt())
+            lines.add("err: $clipped" to UiStyle.ERROR)
         }
         return lines
     }

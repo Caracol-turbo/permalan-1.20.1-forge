@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.client.ui.UiStyle
 import dev.permalan.compat.show
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
@@ -40,23 +41,23 @@ abstract class StepWizardScreen(
 ) : WizardScreen(title) {
 
     companion object {
-        const val BUTTON_HEIGHT = 20
+        const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
         private const val CONTENT_MAX_WIDTH = 480
         private const val SCREEN_SIDE_MARGIN = 20
         private const val NAV_BUTTON_MAX_WIDTH = 120
         private const val MIN_IMAGE_AREA = 40
         private const val VIEW_BUTTON_WIDTH = 110
         private const val ARROW_SIZE = 20
-        private const val IMAGE_BORDER_COLOR = 0xFF808080.toInt()
-        private const val IMAGE_HOVER_BORDER_COLOR = 0xFFFFFFFF.toInt()
-        private const val CAPTION_COLOR = 0xFFC0C0C0.toInt()
+        private const val IMAGE_BORDER_COLOR = UiStyle.GRAY
+        private const val IMAGE_HOVER_BORDER_COLOR = UiStyle.TEXT
+        private const val CAPTION_COLOR = UiStyle.CAPTION
         private const val HEADER_Y = 10
         private const val TITLE_Y = 28
         private const val PANEL_MARGIN = 8
         private const val PANEL_PADDING = 10
         private const val NAV_BOTTOM_OFFSET = 28
         private const val PANEL_FILL_COLOR = 0xC0101418.toInt()
-        private const val PANEL_BORDER_COLOR = 0xFF4A4A4A.toInt()
+        private const val PANEL_BORDER_COLOR = UiStyle.PANEL_BORDER
         private val SIDE_FRACTIONS = doubleArrayOf(0.5, 0.58, 0.66)
         private const val MIN_TEXT_COLUMN = 120
         private const val COLUMN_GAP = 12
@@ -64,8 +65,8 @@ abstract class StepWizardScreen(
         private const val TEXT_LINE_SPACING = 11
         private const val BUTTON_GAP = 4
         private const val ACTION_GAP = 8
-        private const val TEXT_COLOR = 0xFFFFFFFF.toInt()
-        private const val NOTE_COLOR = 0xFFFFFF55.toInt()
+        private const val TEXT_COLOR = UiStyle.TEXT
+        private const val NOTE_COLOR = UiStyle.WARN
         private val NUMBERED_PREFIX = Regex("^\\d+\\. ")
     }
 
@@ -73,7 +74,7 @@ abstract class StepWizardScreen(
 
     protected var stepIndex = 0
     protected var status: Component? = null
-    protected var statusColor = 0xFFFFFFFF.toInt()
+    protected var statusColor = UiStyle.TEXT
     protected var warning: Component? = null
     protected var busy = false
 
@@ -155,7 +156,7 @@ abstract class StepWizardScreen(
 
             val note = step.note
             if (note != null) {
-                val nl = MultiLineLabel.create(font, colored(note, 0xFFFFFF55.toInt()), inW)
+                val nl = MultiLineLabel.create(font, colored(note, UiStyle.WARN), inW)
                 noteLabel = nl
                 noteY = y + 6
                 y = noteY + nl.lineCount * lineHeight
@@ -179,7 +180,7 @@ abstract class StepWizardScreen(
 
             val note = step.note
             if (note != null) {
-                val nl = MultiLineLabel.create(font, colored(note, 0xFFFFFF55.toInt()), inW)
+                val nl = MultiLineLabel.create(font, colored(note, UiStyle.WARN), inW)
                 noteLabel = nl
                 noteY = y + 6
                 y = noteY + nl.lineCount * lineHeight
@@ -497,16 +498,16 @@ abstract class StepWizardScreen(
         val lineHeight = font.lineHeight + 2
 
         val header = Component.translatable("permalan.setup.step_of", stepIndex + 1, steps.size)
-        guiGraphics.drawCenteredString(font, header, centerX, HEADER_Y, 0xFFA0A0A0.toInt())
+        guiGraphics.drawCenteredString(font, header, centerX, HEADER_Y, UiStyle.MUTED)
 
         val barY = HEADER_Y + font.lineHeight + 3
         guiGraphics.fill(left, barY, left + contentW, barY + 3, 0xFF404040.toInt())
         val filled = (contentW * (stepIndex + 1)) / steps.size
         if (filled > 0) {
-            guiGraphics.fill(left, barY, left + filled, barY + 3, 0xFF55FF55.toInt())
+            guiGraphics.fill(left, barY, left + filled, barY + 3, UiStyle.SUCCESS)
         }
 
-        guiGraphics.drawCenteredString(font, Component.translatable(step.titleKey), centerX, TITLE_Y, 0xFFFFFFFF.toInt())
+        guiGraphics.drawCenteredString(font, Component.translatable(step.titleKey), centerX, TITLE_Y, UiStyle.TEXT)
 
         if (singleImage) {
             var y = wrappedY
@@ -551,7 +552,7 @@ abstract class StepWizardScreen(
         }
         val warn = warning
         if (warn != null) {
-            MultiLineLabel.create(font, colored(warn, 0xFFFFAA00.toInt()), contentW)
+            MultiLineLabel.create(font, colored(warn, UiStyle.ORANGE), contentW)
                 .drawCentered(guiGraphics, centerX, nextY + 4, lineHeight)
         }
     }

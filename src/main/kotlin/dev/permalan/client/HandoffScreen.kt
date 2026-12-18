@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.client.ui.UiStyle
 import dev.permalan.client.ui.CachedLabel
 import dev.permalan.compat.show
 import dev.permalan.compat.colored
@@ -238,9 +239,9 @@ class HandoffScreen(
     companion object {
         private const val MAX_TEXT_WIDTH = 310
         private const val BUTTON_WIDTH = 130
-        private const val BUTTON_HEIGHT = 20
+        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
         private const val BUTTON_GAP = 10
-        private const val COLOR_NORMAL = 0xFFFFFFFF.toInt()
-        private const val COLOR_ERROR = 0xFFFF5555.toInt()
+        private const val COLOR_NORMAL = UiStyle.TEXT
+        private const val COLOR_ERROR = UiStyle.ERROR
     }
 }

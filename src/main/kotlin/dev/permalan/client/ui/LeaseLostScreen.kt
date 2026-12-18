@@ -39,11 +39,11 @@ class LeaseLostScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, height / 2 - 40, 0xFFFFFFFF.toInt())
+        guiGraphics.drawCenteredString(font, title, centerX, height / 2 - 40, UiStyle.TEXT)
         bodyLabel?.drawCentered(guiGraphics, centerX, height / 2 - 16, 9)
     }
 
     private companion object {
-        private const val BUTTON_HEIGHT = 20
+        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
     }
 }

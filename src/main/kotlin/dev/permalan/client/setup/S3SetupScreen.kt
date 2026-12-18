@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.client.ui.UiStyle
 import dev.permalan.compat.openLink
 import dev.permalan.compat.textFormatter
 import dev.permalan.PermaLan
@@ -135,7 +136,7 @@ class S3SetupScreen(
         val myAttempt = ++attemptId
         busy = true
         status = Component.translatable("permalan.setup.s3.testing")
-        statusColor = 0xFFFFFFFF.toInt()
+        statusColor = UiStyle.TEXT
         rebuildWidgets()
 
         val endpoint = endpointText
@@ -156,19 +157,19 @@ class S3SetupScreen(
                         val detail = error?.let { "${it.javaClass.simpleName}: ${it.message ?: ""}".trim() } ?: "unknown"
                         PermaLan.LOG.warn("S3 setup check failed: {}", error?.javaClass?.simpleName ?: "unknown")
                         status = Component.translatable("permalan.setup.s3.error", detail)
-                        statusColor = 0xFFFF5555.toInt()
+                        statusColor = UiStyle.ERROR
                     }
                     is Outcome.Invalid -> {
                         status = Component.translatable("permalan.setup.s3.error", outcome.message)
-                        statusColor = 0xFFFF5555.toInt()
+                        statusColor = UiStyle.ERROR
                     }
                     is Outcome.Failed -> {
                         status = Component.translatable("permalan.setup.s3.error", outcome.message)
-                        statusColor = 0xFFFF5555.toInt()
+                        statusColor = UiStyle.ERROR
                     }
                     is Outcome.NoCas -> {
                         status = Component.translatable("permalan.setup.s3.no_cas")
-                        statusColor = 0xFFFF5555.toInt()
+                        statusColor = UiStyle.ERROR
                     }
                     is Outcome.Ok -> {
                         try {
@@ -181,14 +182,14 @@ class S3SetupScreen(
                             store.bind(levelId, acc.id)
                             connected = true
                             status = Component.translatable("permalan.setup.s3.ok")
-                            statusColor = 0xFF55FF55.toInt()
+                            statusColor = UiStyle.SUCCESS
                         } catch (e: Exception) {
                             PermaLan.LOG.warn("S3 setup save failed: {}", e.javaClass.simpleName)
                             status = Component.translatable(
                                 "permalan.setup.s3.error",
                                 "${e.javaClass.simpleName}: ${e.message ?: ""}".trim(),
                             )
-                            statusColor = 0xFFFF5555.toInt()
+                            statusColor = UiStyle.ERROR
                         }
                     }
                 }
@@ -260,7 +261,7 @@ class S3SetupScreen(
         attemptId++
         busy = false
         status = Component.translatable("permalan.setup.error.cancelled")
-        statusColor = 0xFFFF5555.toInt()
+        statusColor = UiStyle.ERROR
         rebuildWidgets()
     }
 

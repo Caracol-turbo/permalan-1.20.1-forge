@@ -125,7 +125,7 @@ class PasswordScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 12, 0xFFFFFFFF.toInt())
+        guiGraphics.drawCenteredString(font, title, centerX, 12, UiStyle.TEXT)
         guiGraphics.drawCenteredString(font, worldName, centerX, 24, 0xFFAAAAAA.toInt())
 
         if (register) {
@@ -174,11 +174,11 @@ class PasswordScreen(
     private companion object {
         private const val BOX_WIDTH = 200
         private const val BOX_TOP = 40
-        private const val BUTTON_HEIGHT = 20
+        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
         private const val GAP = 6
         private const val MAX_LENGTH = 64
         private const val MIN_LENGTH = 4
-        private const val COLOR_ERROR = 0xFFFF5555.toInt()
+        private const val COLOR_ERROR = UiStyle.ERROR
         private const val KEY_ENTER = 257
         private const val KEY_KP_ENTER = 335
     }

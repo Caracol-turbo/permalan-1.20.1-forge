@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.client.ui.UiStyle
 import dev.permalan.compat.setShown
 import dev.permalan.compat.openLink
 import dev.permalan.compat.show
@@ -979,7 +980,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         private const val PROGRESS_WIDTH = 300
         private const val PANEL_PADDING = 10
         private const val PANEL_FILL = 0xD0101418.toInt()
-        private const val PANEL_BORDER = 0xFF4A4A4A.toInt()
+        private const val PANEL_BORDER = UiStyle.PANEL_BORDER
         private const val BAR_HEIGHT = 5
         private const val INFO_GAP = 6
         private const val DOT_PERIOD_MS = 400L
@@ -987,13 +988,13 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         private const val STEP_ACTIVE = 1
         private const val STEP_DONE = 2
         private const val STEP_FAILED = 3
-        private const val COLOR_STEP_DONE = 0xFF55DD55.toInt()
-        private const val COLOR_STEP_ACTIVE = 0xFFFFCC44.toInt()
-        private const val COLOR_STEP_FAILED = 0xFFFF5555.toInt()
-        private const val COLOR_STEP_PENDING = 0xFF808080.toInt()
-        private const val COLOR_INFO_LABEL = 0xFFA0A0A0.toInt()
+        private const val COLOR_STEP_DONE = UiStyle.GOOD
+        private const val COLOR_STEP_ACTIVE = UiStyle.AMBER
+        private const val COLOR_STEP_FAILED = UiStyle.ERROR
+        private const val COLOR_STEP_PENDING = UiStyle.GRAY
+        private const val COLOR_INFO_LABEL = UiStyle.MUTED
         private const val COLOR_BAR_BG = 0xFF333333.toInt()
-        private const val COLOR_BAR_FILL = 0xFF55DD55.toInt()
+        private const val COLOR_BAR_FILL = UiStyle.GOOD
         private val HOSTLESS_STEPS = listOf(JoinStep.CLOUD, JoinStep.MODS, JoinStep.CONNECT)
         private const val WIDGET_HEIGHT = 20
         private const val MAX_KNOWN_WORLDS = 5
@@ -1008,9 +1009,9 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         private const val UNREACHABLE_WAIT_RETRY_INTERVAL_MS = 30_000L
         private const val UNREACHABLE_WAIT_TIMEOUT_MS = 180_000L
         private const val SLEEP_STEP_MS = 500L
-        private const val COLOR_NORMAL = 0xFFFFFFFF.toInt()
-        private const val COLOR_SUCCESS = 0xFF55FF55.toInt()
-        private const val COLOR_ERROR = 0xFFFF5555.toInt()
+        private const val COLOR_NORMAL = UiStyle.TEXT
+        private const val COLOR_SUCCESS = UiStyle.SUCCESS
+        private const val COLOR_ERROR = UiStyle.ERROR
         private const val KEY_ENTER = 257
         private const val KEY_KP_ENTER = 335
         private const val E4MC_PAGE_URL = "https://modrinth.com/mod/e4mc"

@@ -70,11 +70,11 @@ class RemoveModsConfirmScreen(
     }
 
     private companion object {
-        private const val BUTTON_HEIGHT = 20
+        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
         private const val TITLE_Y = 30
         private const val BODY_Y = 60
         private const val LINE_HEIGHT = 11
-        private const val BLOCK_COLOR = 0xFFFF8080.toInt()
-        private const val NORMAL_COLOR = 0xFFFFFFFF.toInt()
+        private const val BLOCK_COLOR = UiStyle.BLOCK
+        private const val NORMAL_COLOR = UiStyle.TEXT
     }
 }

@@ -5,12 +5,8 @@ import dev.permalan.compat.show
 import dev.permalan.compat.scrollY
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
-import dev.permalan.PermaLan
-import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
-import dev.permalan.skins.SkinService
 import dev.permalan.world.WorldSettings
-import dev.permalan.world.WorldSettingsApplier
 import dev.permalan.world.WorldSettingsStore
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -198,7 +194,7 @@ class NameListScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 8, 0xFFFFFFFF.toInt())
+        guiGraphics.drawCenteredString(font, title, centerX, 8, UiStyle.TEXT)
 
         if (!editable) {
             guiGraphics.drawCenteredString(
@@ -249,38 +245,33 @@ class NameListScreen(
             statusColor = COLOR_ERROR
             return
         }
-        val mc = Minecraft.getInstance()
-        Thread({
-            try {
-                val (settings, etag) = WorldSettingsStore.read(b, id)
-                mc.execute {
-                    if (mc.currentScreen !== this) return@execute
-                    loadedSettings = settings
-                    loadedEtag = etag
-                    names.clear()
-                    names.addAll(
-                        when (kind) {
-                            ListKind.WHITELIST -> settings.whitelist
-                            ListKind.PRIORITY_HOSTS -> settings.priorityHosts
-                        }
-                    )
-                    loading = false
-                    rebuildWidgets()
-                }
-            } catch (e: Exception) {
-                PermaLan.LOG.warn("Failed to load name list: {}", e.message)
-                mc.execute {
-                    if (mc.currentScreen !== this) return@execute
-                    loading = false
-                    statusMessage = Component.translatable(
-                        "permalan.settings.load_failed",
-                        e.message ?: e.javaClass.simpleName,
-                    )
-                    statusColor = COLOR_ERROR
-                    rebuildWidgets()
-                }
-            }
-        }, "PermaLAN-NameList-Load").apply { isDaemon = true }.start()
+        SettingsSync.load(
+            screen = this,
+            backend = b,
+            cloudId = id,
+            threadName = "PermaLAN-NameList-Load",
+            failureLog = "Failed to load name list: {}",
+            onRead = {},
+            onLoaded = { settings, etag ->
+                loadedSettings = settings
+                loadedEtag = etag
+                names.clear()
+                names.addAll(
+                    when (kind) {
+                        ListKind.WHITELIST -> settings.whitelist
+                        ListKind.PRIORITY_HOSTS -> settings.priorityHosts
+                    }
+                )
+                loading = false
+                rebuildWidgets()
+            },
+            onFailed = { e ->
+                loading = false
+                statusMessage = SettingsSync.loadFailed(e)
+                statusColor = COLOR_ERROR
+                rebuildWidgets()
+            },
+        )
     }
 
     private fun addTypedName() {
@@ -365,78 +356,57 @@ class NameListScreen(
             ListKind.WHITELIST -> loadedSettings.copy(whitelist = normalizedList)
             ListKind.PRIORITY_HOSTS -> loadedSettings.copy(priorityHosts = normalizedList)
         }
-        val mc = Minecraft.getInstance()
-        Thread({
-            try {
-                when (val result = WorldSettingsStore.write(b, id, updated, loadedEtag)) {
-                    is CasResult.Ok -> {
-                        val srv = server
-                        if (srv != null && !srv.isStopped) {
-                            srv.execute {
-                                val unresolved = WorldSettingsApplier.apply(srv, updated)
-                                SkinService.applySettings(srv, updated)
-                                mc.execute {
-                                    if (mc.currentScreen !== this) return@execute
-                                    saving = false
-                                    loadedSettings = updated
-                                    loadedEtag = result.etag
-                                    if (unresolved.isNotEmpty()) {
-                                        setStatus(
-                                            Component.translatable(
-                                                "permalan.settings.whitelist.unresolved",
-                                                unresolved.joinToString(", "),
-                                            ),
-                                            COLOR_WARN,
-                                        )
-                                        rebuildWidgets()
-                                    } else {
-                                        mc.show(parent)
-                                    }
-                                }
-                            }
-                        } else {
-                            mc.execute {
-                                if (mc.currentScreen !== this) return@execute
-                                saving = false
-                                mc.show(parent)
-                            }
-                        }
-                    }
-                    is CasResult.Conflict -> {
-                        val (reloaded, newEtag) = WorldSettingsStore.read(b, id)
-                        mc.execute {
-                            if (mc.currentScreen !== this) return@execute
-                            loadedSettings = reloaded
-                            loadedEtag = newEtag
-                            names.clear()
-                            names.addAll(
-                                when (kind) {
-                                    ListKind.WHITELIST -> reloaded.whitelist
-                                    ListKind.PRIORITY_HOSTS -> reloaded.priorityHosts
-                                }
-                            )
-                            saving = false
-                            setStatus(Component.translatable("permalan.settings.conflict"), COLOR_WARN)
-                            rebuildWidgets()
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                PermaLan.LOG.warn("Failed to save name list: {}", e.message)
-                mc.execute {
-                    if (mc.currentScreen !== this) return@execute
-                    saving = false
+        SettingsSync.save(
+            screen = this,
+            backend = b,
+            cloudId = id,
+            server = server,
+            expectedEtag = { loadedEtag },
+            threadName = "PermaLAN-NameList-Save",
+            failureLog = "Failed to save name list: {}",
+            prepare = { updated },
+            onStored = {},
+            onApplied = { saved, etag, unresolved ->
+                saving = false
+                loadedSettings = saved
+                loadedEtag = etag
+                if (unresolved.isNotEmpty()) {
                     setStatus(
                         Component.translatable(
-                            "permalan.settings.save_failed",
-                            e.message ?: e.javaClass.simpleName,
+                            "permalan.settings.whitelist.unresolved",
+                            unresolved.joinToString(", "),
                         ),
-                        COLOR_ERROR,
+                        COLOR_WARN,
                     )
                     rebuildWidgets()
+                } else {
+                    Minecraft.getInstance().show(parent)
                 }
-            }
-        }, "PermaLAN-NameList-Save").apply { isDaemon = true }.start()
+            },
+            onSaved = { _, _ ->
+                saving = false
+                Minecraft.getInstance().show(parent)
+            },
+            onConflict = { reloaded, newEtag ->
+                loadedSettings = reloaded
+                loadedEtag = newEtag
+                names.clear()
+                names.addAll(
+                    when (kind) {
+                        ListKind.WHITELIST -> reloaded.whitelist
+                        ListKind.PRIORITY_HOSTS -> reloaded.priorityHosts
+                    }
+                )
+                saving = false
+                setStatus(Component.translatable("permalan.settings.conflict"), COLOR_WARN)
+                rebuildWidgets()
+            },
+            onFailed = { e ->
+                saving = false
+                setStatus(SettingsSync.saveFailed(e), COLOR_ERROR)
+                rebuildWidgets()
+            },
+        )
     }
 
     private fun refreshListEntries(preserveScroll: Boolean) {
@@ -470,21 +440,8 @@ class NameListScreen(
         height: Int,
         y: Int,
         itemHeight: Int,
-    ) : ContainerObjectSelectionList<NameEntry>(mc, width, height, y, itemHeight) {
-
+    ) : RowList<NameEntry>(mc, width, height, y, itemHeight) {
         override fun getRowWidth(): Int = COLUMN_WIDTH
-
-        //? if >=1.21.4 {
-        /*override fun scrollBarX(): Int = this.width / 2 + COLUMN_WIDTH / 2 + 6
-        *///?} else
-        override fun getScrollbarPosition(): Int = this.width / 2 + COLUMN_WIDTH / 2 + 6
-
-        fun replaceEntries(entries: List<NameEntry>) {
-            clearEntries()
-            for (entry in entries) {
-                addEntry(entry)
-            }
-        }
     }
 
     private inner class NameEntry(
@@ -536,7 +493,7 @@ class NameListScreen(
             val textY = top + (height - font.lineHeight) / 2
             val maxNameW = if (removeBtn != null) width - REMOVE_BTN_WIDTH - 12 else width - 8
             val clipped = font.ellipsize(playerName, maxNameW)
-            guiGraphics.drawString(font, clipped, left + 4, textY, 0xFFFFFFFF.toInt(), false)
+            guiGraphics.drawString(font, clipped, left + 4, textY, UiStyle.TEXT, false)
 
             if (removeBtn != null) {
                 removeBtn.x = left + width - REMOVE_BTN_WIDTH - 2
@@ -557,13 +514,13 @@ class NameListScreen(
         private const val COLUMN_WIDTH = 300
         private const val ADD_BTN_WIDTH = 74
         private const val REMOVE_BTN_WIDTH = 64
-        private const val BUTTON_HEIGHT = 20
+        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
         private const val ITEM_BTN_HEIGHT = 18
         private const val ITEM_HEIGHT = 22
         private const val GAP = 6
-        private const val COLOR_INFO = 0xFFFFFFFF.toInt()
-        private const val COLOR_WARN = 0xFFFFFF55.toInt()
-        private const val COLOR_ERROR = 0xFFFF5555.toInt()
+        private const val COLOR_INFO = UiStyle.TEXT
+        private const val COLOR_WARN = UiStyle.WARN
+        private const val COLOR_ERROR = UiStyle.ERROR
         private const val KEY_ENTER = 257
         private const val KEY_KP_ENTER = 335
     }

@@ -12,12 +12,9 @@ import dev.permalan.compat.colored
 import dev.permalan.compat.cycleBuilder
 import com.mojang.blaze3d.platform.NativeImage
 import dev.permalan.PermaLan
-import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
-import dev.permalan.skins.SkinService
 import dev.permalan.world.ServerAppearance
 import dev.permalan.world.WorldSettings
-import dev.permalan.world.WorldSettingsApplier
 import dev.permalan.world.WorldSettingsStore
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -851,36 +848,30 @@ class WorldSettingsScreen(
             statusColor = COLOR_ERROR
             return
         }
-        val mc = Minecraft.getInstance()
-        Thread({
-            try {
-                val (settings, etag) = WorldSettingsStore.read(b, id)
-                cacheSettings(id, settings)
-                mc.execute {
-                    if (mc.currentScreen !== this) return@execute
-                    draft = settings
-                    loadedEtag = etag
-                    pendingIcon = null
-                    iconCleared = false
-                    storedIconBytes = null
-                    loading = false
-                    rebuildWidgets()
-                    loadStoredIcon(settings)
-                }
-            } catch (e: Exception) {
-                PermaLan.LOG.warn("Failed to load world settings: {}", e.message)
-                mc.execute {
-                    if (mc.currentScreen !== this) return@execute
-                    loading = false
-                    statusMessage = Component.translatable(
-                        "permalan.settings.load_failed",
-                        e.message ?: e.javaClass.simpleName,
-                    )
-                    statusColor = COLOR_ERROR
-                    rebuildWidgets()
-                }
-            }
-        }, "PermaLAN-Settings-Load").apply { isDaemon = true }.start()
+        SettingsSync.load(
+            screen = this,
+            backend = b,
+            cloudId = id,
+            threadName = "PermaLAN-Settings-Load",
+            failureLog = "Failed to load world settings: {}",
+            onRead = { settings -> cacheSettings(id, settings) },
+            onLoaded = { settings, etag ->
+                draft = settings
+                loadedEtag = etag
+                pendingIcon = null
+                iconCleared = false
+                storedIconBytes = null
+                loading = false
+                rebuildWidgets()
+                loadStoredIcon(settings)
+            },
+            onFailed = { e ->
+                loading = false
+                statusMessage = SettingsSync.loadFailed(e)
+                statusColor = COLOR_ERROR
+                rebuildWidgets()
+            },
+        )
     }
 
     /** Loads the stored world icon bytes for the live preview (may download once). Never blocks the render thread. */
@@ -933,12 +924,18 @@ class WorldSettingsScreen(
         val iconToUpload = pendingIcon
         val clearIcon = iconCleared
         val expectedEtag = loadedEtag
-        val mc = Minecraft.getInstance()
+        var uploaded: ByteArray? = null
 
-        Thread({
-            try {
+        SettingsSync.save(
+            screen = this,
+            backend = b,
+            cloudId = id,
+            server = server,
+            expectedEtag = { expectedEtag },
+            threadName = "PermaLAN-Settings-Save",
+            failureLog = "Failed to save world settings: {}",
+            prepare = {
                 var toSave = toSaveBase
-                var uploaded: ByteArray? = null
                 if (iconToUpload != null) {
                     val hash = ServerAppearance.uploadIcon(b, id, iconToUpload)
                     toSave = toSave.copy(iconHash = hash)
@@ -946,87 +943,61 @@ class WorldSettingsScreen(
                 } else if (clearIcon) {
                     toSave = toSave.copy(iconHash = null)
                 }
-                val finalToSave = toSave
-
-                when (val result = WorldSettingsStore.write(b, id, finalToSave, expectedEtag)) {
-                    is CasResult.Ok -> {
-                        cacheSettings(id, finalToSave)
-                        val srv = server
-                        if (srv != null && !srv.isStopped) {
-                            srv.execute {
-                                val unresolved = WorldSettingsApplier.apply(srv, finalToSave)
-                                SkinService.applySettings(srv, finalToSave)
-                                mc.execute {
-                                    if (mc.currentScreen !== this) return@execute
-                                    saving = false
-                                    draft = finalToSave
-                                    loadedEtag = result.etag
-                                    pendingIcon = null
-                                    iconCleared = false
-                                    if (uploaded != null) {
-                                        storedIconBytes = uploaded
-                                    } else if (finalToSave.iconHash == null) {
-                                        storedIconBytes = null
-                                    }
-                                    if (unresolved.isNotEmpty()) {
-                                        statusMessage = Component.translatable(
-                                            "permalan.settings.whitelist.unresolved",
-                                            unresolved.joinToString(", "),
-                                        )
-                                        statusColor = COLOR_WARN
-                                        rebuildWidgets()
-                                    } else {
-                                        mc.show(parent)
-                                    }
-                                }
-                            }
-                        } else {
-                            mc.execute {
-                                if (mc.currentScreen !== this) return@execute
-                                saving = false
-                                draft = finalToSave
-                                loadedEtag = result.etag
-                                pendingIcon = null
-                                iconCleared = false
-                                if (uploaded != null) {
-                                    storedIconBytes = uploaded
-                                } else if (finalToSave.iconHash == null) {
-                                    storedIconBytes = null
-                                }
-                                mc.show(parent)
-                            }
-                        }
-                    }
-                    is CasResult.Conflict -> {
-                        val (reloaded, newEtag) = WorldSettingsStore.read(b, id)
-                        cacheSettings(id, reloaded)
-                        mc.execute {
-                            if (mc.currentScreen !== this) return@execute
-                            draft = reloaded
-                            loadedEtag = newEtag
-                            saving = false
-                            storedIconBytes = null
-                            statusMessage = Component.translatable("permalan.settings.conflict")
-                            statusColor = COLOR_WARN
-                            rebuildWidgets()
-                            if (pendingIcon == null && !iconCleared) loadStoredIcon(reloaded)
-                        }
-                    }
+                toSave
+            },
+            onStored = { stored -> cacheSettings(id, stored) },
+            onApplied = { finalToSave, etag, unresolved ->
+                saving = false
+                draft = finalToSave
+                loadedEtag = etag
+                pendingIcon = null
+                iconCleared = false
+                if (uploaded != null) {
+                    storedIconBytes = uploaded
+                } else if (finalToSave.iconHash == null) {
+                    storedIconBytes = null
                 }
-            } catch (e: Exception) {
-                PermaLan.LOG.warn("Failed to save world settings: {}", e.message)
-                mc.execute {
-                    if (mc.currentScreen !== this) return@execute
-                    saving = false
+                if (unresolved.isNotEmpty()) {
                     statusMessage = Component.translatable(
-                        "permalan.settings.save_failed",
-                        e.message ?: e.javaClass.simpleName,
+                        "permalan.settings.whitelist.unresolved",
+                        unresolved.joinToString(", "),
                     )
-                    statusColor = COLOR_ERROR
+                    statusColor = COLOR_WARN
                     rebuildWidgets()
+                } else {
+                    Minecraft.getInstance().show(parent)
                 }
-            }
-        }, "PermaLAN-Settings-Save").apply { isDaemon = true }.start()
+            },
+            onSaved = { finalToSave, etag ->
+                saving = false
+                draft = finalToSave
+                loadedEtag = etag
+                pendingIcon = null
+                iconCleared = false
+                if (uploaded != null) {
+                    storedIconBytes = uploaded
+                } else if (finalToSave.iconHash == null) {
+                    storedIconBytes = null
+                }
+                Minecraft.getInstance().show(parent)
+            },
+            onConflict = { reloaded, newEtag ->
+                draft = reloaded
+                loadedEtag = newEtag
+                saving = false
+                storedIconBytes = null
+                statusMessage = Component.translatable("permalan.settings.conflict")
+                statusColor = COLOR_WARN
+                rebuildWidgets()
+                if (pendingIcon == null && !iconCleared) loadStoredIcon(reloaded)
+            },
+            onFailed = { e ->
+                saving = false
+                statusMessage = SettingsSync.saveFailed(e)
+                statusColor = COLOR_ERROR
+                rebuildWidgets()
+            },
+        )
     }
 
     private fun cacheSettings(cloudId: String?, settings: WorldSettings) {
@@ -1121,7 +1092,7 @@ class WorldSettingsScreen(
         private const val COLUMN_WIDTH = 360
         private const val FOOTER_GAP = 8
         private const val COLUMN_GAP = 6
-        private const val BUTTON_HEIGHT = 20
+        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
         private const val LINE_HEIGHT = 10
         private const val WARNING_HEIGHT = 20
         private const val PREVIEW_HEIGHT = 42
@@ -1133,14 +1104,14 @@ class WorldSettingsScreen(
         private const val TAB_TOP_OFFSET_READONLY = 16
         private const val PREVIEW_FAVICON_KEY = "permalan-settings-preview"
         private val SPACING_CANDIDATES = intArrayOf(8, 6, 4, 2, 0)
-        private const val COLOR_TITLE = 0xFFFFFFFF.toInt()
-        private const val COLOR_NAME = 0xFFFFFFFF.toInt()
+        private const val COLOR_TITLE = UiStyle.TEXT
+        private const val COLOR_NAME = UiStyle.TEXT
         private const val COLOR_MOTD = -8355712 // 0xFF808080, the vanilla server-list MOTD gray
-        private const val COLOR_MUTED = 0xFFA0A0A0.toInt()
+        private const val COLOR_MUTED = UiStyle.MUTED
         private const val COLOR_BORDER = 0xFF3A3A3A.toInt()
         private const val PREVIEW_BACKGROUND = 0x66000000
-        private const val COLOR_INFO = 0xFFFFFFFF.toInt()
-        private const val COLOR_WARN = 0xFFFFFF55.toInt()
-        private const val COLOR_ERROR = 0xFFFF5555.toInt()
+        private const val COLOR_INFO = UiStyle.TEXT
+        private const val COLOR_WARN = UiStyle.WARN
+        private const val COLOR_ERROR = UiStyle.ERROR
     }
 }
