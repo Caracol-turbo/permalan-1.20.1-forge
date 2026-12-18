@@ -93,6 +93,8 @@ class InviteCodecTest {
         assertEquals(code, InviteCodec.trimToInvite("  play.example.net:25565$code  "))
         assertNull(InviteCodec.trimToInvite(code))
         assertNull(InviteCodec.trimToInvite("localhost"))
+        // A new invite pasted after an old one replaces it.
+        assertEquals(InviteCodec.PREFIX + "new", InviteCodec.trimToInvite(InviteCodec.PREFIX + "old" + InviteCodec.PREFIX + "new"))
         assertNull(InviteCodec.trimToInvite(""))
     }
 }

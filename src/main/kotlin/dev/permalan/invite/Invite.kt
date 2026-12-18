@@ -42,7 +42,8 @@ object InviteCodec {
      * the invite part, or null when [text] has no invite or already starts with it.
      */
     fun trimToInvite(text: String): String? {
-        val start = text.indexOf(PREFIX)
+        // The last invite wins: one pasted after an old (masked, so unseen) invite replaces it.
+        val start = text.lastIndexOf(PREFIX)
         if (start <= 0) return null
         return text.substring(start).trim()
     }

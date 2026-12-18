@@ -29,6 +29,7 @@ import java.util.concurrent.Executors
 
 object ServerListBridge {
     private const val INVITE_VISIBLE_PREFIX = 10
+    private const val PARTIAL_INVITE_MIN_LENGTH = 48
     private const val SETTINGS_CACHE_MILLIS = 60_000L
 
     private data class CachedWorldSettings(val settings: WorldSettings, val atMillis: Long)
@@ -343,10 +344,16 @@ object ServerListBridge {
     @JvmStatic
     fun maskedInvite(visible: String, firstIndex: Int, value: String): String {
         if (revealInvites) return visible
-        if (!value.trim().startsWith(InviteCodec.PREFIX)) return visible
+        val trimmed = value.trim()
+        val whole = trimmed.startsWith(InviteCodec.PREFIX)
+        // What is left of a partly deleted invite is still secret: no server address is this long
+        // without a dot or a space.
+        val partial = !whole && trimmed.length >= PARTIAL_INVITE_MIN_LENGTH && trimmed.none { it == '.' || it == ' ' }
+        if (!whole && !partial) return visible
+        val keep = if (whole) INVITE_VISIBLE_PREFIX else 0
         val sb = StringBuilder(visible.length)
         for (i in visible.indices) {
-            sb.append(if (firstIndex + i < INVITE_VISIBLE_PREFIX) visible[i] else '*')
+            sb.append(if (firstIndex + i < keep) visible[i] else '*')
         }
         return sb.toString()
     }
