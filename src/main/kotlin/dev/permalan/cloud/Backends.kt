@@ -33,8 +33,15 @@ object Backends {
      */
     fun forWorld(account: CloudAccount, cloudId: String): StripedBackend =
         worlds.computeIfAbsent("${account.provider}\u0000${account.appKey}\u0000${account.refreshToken}\u0000$cloudId") {
-            StripedBackend(create(account), cloudId, ::openVolume)
+            StripedBackend(create(account), cloudId, ::openVolume, onMoved = { moved -> onWorldMoved(cloudId, moved) })
         }
+
+    /**
+     * Called when a world turns out to have moved to another main cloud, so the client can point
+     * its bindings at the new cloud. Set once by the client at start-up.
+     */
+    @Volatile
+    var onWorldMoved: (cloudId: String, moved: MovedTo) -> Unit = { _, _ -> }
 
     private fun openVolume(spec: VolumeSpec): StorageBackend =
         create(CloudAccount("volume-${spec.id}", spec.provider, spec.appKey, spec.refreshToken, spec.label, 0L))

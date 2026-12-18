@@ -22,11 +22,63 @@ import java.util.concurrent.atomic.AtomicLong
  * the file is read lazily, the first time a pack is touched.
  */
 class StripedBackend(
-    private val main: StorageBackend,
+    initialMain: StorageBackend,
     private val cloudId: String,
     private val openVolume: (VolumeSpec) -> StorageBackend,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Told when the world turns out to have moved to another main cloud (to update local bindings). */
+    private val onMoved: (MovedTo) -> Unit = {},
 ) : StorageBackend {
+
+    @Volatile
+    private var mainRef: StorageBackend = initialMain
+
+    @Volatile
+    private var redirectChecked = false
+    private val redirectLock = Any()
+
+    /**
+     * The world's main cloud. The first call follows `moved.json` (at most [MAX_REDIRECTS] hops),
+     * so a world moved to another cloud is still found from an old invite or binding.
+     */
+    private val main: StorageBackend
+        get() {
+            if (!redirectChecked) followRedirects()
+            return mainRef
+        }
+
+    private fun followRedirects() {
+        synchronized(redirectLock) {
+            if (redirectChecked) return
+            repeat(MAX_REDIRECTS) {
+                val moved = MovedTo.read(mainRef, cloudId) ?: run {
+                    redirectChecked = true
+                    return
+                }
+                PermaLan.LOG.info("World {} was moved to {}; following it", cloudId, moved.label)
+                mainRef = openVolume(VolumeSpec("moved", moved.provider, moved.appKey, moved.refreshToken, moved.label))
+                onMoved(moved)
+            }
+            // Too many hops: stop at the last cloud reached rather than loop.
+            PermaLan.LOG.warn("World {} has more than {} moved.json hops; using the last one", cloudId, MAX_REDIRECTS)
+            redirectChecked = true
+        }
+    }
+
+    /**
+     * Switches the main cloud to [newMain] right after this world was copied there. Must run before
+     * anything holds an etag from the old cloud (lease, head): the host does it before its session starts.
+     */
+    fun redirectTo(newMain: StorageBackend) {
+        synchronized(redirectLock) {
+            mainRef = newMain
+            redirectChecked = true
+        }
+        reload()
+    }
+
+    /** The current main cloud itself, without the pack spreading (for moving the world). */
+    fun mainBackend(): StorageBackend = main
 
     private class Member(
         val id: String,
@@ -84,7 +136,7 @@ class StripedBackend(
     /** True when the world uses at least one cloud besides the main one. */
     fun hasVolumes(): Boolean = members().size > 1
 
-    /** Reads `volumes.json` ahead of time, so a join does not wait for it later. */
+    /** Follows `moved.json` and reads `volumes.json` ahead of time, so a join does not wait for them later. */
     fun preload() {
         members()
     }
@@ -386,5 +438,6 @@ class StripedBackend(
         private const val REFRESH_MIN_INTERVAL_MILLIS = 10_000L
         private const val RELOAD_MIN_INTERVAL_MILLIS = 60_000L
         private const val CAS_ATTEMPTS = 5
+        private const val MAX_REDIRECTS = 3
     }
 }

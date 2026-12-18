@@ -48,7 +48,19 @@ object PermaLanClient {
     private var allowingStop: Boolean = false
 
     val store by lazy {
-        PermaLanStore(Minecraft.getInstance().gameDirectory.toPath().resolve("config").resolve("permalan"))
+        PermaLanStore(Minecraft.getInstance().gameDirectory.toPath().resolve("config").resolve("permalan")).also { s ->
+            // A world found to have moved to another main cloud: point this PC's bindings at it,
+            // so the next host start or join goes straight there.
+            dev.permalan.cloud.Backends.onWorldMoved = { cloudId, moved ->
+                try {
+                    val acc = s.addAccount(moved.provider, moved.appKey, moved.refreshToken, moved.label)
+                    s.rememberGuestWorld(cloudId, acc.id)
+                    s.bindingForCloud(cloudId)?.let { s.bindRemote(it.levelId, acc.id, cloudId) }
+                } catch (e: Exception) {
+                    PermaLan.LOG.warn("Could not update the bindings of moved world {}: {}", cloudId, e.message)
+                }
+            }
+        }
     }
 
     private fun currentLevelId(): String? =
@@ -423,7 +435,7 @@ object PermaLanClient {
             dropLevelDatPlayer(server)
             val cloudId = binding.cloudId ?: return
             val account = store.account(binding.accountId) ?: return
-            val registry = dev.permalan.world.IdentityRegistry(dev.permalan.cloud.Backends.create(account), cloudId)
+            val registry = dev.permalan.world.IdentityRegistry(dev.permalan.cloud.Backends.forWorld(account, cloudId), cloudId)
             dev.permalan.world.PermaLanIdentity.activate(levelId, registry)
             registry.loadAsync()
         } catch (e: Exception) {

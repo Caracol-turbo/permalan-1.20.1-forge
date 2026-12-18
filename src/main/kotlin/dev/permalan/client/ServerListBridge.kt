@@ -99,7 +99,7 @@ object ServerListBridge {
                         label,
                     )
                     PermaLanClient.store.rememberGuestWorld(invite.cloudId, account.id)
-                    val backend = Backends.create(account)
+                    val backend = Backends.forWorld(account, invite.cloudId)
                     appearance = try {
                         settingsFor(backend, invite.cloudId)
                     } catch (e: Exception) {

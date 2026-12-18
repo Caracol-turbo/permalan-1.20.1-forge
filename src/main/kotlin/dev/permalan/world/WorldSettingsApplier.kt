@@ -171,6 +171,6 @@ object WorldSettingsApplier {
         val binding = store.binding(levelId) ?: return null
         val cloudId = binding.cloudId ?: return null
         val account = store.account(binding.accountId) ?: return null
-        return Backends.create(account) to cloudId
+        return Backends.forWorld(account, cloudId) to cloudId
     }
 }

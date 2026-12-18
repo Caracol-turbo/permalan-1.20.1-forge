@@ -35,7 +35,7 @@ class StripedBackendTest {
     }
 
     private fun striped(): StripedBackend = StripedBackend(
-        main = main,
+        initialMain = main,
         cloudId = cloudId,
         openVolume = { spec -> if (spec.id == "v1") volume else error("unknown volume ${spec.id}") },
     )
@@ -220,7 +220,7 @@ class StripedBackendTest {
         val bigMain = LocalFolderBackend(dir.resolve("main"), totalBytes = 1L shl 30)
         val bigVolume = LocalFolderBackend(dir.resolve("v1"), totalBytes = 4L shl 30)
         val backend = StripedBackend(
-            main = bigMain,
+            initialMain = bigMain,
             cloudId = cloudId,
             openVolume = { spec -> if (spec.id == "v1") bigVolume else error("unknown volume ${spec.id}") },
         )
@@ -288,7 +288,7 @@ class StripedBackendTest {
         val freshMain = LocalFolderBackend(dir.resolve("main"), totalBytes = mainTotal)
         val freshVolume = LocalFolderBackend(dir.resolve("v1"), totalBytes = volumeTotal)
         return StripedBackend(
-            main = freshMain,
+            initialMain = freshMain,
             cloudId = cloudId,
             openVolume = { spec -> if (spec.id == "v1") freshVolume else error("unknown volume ${spec.id}") },
         )
