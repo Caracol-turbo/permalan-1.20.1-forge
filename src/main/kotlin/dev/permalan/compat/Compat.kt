@@ -495,3 +495,26 @@ fun onlinePlayerSuggestions(): com.mojang.brigadier.suggestion.SuggestionProvide
         suggestMatching(ctx.source.server.playerList.players.map { it.gameProfile.name }, builder)
     }
     //?}
+
+/** A namespaced id ("permalan:skin"); the factory method only exists from 1.21. */
+fun resourceId(namespace: String, path: String): ResourceLocation =
+    //? if >=1.21 {
+    ResourceLocation.fromNamespaceAndPath(namespace, path)
+    //?} else
+    /*ResourceLocation(namespace, path)*/
+
+/**
+ * Sends one of PermaLAN's own S2C play packets. From 1.20.5 the payload is a CustomPacketPayload;
+ * before, the packet carries the id and the bytes [write] produces.
+ */
+fun sendCustomPayload(player: net.minecraft.server.level.ServerPlayer, id: ResourceLocation, payload: Any, write: (net.minecraft.network.FriendlyByteBuf) -> Unit) {
+    //? if >=1.20.5 {
+    player.connection.send(
+        net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket(payload as net.minecraft.network.protocol.common.custom.CustomPacketPayload),
+    )
+    //?} else {
+    /*val buf = net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer())
+    write(buf)
+    player.connection.send(net.minecraft.network.protocol.game.ClientboundCustomPayloadPacket(id, buf))
+    *///?}
+}

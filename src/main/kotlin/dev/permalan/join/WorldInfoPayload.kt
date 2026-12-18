@@ -1,9 +1,10 @@
 package dev.permalan.join
 
 import net.minecraft.network.FriendlyByteBuf
+//? if >=1.20.5 {
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
-import net.minecraft.resources.ResourceLocation
+//?}
 
 /**
  * Host → guest, on join: "this server is the permanent world [cloudId]". No cloud credentials: a
@@ -11,22 +12,32 @@ import net.minecraft.resources.ResourceLocation
  * before, or hosted it). Lets a guest who came in through the vanilla LAN list still get the
  * "keep playing?" handoff when the host leaves.
  */
-data class WorldInfoPayload(val cloudId: String, val worldName: String) : CustomPacketPayload {
+data class WorldInfoPayload(val cloudId: String, val worldName: String)
+//? if >=1.20.5
+    : CustomPacketPayload
+{
+    fun write(buf: FriendlyByteBuf) {
+        buf.writeUtf(cloudId)
+        buf.writeUtf(worldName)
+    }
+
+    //? if >=1.20.5
     override fun type() = TYPE
 
     companion object {
         @JvmField
-        val TYPE = CustomPacketPayload.Type<WorldInfoPayload>(
-            ResourceLocation.fromNamespaceAndPath("permalan", "world_info"),
-        )
+        val ID = dev.permalan.compat.resourceId("permalan", "world_info")
+
+        @JvmStatic
+        fun read(buf: FriendlyByteBuf) = WorldInfoPayload(buf.readUtf(), buf.readUtf())
+
+        //? if >=1.20.5 {
+        @JvmField
+        val TYPE = CustomPacketPayload.Type<WorldInfoPayload>(ID)
 
         @JvmField
-        val STREAM_CODEC: StreamCodec<FriendlyByteBuf, WorldInfoPayload> = StreamCodec.of(
-            { buf, p ->
-                buf.writeUtf(p.cloudId)
-                buf.writeUtf(p.worldName)
-            },
-            { buf -> WorldInfoPayload(buf.readUtf(), buf.readUtf()) },
-        )
+        val STREAM_CODEC: StreamCodec<FriendlyByteBuf, WorldInfoPayload> =
+            StreamCodec.of({ buf, p -> p.write(buf) }, ::read)
+        //?}
     }
 }

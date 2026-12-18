@@ -1,6 +1,5 @@
 package dev.permalan.skins
 
-import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 
@@ -8,7 +7,7 @@ import net.minecraft.server.level.ServerPlayer
 object SkinNet {
     @JvmStatic
     fun send(player: ServerPlayer, p: SkinPayload) {
-        player.connection.send(ClientboundCustomPayloadPacket(p))
+        dev.permalan.compat.sendCustomPayload(player, SkinPayload.ID, p, p::write)
     }
 
     @JvmStatic

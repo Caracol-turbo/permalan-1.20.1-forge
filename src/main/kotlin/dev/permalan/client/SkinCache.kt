@@ -46,7 +46,7 @@ object SkinCache {
         }
         image = processLegacySkin(image)
         val mc = Minecraft.getInstance()
-        val location = ResourceLocation.fromNamespaceAndPath("permalan", "skins/" + p.playerUuid)
+        val location = dev.permalan.compat.resourceId("permalan", "skins/" + p.playerUuid)
         mc.textureManager.release(location)
         //? if >=26.4 {
         /*mc.textureManager.registerProvider(

@@ -1,16 +1,21 @@
 package dev.permalan.auth
 
 import net.minecraft.network.FriendlyByteBuf
+//? if >=1.20.5 {
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
-import net.minecraft.resources.ResourceLocation
+//?}
 
 data class AuthChallengePayload(
     val cloudId: String,
     val worldName: String,
     val nonce: ByteArray,
     val hasPub: Boolean,
-) : CustomPacketPayload {
+)
+//? if >=1.20.5
+    : CustomPacketPayload
+{
+    //? if >=1.20.5
     override fun type() = TYPE
 
     override fun equals(other: Any?): Boolean {
@@ -32,27 +37,31 @@ data class AuthChallengePayload(
 
     companion object {
         @JvmField
-        val TYPE = CustomPacketPayload.Type<AuthChallengePayload>(
-            ResourceLocation.fromNamespaceAndPath("permalan", "auth_challenge"),
+        val ID = dev.permalan.compat.resourceId("permalan", "auth_challenge")
+
+        @JvmStatic
+        fun write(buf: FriendlyByteBuf, payload: AuthChallengePayload) {
+            buf.writeUtf(payload.cloudId)
+            buf.writeUtf(payload.worldName)
+            buf.writeByteArray(payload.nonce)
+            buf.writeBoolean(payload.hasPub)
+        }
+
+        @JvmStatic
+        fun read(buf: FriendlyByteBuf) = AuthChallengePayload(
+            cloudId = buf.readUtf(),
+            worldName = buf.readUtf(),
+            nonce = buf.readByteArray(32),
+            hasPub = buf.readBoolean(),
         )
 
+        //? if >=1.20.5 {
         @JvmField
-        val STREAM_CODEC: StreamCodec<FriendlyByteBuf, AuthChallengePayload> = StreamCodec.of(
-            { buf, payload ->
-                buf.writeUtf(payload.cloudId)
-                buf.writeUtf(payload.worldName)
-                buf.writeByteArray(payload.nonce)
-                buf.writeBoolean(payload.hasPub)
-            },
-            { buf ->
-                AuthChallengePayload(
-                    cloudId = buf.readUtf(),
-                    worldName = buf.readUtf(),
-                    nonce = buf.readByteArray(32),
-                    hasPub = buf.readBoolean(),
-                )
-            },
-        )
+        val TYPE = CustomPacketPayload.Type<AuthChallengePayload>(ID)
+
+        @JvmField
+        val STREAM_CODEC: StreamCodec<FriendlyByteBuf, AuthChallengePayload> = StreamCodec.of(::write, ::read)
+        //?}
     }
 }
 
@@ -60,7 +69,11 @@ data class AuthAnswerPayload(
     val pub: ByteArray?,
     val sig: ByteArray,
     val cancelled: Boolean,
-) : CustomPacketPayload {
+)
+//? if >=1.20.5
+    : CustomPacketPayload
+{
+    //? if >=1.20.5
     override fun type() = TYPE
 
     override fun equals(other: Any?): Boolean {
@@ -80,29 +93,31 @@ data class AuthAnswerPayload(
 
     companion object {
         @JvmField
-        val TYPE = CustomPacketPayload.Type<AuthAnswerPayload>(
-            ResourceLocation.fromNamespaceAndPath("permalan", "auth_answer"),
-        )
+        val ID = dev.permalan.compat.resourceId("permalan", "auth_answer")
+
+        @JvmStatic
+        fun write(buf: FriendlyByteBuf, payload: AuthAnswerPayload) {
+            val pub = payload.pub
+            buf.writeBoolean(pub != null)
+            if (pub != null) {
+                buf.writeByteArray(pub)
+            }
+            buf.writeByteArray(payload.sig)
+            buf.writeBoolean(payload.cancelled)
+        }
+
+        @JvmStatic
+        fun read(buf: FriendlyByteBuf): AuthAnswerPayload {
+            val pub = if (buf.readBoolean()) buf.readByteArray(32) else null
+            return AuthAnswerPayload(pub = pub, sig = buf.readByteArray(64), cancelled = buf.readBoolean())
+        }
+
+        //? if >=1.20.5 {
+        @JvmField
+        val TYPE = CustomPacketPayload.Type<AuthAnswerPayload>(ID)
 
         @JvmField
-        val STREAM_CODEC: StreamCodec<FriendlyByteBuf, AuthAnswerPayload> = StreamCodec.of(
-            { buf, payload ->
-                val pub = payload.pub
-                buf.writeBoolean(pub != null)
-                if (pub != null) {
-                    buf.writeByteArray(pub)
-                }
-                buf.writeByteArray(payload.sig)
-                buf.writeBoolean(payload.cancelled)
-            },
-            { buf ->
-                val pub = if (buf.readBoolean()) buf.readByteArray(32) else null
-                AuthAnswerPayload(
-                    pub = pub,
-                    sig = buf.readByteArray(64),
-                    cancelled = buf.readBoolean(),
-                )
-            },
-        )
+        val STREAM_CODEC: StreamCodec<FriendlyByteBuf, AuthAnswerPayload> = StreamCodec.of(::write, ::read)
+        //?}
     }
 }

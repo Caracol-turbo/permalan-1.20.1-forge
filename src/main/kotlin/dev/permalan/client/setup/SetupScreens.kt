@@ -463,7 +463,7 @@ class DropboxSetupScreen(
         Minecraft.getInstance().options.languageCode.lowercase(Locale.ROOT).startsWith("es")
 
     private fun dropboxImage(name: String, width: Int, height: Int, enHeight: Int = height): WizardImage = WizardImage(
-        texture = ResourceLocation.fromNamespaceAndPath(
+        texture = dev.permalan.compat.resourceId(
             "permalan",
             if (spanishShots) "textures/gui/dropbox/$name.png" else "textures/gui/dropbox/en/$name.png",
         ),

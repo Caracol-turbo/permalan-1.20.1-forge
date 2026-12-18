@@ -1,9 +1,10 @@
 package dev.permalan.skins
 
 import net.minecraft.network.FriendlyByteBuf
+//? if >=1.20.5 {
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
-import net.minecraft.resources.ResourceLocation
+//?}
 import java.util.UUID
 
 /** S2C play payload carrying a player's skin PNG (empty [png] = reset to the default skin). */
@@ -11,7 +12,17 @@ data class SkinPayload(
     val playerUuid: UUID,
     val model: String,
     val png: ByteArray,
-) : CustomPacketPayload {
+)
+//? if >=1.20.5
+    : CustomPacketPayload
+{
+    fun write(buf: FriendlyByteBuf) {
+        buf.writeUUID(playerUuid)
+        buf.writeUtf(model, 16)
+        buf.writeByteArray(png)
+    }
+
+    //? if >=1.20.5
     override fun type() = TYPE
 
     override fun equals(other: Any?): Boolean {
@@ -31,24 +42,22 @@ data class SkinPayload(
 
     companion object {
         @JvmField
-        val TYPE = CustomPacketPayload.Type<SkinPayload>(
-            ResourceLocation.fromNamespaceAndPath("permalan", "skin"),
+        val ID = dev.permalan.compat.resourceId("permalan", "skin")
+
+        @JvmStatic
+        fun read(buf: FriendlyByteBuf) = SkinPayload(
+            playerUuid = buf.readUUID(),
+            model = buf.readUtf(16),
+            png = buf.readByteArray(65536),
         )
 
+        //? if >=1.20.5 {
         @JvmField
-        val STREAM_CODEC: StreamCodec<FriendlyByteBuf, SkinPayload> = StreamCodec.of(
-            { buf, payload ->
-                buf.writeUUID(payload.playerUuid)
-                buf.writeUtf(payload.model, 16)
-                buf.writeByteArray(payload.png)
-            },
-            { buf ->
-                SkinPayload(
-                    playerUuid = buf.readUUID(),
-                    model = buf.readUtf(16),
-                    png = buf.readByteArray(65536),
-                )
-            },
-        )
+        val TYPE = CustomPacketPayload.Type<SkinPayload>(ID)
+
+        @JvmField
+        val STREAM_CODEC: StreamCodec<FriendlyByteBuf, SkinPayload> =
+            StreamCodec.of({ buf, p -> p.write(buf) }, ::read)
+        //?}
     }
 }

@@ -103,7 +103,7 @@ class GoogleSetupScreen(
     private fun googleImage(name: String, width: Int, height: Int): WizardImage {
         val es = if (spanishShots) SPANISH_SIZES[name] else null
         return WizardImage(
-            texture = ResourceLocation.fromNamespaceAndPath(
+            texture = dev.permalan.compat.resourceId(
                 "permalan",
                 if (es != null) "textures/gui/google/es/$name.png" else "textures/gui/google/$name.png",
             ),

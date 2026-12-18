@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+//? if >=1.20.5
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.metadata.ModEnvironment;
@@ -35,10 +36,21 @@ public class PermaLanFabric implements ClientModInitializer {
             SkinCommand.INSTANCE.register(dispatcher);
             dev.permalan.commands.PingCommand.INSTANCE.register(dispatcher);
         });
+        //? if >=1.20.5 {
         PayloadTypeRegistry.playS2C().register(SkinPayload.TYPE, SkinPayload.STREAM_CODEC);
         ClientPlayNetworking.registerGlobalReceiver(SkinPayload.TYPE, (p, ctx) -> SkinCache.INSTANCE.apply(p));
         PayloadTypeRegistry.playS2C().register(dev.permalan.join.WorldInfoPayload.TYPE, dev.permalan.join.WorldInfoPayload.STREAM_CODEC);
         ClientPlayNetworking.registerGlobalReceiver(dev.permalan.join.WorldInfoPayload.TYPE, (p, ctx) -> dev.permalan.client.GuestLink.onWorldInfo(p));
+        //?} else {
+        /*ClientPlayNetworking.registerGlobalReceiver(SkinPayload.ID, (client, handler, buf, sender) -> {
+            SkinPayload p = SkinPayload.read(buf);
+            client.execute(() -> SkinCache.INSTANCE.apply(p));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(dev.permalan.join.WorldInfoPayload.ID, (client, handler, buf, sender) -> {
+            dev.permalan.join.WorldInfoPayload p = dev.permalan.join.WorldInfoPayload.read(buf);
+            dev.permalan.client.GuestLink.onWorldInfo(p);
+        });
+        *///?}
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
             dispatcher.register(
                 ClientCommandManager.literal("permalan")
