@@ -92,7 +92,10 @@ class LocalFolderBackend(
         Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
     }
 
-    override fun list(prefix: String): List<RemoteFile> {
+    // Walks run under the write lock: a concurrent write renames its temp file mid-walk otherwise.
+    override fun list(prefix: String): List<RemoteFile> = synchronized(lock) { listLocked(prefix) }
+
+    private fun listLocked(prefix: String): List<RemoteFile> {
         if (!Files.exists(root)) return emptyList()
         val out = ArrayList<RemoteFile>()
         Files.walk(root).use { stream ->
@@ -115,7 +118,9 @@ class LocalFolderBackend(
         }
     }
 
-    override fun quota(): Quota {
+    override fun quota(): Quota = synchronized(lock) { quotaLocked() }
+
+    private fun quotaLocked(): Quota {
         var used = 0L
         if (Files.exists(root)) {
             Files.walk(root).use { stream ->
