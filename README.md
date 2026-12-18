@@ -39,7 +39,8 @@ Running a Minecraft server for a few friends usually means renting a host, forwa
 - 🔁 **Automatic handoff.** When the host leaves, the world is uploaded and another online player is offered "keep playing?" and becomes the new host.
 - 🔗 **Invite codes instead of IPs.** The host shares a code starting with `permalan1:`. Friends paste it in **Multiplayer → Direct Connection** or **Add Server**. Permanent worlds leave the Singleplayer list and appear in the server list.
 - 📦 **Incremental uploads.** Only changed chunks are uploaded, periodically (every 5, 10 or 15 minutes, a world setting) and on exit. Distant Horizons LOD cache files are not uploaded.
-- 🛰️ **Several connection paths.** Direct first (LAN, UPnP or a shared VPN), then P2P hole punching, then e4mc if the host has it installed.
+- 🧮 **Several clouds per world.** Add more cloud accounts to a world to add up their free space, or move the whole world to another cloud; old invites follow it.
+- 🛰️ **Connections that get through.** Direct first (LAN or UPnP), then P2P hole punching, and an end-to-end encrypted relay when no direct path opens (it keeps trying to switch back to direct). e4mc is used too if the host has it installed.
 - 🪪 **Stable player identities.** Each player keeps one identity per world: the host's own data is never given to the next host, and offline/cracked accounts keep their inventory.
 - 🔐 **Optional player passwords.** Per world, off by default and recommended when the world allows non-premium accounts.
 - 🎨 **Skins and player heads.** Skins are synced between players, and the Tab list shows player heads.
@@ -61,6 +62,8 @@ flowchart LR
 ```
 
 Whoever is playing hosts the world. While playing, the world is uploaded incrementally to the cloud folder (periodically and on exit). When the host leaves and the final upload is done, the players still online are offered to keep playing and one of them becomes the new host. Friends join at any time by pasting the invite code in the game.
+
+A world can spread its data over several clouds, and players connect to the host directly whenever the network allows it, or through a relay otherwise. The [wiki](https://github.com/Gnevoo/permalan/wiki/How-It-Works) explains the architecture.
 
 ## Compared with similar mods
 
@@ -104,7 +107,7 @@ A guest tries these paths in order and uses the first one that works:
 
 | # | Path | What it tries |
 |---|---|---|
-| 1 | **Direct** | Same local network (LAN), an open port on the host's router (UPnP) or a VPN both players share, such as Tailscale; all tried at once |
+| 1 | **Direct** | Same local network (LAN) or an open port on the host's router (UPnP); both tried at once |
 | 2 | **P2P** | UDP hole punching; the encrypted join request goes through the host's relay, ntfy, or the cloud folder. If no direct path opens, the game runs through an iroh relay (end-to-end encrypted, slower) and keeps trying to switch to a direct path |
 | 3 | **e4mc** | Only if the host has the e4mc mod installed |
 
@@ -139,17 +142,19 @@ cd permalan
 ./gradlew build
 ```
 
-The jars end up in `fabric/build/libs` and `neoforge/build/libs`.
+The jars for every supported Minecraft version end up in `build/libs/<version>/`.
 
 ## Security notes
 
 - **An invite is a key.** It gives read, write and delete access to the world's folder in the cloud — not to other files, but to the whole world. Share it only with trusted people.
 - **Consider a dedicated cloud account.** Ideally, use a cloud account made just for this.
-- **No server of ours, no telemetry.** PermaLAN only talks to your cloud, to public STUN servers and, optionally, to ntfy.sh (with an encrypted payload). Details in the [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
+- **No server of ours, no telemetry.** PermaLAN only talks to your cloud, to public STUN servers, to a public iroh relay (which only sees encrypted traffic) and, optionally, to ntfy.sh (with an encrypted payload). Details in the [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
 
 ## Support the project
 
 PermaLAN is free and open source. If it saves you a server bill, you can buy me a coffee on [Ko-fi](https://ko-fi.com/lxgnzlz05). Thank you!
+
+Questions, bugs or ideas: open an [issue](https://github.com/Gnevoo/permalan/issues) or write to me on Discord: **lex05**.
 
 ## Acknowledgements
 

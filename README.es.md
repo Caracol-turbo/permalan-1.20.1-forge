@@ -39,7 +39,8 @@ Montar un servidor de Minecraft para unos amigos suele implicar alquilar un host
 - 🔁 **Relevo automático.** Cuando el anfitrión se va, el mundo se sube y a otro jugador conectado se le ofrece «¿Seguir jugando?» y pasa a ser el nuevo anfitrión.
 - 🔗 **Códigos de invitación en lugar de IPs.** El anfitrión comparte un código que empieza por `permalan1:`. Los amigos lo pegan en **Multijugador → Conexión directa** o **Añadir servidor**. Los mundos permanentes salen de la lista de un jugador y aparecen en la lista de servidores.
 - 📦 **Subidas incrementales.** Solo se suben los chunks que han cambiado, de forma periódica (cada 5, 10 o 15 minutos, ajuste del mundo) y al salir. Los archivos de caché LOD de Distant Horizons no se suben.
-- 🛰️ **Varias rutas de conexión.** Primero la directa (LAN, UPnP o una VPN compartida), después P2P con perforación UDP y, por último, e4mc si el anfitrión lo tiene instalado.
+- 🧮 **Varias nubes por mundo.** Añade más cuentas de nube a un mundo para sumar su espacio libre, o mueve el mundo entero a otra nube; las invitaciones antiguas lo siguen.
+- 🛰️ **Conexiones que llegan.** Primero la directa (LAN o UPnP), después P2P con perforación UDP y, si no se abre ninguna ruta directa, un relay cifrado de extremo a extremo (que sigue intentando volver a la directa). También se usa e4mc si el anfitrión lo tiene instalado.
 - 🪪 **Identidades estables.** Cada jugador conserva una identidad por mundo: los datos del anfitrión nunca pasan al siguiente anfitrión y las cuentas offline o piratas conservan su inventario.
 - 🔐 **Contraseñas de jugador opcionales.** Por mundo, desactivadas de serie y recomendadas cuando el mundo permite cuentas no premium.
 - 🎨 **Skins y cabezas de jugador.** Las skins se sincronizan entre jugadores y la lista Tab muestra la cabeza de cada jugador.
@@ -61,6 +62,8 @@ flowchart LR
 ```
 
 El mundo lo aloja quien esté jugando. Mientras se juega, el mundo se sube de forma incremental a la carpeta de la nube (de forma periódica y al salir). Cuando el anfitrión se va y termina la última subida, a los jugadores que siguen conectados se les ofrece seguir jugando y uno de ellos pasa a ser el nuevo anfitrión. Los amigos se pueden unir en cualquier momento pegando el código de invitación en el juego.
+
+Un mundo puede repartir sus datos entre varias nubes, y los jugadores se conectan directamente con el anfitrión siempre que la red lo permite, o a través de un relay si no. La [wiki](https://github.com/Gnevoo/permalan/wiki/How-It-Works) explica la arquitectura.
 
 ## Comparación con mods parecidos
 
@@ -104,7 +107,7 @@ Un invitado prueba estas rutas en orden y usa la primera que funcione:
 
 | # | Ruta | Qué intenta |
 |---|---|---|
-| 1 | **Directa** | Misma red local (LAN), un puerto abierto en el router del anfitrión (UPnP) o una VPN que compartan ambos jugadores, como Tailscale; se prueban todas a la vez |
+| 1 | **Directa** | Misma red local (LAN) o un puerto abierto en el router del anfitrión (UPnP); se prueban las dos a la vez |
 | 2 | **P2P** | Perforación UDP (UDP hole punching); la petición de unión va cifrada por el relay del anfitrión, por ntfy o por la carpeta de la nube. Si no se abre ninguna ruta directa, la partida va por un relay de iroh (cifrada de extremo a extremo, más lenta) y sigue intentando pasar a una ruta directa |
 | 3 | **e4mc** | Solo si el anfitrión tiene instalado el mod e4mc |
 
@@ -139,17 +142,19 @@ cd permalan
 ./gradlew build
 ```
 
-Los jars quedan en `fabric/build/libs` y `neoforge/build/libs`.
+Los jars de cada versión de Minecraft soportada quedan en `build/libs/<versión>/`.
 
 ## Notas de seguridad
 
 - **Una invitación es una llave.** Da acceso de lectura, escritura y borrado a la carpeta del mundo en la nube; no a otros archivos, pero sí a todo el mundo. Compártela solo con gente de confianza.
 - **Mejor una cuenta en la nube solo para esto.** Lo ideal es usar una cuenta de nube creada únicamente para PermaLAN.
-- **Sin servidor nuestro y sin telemetría.** PermaLAN solo habla con tu nube, con servidores STUN públicos y, de forma opcional, con ntfy.sh (con el contenido cifrado). Detalles en la [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
+- **Sin servidor nuestro y sin telemetría.** PermaLAN solo habla con tu nube, con servidores STUN públicos, con un relay público de iroh (que solo ve tráfico cifrado) y, de forma opcional, con ntfy.sh (con el contenido cifrado). Detalles en la [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
 
 ## Apoya el proyecto
 
 PermaLAN es gratuito y de código abierto. Si te ahorra pagar un servidor, puedes invitarme a un café en [Ko-fi](https://ko-fi.com/lxgnzlz05). ¡Gracias!
+
+Dudas, fallos o ideas: abre una [issue](https://github.com/Gnevoo/permalan/issues) o escríbeme por Discord: **lex05**.
 
 ## Agradecimientos
 
