@@ -234,7 +234,8 @@ object ServerListBridge {
         val store = PermaLanClient.store
         val known = try { store.knownRemoteWorlds() } catch (e: Exception) { return 0 }
         if (known.isEmpty()) return 0
-        val present = HashSet<String>()
+        // Worlds the player removed from the list stay removed until they add an invite again.
+        val present = HashSet<String>(store.hiddenFromServerList())
         for (i in 0 until list.size()) {
             val ip = list.get(i).ip
             if (isPermaLan(ip)) InviteCodec.decode(ip)?.let { present.add(it.cloudId) }
@@ -250,6 +251,15 @@ object ServerListBridge {
         }
         if (added > 0) list.save()
         return added
+    }
+
+    /** A PermaLAN entry the player deleted: remember it, so it is not added back on the next screen open. */
+    @JvmStatic
+    fun onEntryRemoved(data: ServerData) {
+        if (!isPermaLan(data.ip)) return
+        val invite = InviteCodec.decode(data.ip) ?: return
+        runCatching { PermaLanClient.store.setHiddenFromServerList(invite.cloudId, true) }
+            .onFailure { PermaLan.LOG.warn("Could not remember the removed server entry: {}", it.message) }
     }
 
     /** Adds the server entry for a world that has just become permanent (outside the Multiplayer screen). */
@@ -313,6 +323,10 @@ object ServerListBridge {
     @JvmStatic
     fun nameInviteEntry(data: ServerData) {
         if (!isPermaLan(data.ip)) return
+        // Adding an invite again brings back a world the player had removed from the list.
+        InviteCodec.decode(data.ip)?.let { invite ->
+            runCatching { PermaLanClient.store.setHiddenFromServerList(invite.cloudId, false) }
+        }
         val rawName: String? = data.name // nullable on 1.21.1, non-null on newer mappings
         val name = rawName?.trim().orEmpty()
         val generic = name.isEmpty() ||

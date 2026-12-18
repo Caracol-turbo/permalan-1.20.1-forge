@@ -109,6 +109,27 @@ class PermaLanStore(private val baseDir: Path) {
         writeAtomic(guestWorldsFile, gson.toJson(current + (cloudId to accountId)))
     }
 
+    private val hiddenServersFile: Path = baseDir.resolve("server-list-hidden.json")
+
+    /** Cloud ids of permanent worlds the player removed from the server list; they are not re-added. */
+    @Synchronized
+    fun hiddenFromServerList(): Set<String> = try {
+        if (!Files.exists(hiddenServersFile)) emptySet() else
+            Files.newBufferedReader(hiddenServersFile, StandardCharsets.UTF_8).use { reader ->
+                gson.fromJson(reader, Array<String>::class.java)?.toSet() ?: emptySet()
+            }
+    } catch (e: Exception) {
+        PermaLan.LOG.warn("Failed to read {}", hiddenServersFile, e)
+        emptySet()
+    }
+
+    @Synchronized
+    fun setHiddenFromServerList(cloudId: String, hidden: Boolean) {
+        val current = hiddenFromServerList()
+        val next = if (hidden) current + cloudId else current - cloudId
+        if (next != current) writeAtomic(hiddenServersFile, gson.toJson(next.sorted()))
+    }
+
     private val pendingMovesFile: Path = baseDir.resolve("pending-moves.json")
 
     private fun pendingMoves(): Map<String, String> = try {
