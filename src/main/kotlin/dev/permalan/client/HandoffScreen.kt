@@ -25,6 +25,8 @@ class HandoffScreen(
     private enum class Phase { PROMPT, RUNNING, FAILED }
 
     private var phase: Phase = Phase.PROMPT
+    // Bumped on the client thread, compared by worker threads to drop stale attempts.
+    @Volatile
     private var attemptId: Int = 0
     private var status: Component = Component.translatable("permalan.handoff.question")
     private var statusColor: Int = COLOR_NORMAL

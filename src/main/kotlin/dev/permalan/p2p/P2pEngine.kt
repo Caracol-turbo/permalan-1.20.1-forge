@@ -973,9 +973,17 @@ class P2pEngine {
         @Volatile
         var writerThread: Thread? = null
 
+        // Read by the stream's reader/writer threads as well as the engine thread.
+        @Volatile
         var localEofSent: Boolean = false
+
+        @Volatile
         var remoteEofReceived: Boolean = false
+
+        @Volatile
         var closing: Boolean = false
+
+        @Volatile
         var closedAtMs: Long = 0L
 
         fun signalOutboundEof() {

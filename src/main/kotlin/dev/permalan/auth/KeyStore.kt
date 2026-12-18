@@ -18,8 +18,8 @@ import java.util.Base64
  */
 class KeyStore(private val file: Path) {
 
-    fun get(name: String): ByteArray? {
-        return try {
+    fun get(name: String): ByteArray? = synchronized(LOCK) {
+        try {
             val encoded = readAll()[key(name)]?.asString ?: return null
             Base64.getDecoder().decode(encoded)
         } catch (t: Throwable) {
@@ -53,7 +53,8 @@ class KeyStore(private val file: Path) {
         }
     }
 
-    private fun write(edit: (JsonObject) -> Unit) {
+    // Callers on the auth worker and the client thread share the same file and its .tmp sibling.
+    private fun write(edit: (JsonObject) -> Unit) = synchronized(LOCK) {
         try {
             val obj = readAll()
             edit(obj)
@@ -72,6 +73,9 @@ class KeyStore(private val file: Path) {
     }
 
     companion object {
+        /** One lock for every store: instances are created per call, all under the same keys folder. */
+        private val LOCK = Any()
+
         fun forCloud(cloudId: String): KeyStore = KeyStore(
             Minecraft.getInstance().gameDirectory.toPath()
                 .resolve("permalan")

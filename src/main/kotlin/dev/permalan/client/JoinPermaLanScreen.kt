@@ -40,6 +40,8 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     private var addressText: String = ""
     private var autoStarted: Boolean = false
     private var busy: Boolean = false
+    // Bumped on the client thread, compared by worker threads to drop stale attempts.
+    @Volatile
     private var attemptId: Int = 0
     private var status: Component? = null
     private var statusColor: Int = 0xFFFFFFFF.toInt()
