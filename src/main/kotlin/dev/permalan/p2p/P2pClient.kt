@@ -209,6 +209,7 @@ class P2pClient(
             },
             authToken = dev.permalan.p2p.relay.RelayMap.authToken(),
         )
+        eng.relayOnly = relayOnly
         eng.attachRelay { peer, bytes -> client.send(peer, bytes) }
         relayClient = client
         client.start()

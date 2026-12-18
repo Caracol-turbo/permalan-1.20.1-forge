@@ -152,11 +152,12 @@ class StatusScreen(
             drawConnectionSection(right, snap)
         } else {
             val single = ColumnDrawer(guiGraphics, x, innerWidth, contentLimit, lineHeight, startY)
+            // Players first: the connection details are the part that may not fit.
             drawWorldSection(single, snap)
             single.y += SECTION_GAP
-            drawConnectionSection(single, snap)
-            single.y += SECTION_GAP
             drawPlayersSection(single, snap)
+            single.y += SECTION_GAP
+            drawConnectionSection(single, snap)
         }
 
         if (errLines.isNotEmpty()) {
@@ -252,7 +253,9 @@ class StatusScreen(
     private fun drawConnectionSection(drawer: ColumnDrawer, snap: StatusSnapshot) {
         drawer.sectionHeader(Component.translatable("permalan.status.section.connection").string)
 
-        if (P2pDiagnostics.listening) {
+        if (P2pDiagnostics.listening && snap.p2pPeers.isNotEmpty()) {
+            drawer.item("permalan.status.label.state", Component.translatable("permalan.status.p2p.peers_connected", snap.p2pPeers.size).string, COLOR_GOOD)
+        } else if (P2pDiagnostics.listening) {
             drawer.item("permalan.status.label.state", Component.translatable("permalan.status.p2p.listening").string, COLOR_GOOD)
         } else {
             drawer.item("permalan.status.label.state", Component.translatable("permalan.status.p2p.state_stopped").string, COLOR_BAD)
@@ -318,7 +321,7 @@ class StatusScreen(
         if (peer != null && requestAt != null) {
             val via = P2pDiagnostics.lastRequestVia
             val suffix = if (via != null) {
-                Component.translatable("permalan.status.p2p.via", if (via == "ntfy") "ntfy" else "Drive").string
+                Component.translatable("permalan.status.p2p.via", when (via) { "ntfy" -> "ntfy"; "relay" -> "relay"; else -> "Drive" }).string
             } else {
                 ""
             }
@@ -375,7 +378,7 @@ class StatusScreen(
     private fun playerLine(p: dev.permalan.client.PlayerInfo): String {
         val base = "${p.name} — ${p.via}"
         val rtt = p.rttMs
-        return if (p.via == "P2P directa" && rtt != null) "$base · $rtt ms" else base
+        return if (rtt != null) "$base · $rtt ms" else base
     }
 
     private fun formatRelativeShort(atMillis: Long): String {

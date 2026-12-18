@@ -851,8 +851,13 @@ object HostController {
                 } else {
                     classifyVia(player.connection.remoteAddress)
                 }
-                val rtt = if (via == "P2P directa") p2pByName[player.gameProfile.name]?.rttMs else null
-                PlayerInfo(name = player.gameProfile.name, via = via, rttMs = rtt)
+                val peer = if (via == P2P_VIA) p2pByName[player.gameProfile.name] else null
+                val shownVia = when {
+                    via != P2P_VIA -> via
+                    peer?.pathKind == "relay" -> Component.translatable("permalan.status.via.p2p_relay").string
+                    else -> Component.translatable("permalan.status.via.p2p_direct", pathLabel(peer?.pathKind)).string
+                }
+                PlayerInfo(name = player.gameProfile.name, via = shownVia, rttMs = peer?.rttMs)
             }
         } catch (_: Exception) {
             emptyList()
@@ -866,7 +871,7 @@ object HostController {
         val addr: InetAddress = remote.address ?: return "Internet"
         if (addr.isLoopbackAddress) {
             // Our own P2P bridge also reaches the server over loopback: tell it apart from e4mc.
-            return if (dev.permalan.p2p.P2pBridgePorts.contains(remote.port)) "P2P directa" else "e4mc/túnel"
+            return if (dev.permalan.p2p.P2pBridgePorts.contains(remote.port)) P2P_VIA else "e4mc/túnel"
         }
         if (addr is Inet4Address && isTailscaleIpv4(addr)) {
             return "Tailscale"
@@ -906,15 +911,19 @@ object HostController {
         return listOf(p2p) + withoutP2p
     }
 
+    private const val P2P_VIA = "p2p"
+
+    private fun pathLabel(kind: String?): String = when (kind) {
+        "stun" -> "STUN"
+        "upnp" -> "UPnP"
+        "local6" -> "IPv6"
+        "local4" -> "LAN"
+        else -> "P2P"
+    }
+
     private fun formatP2pPeers(stats: List<P2pSessionStats>): List<String> =
         stats.filter { it.connected }.map { s ->
-            val viaLabel = when (s.pathKind) {
-                "stun" -> "STUN"
-                "upnp" -> "UPnP"
-                "local6" -> "IPv6"
-                "local4" -> "LAN"
-                else -> "P2P"
-            }
+            val viaLabel = pathLabel(s.pathKind)
             val rtt = s.rttMs
             if (s.pathKind == "relay") {
                 Component.translatable("permalan.p2p.peer_relay", s.peerName, rtt?.toString() ?: "?").string

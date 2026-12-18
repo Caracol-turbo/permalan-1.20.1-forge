@@ -124,6 +124,10 @@ class P2pEngine {
     private val relayPeerByAddr = ConcurrentHashMap<InetSocketAddress, ByteArray>()
     private val nextRelayPort = AtomicInteger(1)
 
+    /** Testing switch: ignore every direct UDP packet and send only through the relay. */
+    @Volatile
+    var relayOnly: Boolean = false
+
     fun attachRelay(sender: (peerId: ByteArray, bytes: ByteArray) -> Boolean) {
         relaySender = sender
     }
@@ -352,6 +356,7 @@ class P2pEngine {
             val packet = ByteArray(len)
             recvBuf.get(packet)
 
+            if (relayOnly) continue
             val nowNs = System.nanoTime()
             val nowMs = nowNs / 1_000_000L
             handleDatagram(packet, senderAddr, nowNs, nowMs)
@@ -897,6 +902,7 @@ class P2pEngine {
     }
 
     private fun sendUdp(session: SessionState, bytes: ByteArray, target: InetSocketAddress) {
+        if (relayOnly && !isRelay(target)) return
         if (isRelay(target)) {
             // Public relays throttle a client above ~128 KB/s by slowing down (not dropping): pace
             // our sends below that instead of overflowing the relay queue.
