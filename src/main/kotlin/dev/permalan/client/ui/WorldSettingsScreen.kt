@@ -121,7 +121,7 @@ class WorldSettingsScreen(
         val previousIndex = tabsList.indexOf(previous).let { if (it >= 0) it else selectedTabIndex }
         tabsList = tabs
 
-        val bar = buildTabBar(tabManager, width, tabs)
+        val bar = buildTabBar(tabManager, width, tabs, tabs.map { (it as SettingsTab).title })
         tabNavigationBar = bar
         addRenderableWidget(bar)
 
@@ -1023,7 +1023,13 @@ class WorldSettingsScreen(
         private val columns: Int,
         rows: List<List<Cell>>,
         private val topOffset: Int,
-    ) : GridLayoutTab(Component.translatable(titleKey)) {
+    ) :
+        //? if >=26.4 {
+        /*GridLayoutTab() {
+        *///?} else
+        GridLayoutTab(Component.translatable(titleKey)) {
+
+        val title: Component = Component.translatable(titleKey)
 
         init {
             val available = contentAreaHeight() - topOffset

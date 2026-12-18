@@ -33,13 +33,13 @@ class ProviderCard(
         onClick()
     }
 
-    override fun renderContents(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) = drawCard(g, mouseX, mouseY)
+    override fun renderContents(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
     *///?} else {
     override fun onPress() {
         onClick()
     }
 
-    override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) = drawCard(g, mouseX, mouseY)
+    override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
     //?}
 
     override fun updateWidgetNarration(output: NarrationElementOutput) {
@@ -49,7 +49,7 @@ class ProviderCard(
     @Suppress("UNUSED_PARAMETER")
     private fun drawCard(g: GuiGraphics, mouseX: Int, mouseY: Int) {
         val bgColor = if (active) {
-            if (isHoveredOrFocused) 0xC0303A48.toInt() else 0xA0101418.toInt()
+            if (isHovered() || isFocused()) 0xC0303A48.toInt() else 0xA0101418.toInt()
         } else {
             0x80101010.toInt()
         }
@@ -57,7 +57,7 @@ class ProviderCard(
 
         val outlineColor = if (!active) {
             0xFF303030.toInt()
-        } else if (isHoveredOrFocused) {
+        } else if (isHovered() || isFocused()) {
             0xFFFFFFFF.toInt()
         } else {
             0xFF505860.toInt()

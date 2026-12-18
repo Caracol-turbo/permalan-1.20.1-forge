@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class ServerAddressMixin {
     @Inject(method = "parseString", at = @At("HEAD"), cancellable = true)
     private static void permalan$noInviteParse(String text, CallbackInfoReturnable<ServerAddress> cir) {
-        if (ServerListBridge.isPermaLan(text)) cir.setReturnValue(new ServerAddress("permalan.invalid", 25565));
+        if (ServerListBridge.isPermaLan(text)) cir.setReturnValue(dev.permalan.compat.Compat.serverAddress("permalan.invalid", 25565));
     }
 
     /** Server-add screens of menu mods validate the address; an invite is a valid PermaLAN entry. */

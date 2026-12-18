@@ -8,7 +8,6 @@ import com.mojang.brigadier.context.CommandContext
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
-import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
 
@@ -22,7 +21,7 @@ object PingCommand {
                 .then(
                     Commands.argument("player", StringArgumentType.word())
                         .suggests { ctx, builder ->
-                            SharedSuggestionProvider.suggest(ctx.source.server.playerList.players.map { it.gameProfile.name }, builder)
+                            dev.permalan.compat.suggestMatching(ctx.source.server.playerList.players.map { it.gameProfile.name }, builder)
                         }
                         .executes { ctx -> other(ctx, StringArgumentType.getString(ctx, "player")) }
                 )

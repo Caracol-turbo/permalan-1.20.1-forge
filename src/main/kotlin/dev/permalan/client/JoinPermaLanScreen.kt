@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.setShown
 import dev.permalan.compat.openLink
 import dev.permalan.compat.show
 import dev.permalan.compat.colored
@@ -183,7 +184,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val e4mcBtn = Button.builder(Component.translatable("permalan.e4mc.open_page")) {
             openLink(E4MC_PAGE_URL)
         }.bounds(left, statusY + font.lineHeight * 4 + 10, COLUMN_WIDTH, WIDGET_HEIGHT).build()
-        e4mcBtn.visible = statusShowsE4mc
+        e4mcBtn.setShown(statusShowsE4mc)
         e4mcButton = e4mcBtn
         addRenderableWidget(e4mcBtn)
 
@@ -232,7 +233,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val e4mcBtn = Button.builder(Component.translatable("permalan.e4mc.open_page")) {
             openLink(E4MC_PAGE_URL)
         }.bounds(left, e4mcY, PROGRESS_WIDTH, WIDGET_HEIGHT).build()
-        e4mcBtn.visible = statusShowsE4mc
+        e4mcBtn.setShown(statusShowsE4mc)
         e4mcButton = e4mcBtn
         addRenderableWidget(e4mcBtn)
 
@@ -796,7 +797,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                 status = component
                 statusColor = COLOR_NORMAL
                 statusShowsE4mc = e4mcPrompt
-                e4mcButton?.visible = e4mcPrompt
+                e4mcButton?.setShown(e4mcPrompt)
                 if (progressMode && (oldE4mc != e4mcPrompt || oldLines != progressMessageLines())) {
                     rebuildWidgets()
                 }
@@ -823,7 +824,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
             status = component
             statusColor = if (e4mcPrompt) COLOR_NORMAL else COLOR_ERROR
             statusShowsE4mc = e4mcPrompt
-            e4mcButton?.visible = e4mcPrompt
+            e4mcButton?.setShown(e4mcPrompt)
             rebuildWidgets()
         }
     }

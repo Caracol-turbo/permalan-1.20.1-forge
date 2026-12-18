@@ -503,8 +503,9 @@ class NameListScreen(
         }
 
         //? if >=1.21.9 {
-        /*override fun renderContent(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) =
+        /*override fun renderContent(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) {
             drawRow(guiGraphics, contentY, contentX, contentWidth, contentHeight, mouseX, mouseY, hovering, partialTick)
+        }
         *///?} else {
         override fun render(
             guiGraphics: GuiGraphics,

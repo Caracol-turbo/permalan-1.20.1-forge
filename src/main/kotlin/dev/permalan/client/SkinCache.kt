@@ -6,7 +6,6 @@ import com.mojang.blaze3d.platform.NativeImage
 import dev.permalan.PermaLan
 import dev.permalan.skins.SkinPayload
 import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.texture.DynamicTexture
 //? if >=1.21.9 {
 /*import net.minecraft.world.entity.player.PlayerSkin
 *///?} else
@@ -49,10 +48,18 @@ object SkinCache {
         val mc = Minecraft.getInstance()
         val location = ResourceLocation.fromNamespaceAndPath("permalan", "skins/" + p.playerUuid)
         mc.textureManager.release(location)
-        //? if >=1.21.5 {
-        /*mc.textureManager.register(location, DynamicTexture({ "permalan skin ${p.playerUuid}" }, image))
-        *///?} else
-        mc.textureManager.register(location, DynamicTexture(image))
+        //? if >=26.4 {
+        /*mc.textureManager.registerProvider(
+            location,
+            net.minecraft.client.renderer.texture.ExternalTextureProvider(
+                net.minecraft.client.renderer.texture.TextureResources.from2dImage({ "permalan skin ${p.playerUuid}" }, image),
+            ),
+        )
+        *///?} else if >=1.21.5 {
+        /*mc.textureManager.register(location, net.minecraft.client.renderer.texture.DynamicTexture({ "permalan skin ${p.playerUuid}" }, image))
+        *///?} else {
+        mc.textureManager.register(location, net.minecraft.client.renderer.texture.DynamicTexture(image))
+        //?}
         val slim = p.model == "slim"
         //? if >=1.21.9 {
         /*skins[p.playerUuid] = PlayerSkin(

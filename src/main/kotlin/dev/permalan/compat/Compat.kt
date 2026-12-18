@@ -73,7 +73,9 @@ fun GuiGraphics.blitTexture(
     id: ResourceLocation, x: Int, y: Int, u: Float, v: Float,
     w: Int, h: Int, regionW: Int, regionH: Int, texW: Int, texH: Int,
 ) {
-    //? if >=1.21.6 {
+    //? if >=26.4 {
+    /*blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, id, x, y, u, v, w, h, regionW, regionH, texW, texH)
+    *///?} else if >=1.21.6 {
     /*blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, id, x, y, u, v, w, h, regionW, regionH, texW, texH)
     *///?} else if >=1.21.2 {
     /*blit(net.minecraft.client.renderer.RenderType::guiTextured, id, x, y, u, v, w, h, regionW, regionH, texW, texH)
@@ -184,8 +186,15 @@ fun buildTabBar(
     tabManager: net.minecraft.client.gui.components.tabs.TabManager,
     width: Int,
     tabs: List<net.minecraft.client.gui.components.tabs.Tab>,
+    titles: List<Component>,
 ): net.minecraft.client.gui.components.tabs.TabNavigationBar {
-    //? if >=26.2 {
+    //? if >=26.4 {
+    /*val builder = net.minecraft.client.gui.components.tabs.MenuTabBar.builder(tabManager, width)
+    tabs.forEachIndexed { i, tab -> builder.addTab(titles[i], tab) }
+    val bar = builder.build()
+    bar.arrangeElements(width)
+    return bar
+    *///?} else if >=26.2 {
     /*val bar = net.minecraft.client.gui.components.tabs.MenuTabBar.builder(tabManager, width).addTabs(*tabs.toTypedArray()).build()
     bar.arrangeElements(width)
     return bar
@@ -424,3 +433,42 @@ fun profileWith(id: java.util.UUID, name: String, property: com.mojang.authlib.p
     return out
     //?}
 }
+
+// ---------------------------------------------------------------- commands and addresses
+
+/** Suggests the [names] that start with what was typed (what SharedSuggestionProvider.suggest did). */
+fun suggestMatching(
+    names: Iterable<String>,
+    builder: com.mojang.brigadier.suggestion.SuggestionsBuilder,
+): java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> {
+    val typed = builder.remainingLowerCase
+    for (name in names) if (name.lowercase().startsWith(typed)) builder.suggest(name)
+    return builder.buildFuture()
+}
+
+fun serverAddress(host: String, port: Int): net.minecraft.client.multiplayer.resolver.ServerAddress =
+    //? if >=26.4 {
+    /*net.minecraft.client.multiplayer.resolver.ServerAddress(host, port, net.minecraft.network.QueryProperties.EMPTY)
+    *///?} else
+    net.minecraft.client.multiplayer.resolver.ServerAddress(host, port)
+
+/** Shows or hides a widget (the `visible` field became protected in 26.4). */
+fun net.minecraft.client.gui.components.AbstractWidget.setShown(shown: Boolean) {
+    //? if >=26.4 {
+    /*setVisible(shown)
+    *///?} else
+    visible = shown
+}
+
+//? if >=26.4 {
+/*/** The mouse position in GUI coordinates (26.4 render methods no longer receive it). */
+fun guiMouseX(): Int {
+    val mc = Minecraft.getInstance()
+    return mc.mouseHandler.getScaledXPos(mc.window).toInt()
+}
+
+fun guiMouseY(): Int {
+    val mc = Minecraft.getInstance()
+    return mc.mouseHandler.getScaledYPos(mc.window).toInt()
+}
+*///?}

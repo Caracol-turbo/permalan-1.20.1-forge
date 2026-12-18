@@ -18,6 +18,10 @@ public abstract class ServerLoginRemapMixin {
     private MinecraftServer server;
 
     @ModifyVariable(
+        // 26.4 splits login into an offline path and an online one (after authentication)
+        //? if >=26.4 {
+        /*method = {"startOfflineClientVerification", "applyConnectionEncryption"},
+        *///?} else
         method = "startClientVerification",
         at = @At("HEAD"),
         argsOnly = true

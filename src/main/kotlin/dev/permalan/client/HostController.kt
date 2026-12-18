@@ -592,7 +592,9 @@ object HostController {
                                 showOverlay(Component.translatable("permalan.host.uploaded", event.generation, event.chunksChanged, mb(event.bytes)))
                         }
                     }
-                    if (isFirst) {
+                    // The invite is posted once, when the world first becomes permanent (its first
+                    // upload); afterwards it comes from the PermaLAN panel or /permalan invite.
+                    if (event.generation == 1L) {
                         buildInviteComponent(levelId, worldName)?.let { showChat(it) }
                     }
                 }

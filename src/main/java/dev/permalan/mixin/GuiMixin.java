@@ -15,6 +15,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Gui.class)
 public abstract class GuiMixin {
 
+    //? if >=26.4 {
+    /*@Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphics;)V", at = @At("TAIL"))
+    private void permalan$onRender(GuiGraphics guiGraphics, CallbackInfo ci) {
+    *///?} else {
     @Inject(
         //? if >=26.1 {
         /*method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V",
@@ -23,6 +27,7 @@ public abstract class GuiMixin {
         at = @At("TAIL")
     )
     private void permalan$onRender(GuiGraphics guiGraphics, DeltaTracker deltaTracker, CallbackInfo ci) {
+    //?}
         CloudIndicator.draw(guiGraphics);
     }
 }

@@ -19,6 +19,20 @@ stonecutter parameters {
         match(loader, "fabric", "neoforge")
     }
     replacements {
+        // 26.4 render methods get only the graphics: the mouse position is read from compat instead.
+        // Targets carry a /*pl-...*/ marker so the reverse mapping (older versions) stays unique.
+        string(current.parsed >= "26.4") {
+            replace(
+                "mouseX: Int, mouseY: Int, partialTick: Float) {",
+                ") { val mouseX = dev.permalan.compat.guiMouseX(); val mouseY = dev.permalan.compat.guiMouseY(); val partialTick = 1f; /*pl-render*/",
+            )
+            replace(
+                "mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) {",
+                "hovering: Boolean) { val mouseX = dev.permalan.compat.guiMouseX(); val mouseY = dev.permalan.compat.guiMouseY(); val partialTick = 1f; /*pl-entry*/",
+            )
+            replace("mouseX, mouseY, partialTick)", "/*pl-call*/)")
+            replace("mouseX, mouseY - TITLE_BAND, partialTick)", "/*pl-call-band*/)")
+        }
         // 26.3 renamed KeyEvent.scancode() to keycode()
         string(current.parsed >= "26.3") {
             replace("event.scancode()", "event.keycode()")

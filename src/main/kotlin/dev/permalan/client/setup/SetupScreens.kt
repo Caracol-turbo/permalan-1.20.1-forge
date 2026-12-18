@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.compat.setShown
 import dev.permalan.compat.openLink
 import dev.permalan.compat.chatMessage
 import dev.permalan.compat.show
@@ -136,13 +137,13 @@ class ConnectedCloudCard(
         onClick()
     }
 
-    override fun renderContents(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) = drawCard(g, mouseX, mouseY)
+    override fun renderContents(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
     *///?} else {
     override fun onPress() {
         onClick()
     }
 
-    override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) = drawCard(g, mouseX, mouseY)
+    override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
     //?}
 
     override fun updateWidgetNarration(output: NarrationElementOutput) {
@@ -151,10 +152,10 @@ class ConnectedCloudCard(
 
     @Suppress("UNUSED_PARAMETER")
     private fun drawCard(g: GuiGraphics, mouseX: Int, mouseY: Int) {
-        val bgColor = if (isHoveredOrFocused) 0xC0303A48.toInt() else 0xA0101418.toInt()
+        val bgColor = if (isHovered() || isFocused()) 0xC0303A48.toInt() else 0xA0101418.toInt()
         g.fill(x, y, x + width, y + height, bgColor)
 
-        val outlineColor = if (isHoveredOrFocused) 0xFFFFFFFF.toInt() else 0xFF505860.toInt()
+        val outlineColor = if (isHovered() || isFocused()) 0xFFFFFFFF.toInt() else 0xFF505860.toInt()
         g.renderOutline(x, y, width, height, outlineColor)
 
         val font = Minecraft.getInstance().font
@@ -336,7 +337,7 @@ class ProviderScreen(
             val y = baseY + offset
             val widget = build(y)
             addRenderableWidget(widget)
-            widget.visible = y >= scrollTop && y + itemHeight <= scrollBottom
+            widget.setShown(y >= scrollTop && y + itemHeight <= scrollBottom)
         }
 
         addRenderableWidget(

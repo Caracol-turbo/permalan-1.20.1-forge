@@ -152,7 +152,7 @@ object JoinFlow {
                 p2pClient.close()
                 continue
             }
-            val addr = ServerAddress("127.0.0.1", localPort)
+            val addr = dev.permalan.compat.serverAddress("127.0.0.1", localPort)
             val serverLabel = worldName.ifBlank { "PermaLAN" }
             mc.execute {
                 if (isCancelled()) {
@@ -717,7 +717,7 @@ object JoinFlow {
     private fun tryConnectTransport(transport: Transport): ServerAddress? {
         val (host, port) = parseHostPort(transport.addr, DEFAULT_PORT) ?: return null
         if (!probeTcp(host, port)) return null
-        return ServerAddress(host, port)
+        return dev.permalan.compat.serverAddress(host, port)
     }
 
     private fun probeTcp(host: String, port: Int): Boolean = try {
