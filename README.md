@@ -2,7 +2,7 @@
 
 # PermaLAN
 
-[![Minecraft 1.21.1](https://img.shields.io/badge/Minecraft-1.21.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05)
+[![Minecraft 1.21.1 – 26.4.1](https://img.shields.io/badge/Minecraft-1.21.1%20%E2%80%93%2026.4.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05)
 
 > A singleplayer world that stays online with your friends: hosted by whoever is playing, saved in your own cloud.
 
@@ -82,9 +82,9 @@ The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works 
 
 ## Requirements
 
-- **Minecraft Java Edition 1.21.1**
+- **Minecraft Java Edition** 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge: up to 26.3, until NeoForge supports 26.4)
 - **Fabric** (Fabric API and Fabric Language Kotlin, Fabric Loader 0.16 or newer) or **NeoForge** (with Kotlin for Forge)
-- **Java 21**
+- **Java 21** for 1.21.x, **Java 25** for 26.x (the launcher usually provides it)
 - Every player needs the mod
 - A Dropbox account, a Google Drive account (through a Google Apps Script bridge) or an S3-compatible bucket (Cloudflare R2, Backblaze B2, MinIO…)
 
