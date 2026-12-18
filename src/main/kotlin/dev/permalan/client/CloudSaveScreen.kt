@@ -15,9 +15,9 @@ class CloudSaveScreen(
 
     override fun tick() {
         ExitSync.checkTimeout()
-        if (ExitSync.finished || !ExitSync.running) {
-            val quit = ExitSync.quitAfterSync
-            ExitSync.quitAfterSync = false
+        val sync = ExitSync.snapshot()
+        if (sync.finished || !sync.running) {
+            val quit = ExitSync.takeQuitAfterSync()
             ExitSync.consumeFinished()
             val mc = Minecraft.getInstance()
             if (quit) {
@@ -44,8 +44,9 @@ class CloudSaveScreen(
         guiGraphics.fill(barX - 1, barY - 1, barX + barWidth + 1, barY + barHeight + 1, 0xFF404040.toInt())
         guiGraphics.fill(barX, barY, barX + barWidth, barY + barHeight, 0xFF1A1A1A.toInt())
 
-        val done = ExitSync.doneBytes
-        val total = ExitSync.totalBytes
+        val sync = ExitSync.snapshot()
+        val done = sync.doneBytes
+        val total = sync.totalBytes
         if (total > 0L) {
             val fraction = (done.toDouble() / total.toDouble()).coerceIn(0.0, 1.0)
             val fillWidth = (barWidth * fraction).toInt().coerceIn(0, barWidth)
@@ -63,7 +64,7 @@ class CloudSaveScreen(
             }
         }
 
-        if (ExitSync.timedOut) {
+        if (sync.timedOut) {
             guiGraphics.drawCenteredString(
                 font,
                 Component.translatable("permalan.exit.timeout"),

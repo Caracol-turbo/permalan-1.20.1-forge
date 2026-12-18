@@ -160,14 +160,15 @@ object PermaLanClient {
                 }
             } else if (mc.currentScreen !is CloudSaveScreen) {
                 val current = mc.currentScreen
+                val quitAfterSync = ExitSync.quitAfterSync
                 val next = when {
-                    ExitSync.quitAfterSync -> null
+                    quitAfterSync -> null
                     current is GenericMessageScreen -> TitleScreen()
                     current != null -> current
                     mc.level == null -> TitleScreen()
                     else -> null
                 }
-                if (ExitSync.quitAfterSync || current != null || mc.level == null) {
+                if (quitAfterSync || current != null || mc.level == null) {
                     mc.show(CloudSaveScreen(next))
                 }
             }
@@ -321,8 +322,9 @@ object PermaLanClient {
     fun shouldDeferStop(mc: Minecraft): Boolean {
         if (allowingStop) return false
         val hosting = HostController.isHosting()
-        val syncingExit = ExitSync.running
-        val alreadyDeferred = ExitSync.quitAfterSync
+        val sync = ExitSync.snapshot()
+        val syncingExit = sync.running
+        val alreadyDeferred = sync.quitAfterSync
         if (!hosting && !syncingExit && !alreadyDeferred) {
             return false
         }

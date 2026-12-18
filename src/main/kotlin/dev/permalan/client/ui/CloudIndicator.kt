@@ -11,6 +11,7 @@ import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 
 object CloudIndicator {
     private const val DONE_HOLD_MS = 2_000L
@@ -30,14 +31,14 @@ object CloudIndicator {
         val fadeUntilMs: Long,
     )
 
-    private val lock = Any()
-    private var state = Snapshot(Phase.HIDDEN, 0, 0L, 0L)
+    private val hiddenSnapshot = Snapshot(Phase.HIDDEN, 0, 0L, 0L)
+
+    // Immutable snapshot swapped atomically: writers replace it, the HUD frame reads it without a lock.
+    private val state = AtomicReference(hiddenSnapshot)
 
     @JvmStatic
     fun begin() {
-        synchronized(lock) {
-            state = Snapshot(Phase.UPLOADING, 0, 0L, 0L)
-        }
+        state.set(Snapshot(Phase.UPLOADING, 0, 0L, 0L))
     }
 
     @JvmStatic
@@ -47,25 +48,19 @@ object CloudIndicator {
         } else {
             0
         }
-        synchronized(lock) {
-            state = Snapshot(Phase.UPLOADING, pct, 0L, 0L)
-        }
+        state.set(Snapshot(Phase.UPLOADING, pct, 0L, 0L))
     }
 
     @JvmStatic
     fun done() {
         val now = System.currentTimeMillis()
-        synchronized(lock) {
-            state = Snapshot(Phase.DONE, 100, now + DONE_HOLD_MS, now + DONE_HOLD_MS + FADE_MS)
-        }
+        state.set(Snapshot(Phase.DONE, 100, now + DONE_HOLD_MS, now + DONE_HOLD_MS + FADE_MS))
     }
 
     @JvmStatic
     fun fail() {
-        synchronized(lock) {
-            // Red until the next upload starts (begin()); no fade.
-            state = Snapshot(Phase.FAILED, 0, Long.MAX_VALUE, Long.MAX_VALUE)
-        }
+        // Red until the next upload starts (begin()); no fade.
+        state.set(Snapshot(Phase.FAILED, 0, Long.MAX_VALUE, Long.MAX_VALUE))
         val mc = Minecraft.getInstance()
         mc.execute {
             if (mc.level != null) {
@@ -90,14 +85,13 @@ object CloudIndicator {
         if (mc.hudHidden || mc.currentScreen != null) return
 
         val now = System.currentTimeMillis()
-        val snap = synchronized(lock) {
-            val s = state
-            if (s.phase == Phase.DONE && now >= s.fadeUntilMs) {
-                state = Snapshot(Phase.HIDDEN, 0, 0L, 0L)
-                state
-            } else {
-                s
-            }
+        val s = state.get()
+        val snap = if (s.phase == Phase.DONE && now >= s.fadeUntilMs) {
+            // Only hide the DONE we saw; if a writer replaced it meanwhile, show the writer's state.
+            state.compareAndSet(s, hiddenSnapshot)
+            state.get()
+        } else {
+            s
         }
 
         val font = mc.font

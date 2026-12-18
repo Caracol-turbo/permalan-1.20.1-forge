@@ -30,6 +30,11 @@ class StatusScreen(
     private var lastRefreshMs: Long = 0L
     private var copiedUntilMs: Long = 0L
 
+    // The invite is read from the store files on disk, so it is only recomputed when the
+    // hosting session changes, not on every snapshot refresh. The copy button still reads it fresh.
+    private var inviteKey: Triple<Boolean, String?, String?>? = null
+    private var inviteAvailable: Boolean = false
+
     private var copyButton: Button? = null
     private var debugButton: Button? = null
 
@@ -72,7 +77,7 @@ class StatusScreen(
                 copyButton?.message = copyButtonLabel()
             }
         }.bounds(startX, btnY, COPY_BTN_WIDTH, BUTTON_HEIGHT).build()
-        copyBtn.active = snapshot.hosting && extractCopyValue(HostController.inviteChatLine()) != null
+        copyBtn.active = snapshot.hosting && inviteAvailable
         copyButton = copyBtn
         addRenderableWidget(copyBtn)
 
@@ -168,10 +173,18 @@ class StatusScreen(
         Minecraft.getInstance().show(parent)
     }
 
+    private fun refreshInviteAvailability() {
+        val key = Triple(snapshot.hosting, HostController.inviteLevelId(), snapshot.worldName)
+        if (key == inviteKey) return
+        inviteKey = key
+        inviteAvailable = snapshot.hosting && extractCopyValue(HostController.inviteChatLine()) != null
+    }
+
     private fun refreshSnapshot() {
         snapshot = HostController.statusSnapshot()
         lastRefreshMs = System.currentTimeMillis()
-        copyButton?.active = snapshot.hosting && extractCopyValue(HostController.inviteChatLine()) != null
+        refreshInviteAvailability()
+        copyButton?.active = snapshot.hosting && inviteAvailable
         if (snapshot.hosting && freeSpaceState is FreeSpaceState.Loaded && !freeSpaceRequested) {
             freeSpaceRequested = true
             HostController.fetchFreeSpace { freeBytes, totalBytes ->

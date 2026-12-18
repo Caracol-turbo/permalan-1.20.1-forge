@@ -398,6 +398,11 @@ object HostController {
 
     fun inviteChatLine(): Component? = inviteLine()
 
+    /** Level id the invite is built from (same condition as [inviteLine]), or null. In-memory only, no disk IO. */
+    fun inviteLevelId(): String? = synchronized(lock) {
+        if (currentSession?.active == true || starting) currentLevelId else null
+    }
+
     fun inviteText(): String? {
         val (levelId, worldName) = synchronized(lock) {
             if (currentSession?.active == true || starting) {

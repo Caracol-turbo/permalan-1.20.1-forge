@@ -15,16 +15,25 @@ private data class ClientSettingsData(
 object ClientSettings {
     private val gson = GsonBuilder().setPrettyPrinting().create()
     private val lock = Any()
+
+    // Both are written under [lock]; reads after the first load are lock-free and never touch disk.
+    // [_debugMode] is always written before [loaded] is set, so a reader that sees loaded=true sees the loaded value.
+    @Volatile
     private var loaded = false
+
+    @Volatile
     private var _debugMode = false
 
     private fun configFile(): Path =
         Minecraft.getInstance().gameDirectory.toPath().resolve("config").resolve("permalan-client.json")
 
     var debugMode: Boolean
-        get() = synchronized(lock) {
-            ensureLoaded()
-            _debugMode
+        get() {
+            if (loaded) return _debugMode
+            return synchronized(lock) {
+                ensureLoaded()
+                _debugMode
+            }
         }
         set(value) {
             synchronized(lock) {
@@ -38,7 +47,14 @@ object ClientSettings {
 
     private fun ensureLoaded() {
         if (loaded) return
-        loaded = true
+        try {
+            loadLocked()
+        } finally {
+            loaded = true
+        }
+    }
+
+    private fun loadLocked() {
         val file = configFile()
         if (!Files.exists(file)) return
         try {
