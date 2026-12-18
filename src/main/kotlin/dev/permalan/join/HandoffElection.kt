@@ -141,6 +141,21 @@ object HandoffElection {
         }
     }
 
+    /** Shared state of one [run]: its inputs plus the mutable locals the steps update. */
+    private class RunState(
+        val backend: StorageBackend,
+        val cloudId: String,
+        val self: Holder,
+        val leaseManager: LeaseManager,
+        val isCancelled: () -> Boolean,
+        val onStatus: (HandoffStatus) -> Unit,
+        val onBecomeHost: (head: String?) -> Boolean,
+        val onConnect: (hostId: String?, decision: JoinDecision.Connect) -> Boolean,
+    ) {
+        var ownWritten = false
+        var observedOldHolderId: String? = null
+    }
+
     fun run(
         backend: StorageBackend,
         cloudId: String,
@@ -153,141 +168,23 @@ object HandoffElection {
     ): HandoffOutcome {
         val ownPath = entryPath(cloudId, self.id)
         val leaseManager = LeaseManager(backend, "worlds/$cloudId/lease.json", self)
-        var ownWritten = false
+        val s = RunState(backend, cloudId, self, leaseManager, isCancelled, onStatus, onBecomeHost, onConnect)
 
         try {
-            // 1. Write worlds/<cloudId>/handoff/<selfId>.json = {name, t, rnd} (CAS create)
-            val rnd = random.nextLong()
-            val bytes = encodePayload(self.name, backend.serverTimeMillis(), rnd)
-            when (backend.writeIfMatch(ownPath, bytes, null)) {
-                is CasResult.Ok -> ownWritten = true
-                is CasResult.Conflict -> {
-                    backend.delete(ownPath)
-                    when (backend.writeIfMatch(ownPath, bytes, null)) {
-                        is CasResult.Ok -> ownWritten = true
-                        is CasResult.Conflict -> return HandoffOutcome.Failed("Failed to register handoff entry")
-                    }
-                }
-            }
+            registerOwnEntry(s, ownPath)?.let { return it }
             if (isCancelled()) return HandoffOutcome.Cancelled
 
-            // 2. Wait until the lease is not Alive with the old holder (poll every 2 s, max 150 s)
-            var nextStatus: LeaseStatus? = leaseManager.status()
-            val releasingHolderName = (nextStatus as? LeaseStatus.Alive)
-                ?.lease?.holder?.name?.trim()?.takeIf { it.isNotEmpty() }
-            onStatus(HandoffStatus.WaitingRelease(releasingHolderName))
-            val releaseStartMs = System.currentTimeMillis()
-            var observedOldHolderId = oldHolderId
-            while (true) {
-                if (isCancelled()) return HandoffOutcome.Cancelled
-                val status = nextStatus ?: leaseManager.status()
-                nextStatus = null
-                if (status is LeaseStatus.Alive) {
-                    val holder = status.lease.holder
-                    if (observedOldHolderId == null) {
-                        observedOldHolderId = holder?.id
-                    }
-                    val stillOldHolder = holder != null && holder.id == observedOldHolderId
-                    if (!stillOldHolder) {
-                        if (holder != null && holder.id != self.id && status.lease.transports.isNotEmpty()) {
-                            deleteOwnEntry(backend, cloudId, self.id)
-                            ownWritten = false
-                            val decision = JoinDecision.Connect(
-                                holderName = holder.name,
-                                transports = JoinPlanner.order(status.lease.transports),
-                            )
-                            if (onConnect(holder.id, decision)) {
-                                return HandoffOutcome.HandedOff
-                            }
-                        }
-                        break
-                    }
-                    if (System.currentTimeMillis() - releaseStartMs >= RELEASE_WAIT_TIMEOUT_MS) {
-                        return HandoffOutcome.Failed("Timed out waiting for host release")
-                    }
-                    sleepInterruptibly(POLL_INTERVAL_MS, isCancelled)
-                } else {
-                    break
-                }
-            }
+            awaitRelease(s, oldHolderId)?.let { return it }
             if (isCancelled()) return HandoffOutcome.Cancelled
 
-            // 3..6 Election loop
-            val excludedNames = HashSet<String>()
-            while (true) {
-                if (isCancelled()) return HandoffOutcome.Cancelled
-                onStatus(HandoffStatus.Collecting)
-                sleepInterruptibly(COLLECTION_WINDOW_MS, isCancelled)
-                if (isCancelled()) return HandoffOutcome.Cancelled
-
-                val nowServerMs = backend.serverTimeMillis()
-                val entries = readFreshEntries(backend, cloudId, nowServerMs)
-                val settings = try {
-                    WorldSettingsStore.read(backend, cloudId).first
-                } catch (e: Exception) {
-                    PermaLan.LOG.warn("Failed to read WorldSettings during handoff: {}", e.message)
-                    WorldSettings()
-                }
-                val chosen = selectCandidate(entries, settings.priorityHosts, excludedNames)
-                    ?: return HandoffOutcome.Failed("No candidates remaining")
-
-                if (chosen.id == self.id) {
-                    // 4. I am the chosen one: run Host path
-                    onStatus(HandoffStatus.YouHost)
-                    val head = extractHead(leaseManager.status())
-                    deleteOwnEntry(backend, cloudId, self.id)
-                    ownWritten = false
-                    cleanupExpiredEntries(backend, cloudId, nowServerMs)
-                    val ok = onBecomeHost(head)
-                    return if (ok) {
-                        HandoffOutcome.HandedOff
-                    } else if (isCancelled()) {
-                        HandoffOutcome.Cancelled
-                    } else {
-                        HandoffOutcome.Failed("Failed to host world")
-                    }
-                }
-
-                // 5. Wait for chosen holder (or any new holder) to acquire lease & publish transports
-                onStatus(HandoffStatus.WaitingHost(chosen.name))
-                val waitStartMs = System.currentTimeMillis()
-                var connected = false
-                while (System.currentTimeMillis() - waitStartMs < HOST_TAKEOVER_TIMEOUT_MS) {
-                    if (isCancelled()) return HandoffOutcome.Cancelled
-                    val status = leaseManager.status()
-                    if (status is LeaseStatus.Alive) {
-                        val holder = status.lease.holder
-                        val isNewHolder = holder != null && holder.id != observedOldHolderId && holder.id != self.id
-                        if (isNewHolder && status.lease.transports.isNotEmpty()) {
-                            deleteOwnEntry(backend, cloudId, self.id)
-                            ownWritten = false
-                            val decision = JoinDecision.Connect(
-                                holderName = holder.name,
-                                transports = JoinPlanner.order(status.lease.transports),
-                            )
-                            if (onConnect(holder.id, decision)) {
-                                connected = true
-                                break
-                            }
-                        }
-                    }
-                    sleepInterruptibly(POLL_INTERVAL_MS, isCancelled)
-                }
-                if (connected) {
-                    return HandoffOutcome.HandedOff
-                }
-                if (isCancelled()) return HandoffOutcome.Cancelled
-
-                // 6. Chosen one did not take the lease within 90 s: exclude and repeat step 3
-                excludedNames.add(chosen.name)
-            }
+            return runElection(s)
         } catch (_: InterruptedException) {
             return HandoffOutcome.Cancelled
         } catch (e: Exception) {
             if (isCancelled()) return HandoffOutcome.Cancelled
             return HandoffOutcome.Failed(e.message ?: e.javaClass.simpleName)
         } finally {
-            if (ownWritten) {
+            if (s.ownWritten) {
                 val wasInterrupted = Thread.interrupted()
                 try {
                     deleteOwnEntry(backend, cloudId, self.id)
@@ -298,6 +195,155 @@ object HandoffElection {
                 }
             }
         }
+    }
+
+    /** Step 1. Returns an outcome to end [run] with, or null to go on. */
+    private fun registerOwnEntry(s: RunState, ownPath: String): HandoffOutcome? {
+        // 1. Write worlds/<cloudId>/handoff/<selfId>.json = {name, t, rnd} (CAS create)
+        val rnd = random.nextLong()
+        val bytes = encodePayload(s.self.name, s.backend.serverTimeMillis(), rnd)
+        when (s.backend.writeIfMatch(ownPath, bytes, null)) {
+            is CasResult.Ok -> s.ownWritten = true
+            is CasResult.Conflict -> {
+                s.backend.delete(ownPath)
+                when (s.backend.writeIfMatch(ownPath, bytes, null)) {
+                    is CasResult.Ok -> s.ownWritten = true
+                    is CasResult.Conflict -> return HandoffOutcome.Failed("Failed to register handoff entry")
+                }
+            }
+        }
+        return null
+    }
+
+    /** Step 2. Returns an outcome to end [run] with, or null to go on to the election. */
+    private fun awaitRelease(s: RunState, oldHolderId: String?): HandoffOutcome? {
+        // 2. Wait until the lease is not Alive with the old holder (poll every 2 s, max 150 s)
+        var nextStatus: LeaseStatus? = s.leaseManager.status()
+        val releasingHolderName = (nextStatus as? LeaseStatus.Alive)
+            ?.lease?.holder?.name?.trim()?.takeIf { it.isNotEmpty() }
+        s.onStatus(HandoffStatus.WaitingRelease(releasingHolderName))
+        val releaseStartMs = System.currentTimeMillis()
+        s.observedOldHolderId = oldHolderId
+        while (true) {
+            if (s.isCancelled()) return HandoffOutcome.Cancelled
+            val status = nextStatus ?: s.leaseManager.status()
+            nextStatus = null
+            if (status is LeaseStatus.Alive) {
+                val holder = status.lease.holder
+                if (s.observedOldHolderId == null) {
+                    s.observedOldHolderId = holder?.id
+                }
+                val stillOldHolder = holder != null && holder.id == s.observedOldHolderId
+                if (!stillOldHolder) {
+                    if (holder != null && holder.id != s.self.id && status.lease.transports.isNotEmpty()) {
+                        if (connectToHolder(s, holder, status)) {
+                            return HandoffOutcome.HandedOff
+                        }
+                    }
+                    return null
+                }
+                if (System.currentTimeMillis() - releaseStartMs >= RELEASE_WAIT_TIMEOUT_MS) {
+                    return HandoffOutcome.Failed("Timed out waiting for host release")
+                }
+                sleepInterruptibly(POLL_INTERVAL_MS, s.isCancelled)
+            } else {
+                return null
+            }
+        }
+    }
+
+    /** Steps 3..6. Repeats the election until it ends in an outcome. */
+    private fun runElection(s: RunState): HandoffOutcome {
+        // 3..6 Election loop
+        val excludedNames = HashSet<String>()
+        while (true) {
+            if (s.isCancelled()) return HandoffOutcome.Cancelled
+            s.onStatus(HandoffStatus.Collecting)
+            sleepInterruptibly(COLLECTION_WINDOW_MS, s.isCancelled)
+            if (s.isCancelled()) return HandoffOutcome.Cancelled
+
+            val nowServerMs = s.backend.serverTimeMillis()
+            val entries = readFreshEntries(s.backend, s.cloudId, nowServerMs)
+            val settings = readSettingsForHandoff(s)
+            val chosen = selectCandidate(entries, settings.priorityHosts, excludedNames)
+                ?: return HandoffOutcome.Failed("No candidates remaining")
+
+            if (chosen.id == s.self.id) {
+                return hostAsChosen(s, nowServerMs)
+            }
+
+            awaitChosenHost(s, chosen)?.let { return it }
+
+            // 6. Chosen one did not take the lease within 90 s: exclude and repeat step 3
+            excludedNames.add(chosen.name)
+        }
+    }
+
+    private fun readSettingsForHandoff(s: RunState): WorldSettings = try {
+        WorldSettingsStore.read(s.backend, s.cloudId).first
+    } catch (e: Exception) {
+        PermaLan.LOG.warn("Failed to read WorldSettings during handoff: {}", e.message)
+        WorldSettings()
+    }
+
+    /** Step 4. */
+    private fun hostAsChosen(s: RunState, nowServerMs: Long): HandoffOutcome {
+        // 4. I am the chosen one: run Host path
+        s.onStatus(HandoffStatus.YouHost)
+        val head = extractHead(s.leaseManager.status())
+        deleteOwnEntry(s.backend, s.cloudId, s.self.id)
+        s.ownWritten = false
+        cleanupExpiredEntries(s.backend, s.cloudId, nowServerMs)
+        val ok = s.onBecomeHost(head)
+        return if (ok) {
+            HandoffOutcome.HandedOff
+        } else if (s.isCancelled()) {
+            HandoffOutcome.Cancelled
+        } else {
+            HandoffOutcome.Failed("Failed to host world")
+        }
+    }
+
+    /** Step 5. Returns an outcome to end [run] with, or null when the chosen host never showed up. */
+    private fun awaitChosenHost(s: RunState, chosen: HandoffEntry): HandoffOutcome? {
+        // 5. Wait for chosen holder (or any new holder) to acquire lease & publish transports
+        s.onStatus(HandoffStatus.WaitingHost(chosen.name))
+        val waitStartMs = System.currentTimeMillis()
+        var connected = false
+        while (System.currentTimeMillis() - waitStartMs < HOST_TAKEOVER_TIMEOUT_MS) {
+            if (s.isCancelled()) return HandoffOutcome.Cancelled
+            val status = s.leaseManager.status()
+            if (status is LeaseStatus.Alive) {
+                val holder = status.lease.holder
+                val isNewHolder = holder != null && holder.id != s.observedOldHolderId && holder.id != s.self.id
+                if (isNewHolder && status.lease.transports.isNotEmpty()) {
+                    if (connectToHolder(s, holder, status)) {
+                        connected = true
+                        break
+                    }
+                }
+            }
+            sleepInterruptibly(POLL_INTERVAL_MS, s.isCancelled)
+        }
+        if (connected) {
+            return HandoffOutcome.HandedOff
+        }
+        if (s.isCancelled()) return HandoffOutcome.Cancelled
+        return null
+    }
+
+    /**
+     * The join block shared by steps 2 and 5: drops our entry and asks the caller to connect to [holder].
+     * Returns what [RunState.onConnect] returned.
+     */
+    private fun connectToHolder(s: RunState, holder: Holder, status: LeaseStatus.Alive): Boolean {
+        deleteOwnEntry(s.backend, s.cloudId, s.self.id)
+        s.ownWritten = false
+        val decision = JoinDecision.Connect(
+            holderName = holder.name,
+            transports = JoinPlanner.order(status.lease.transports),
+        )
+        return s.onConnect(holder.id, decision)
     }
 
     private fun readFreshEntries(backend: StorageBackend, cloudId: String, nowMillis: Long): List<HandoffEntry> {
