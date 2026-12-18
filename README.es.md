@@ -129,6 +129,7 @@ Para pruebas y redes poco habituales, PermaLAN lee estas propiedades del sistema
 | `-Dpermalan.ntfy.base=https://ntfy.example.org` | Usa tu propio servidor ntfy para la señalización P2P. |
 | `-Dpermalan.relays=https://relay.example.org` | Usa tus propios [relays de iroh](https://github.com/n0-computer/iroh/tree/main/iroh-relay) (separados por comas) en lugar de los públicos de n0; `off` desactiva el relay. |
 | `-Dpermalan.relay.token=...` | Token de acceso para un relay que lo pida. |
+| `-Dpermalan.p2p.relayOnly=true` | Un invitado se salta todas las rutas directas y juega por el relay (para pruebas). |
 
 ## Compilar desde el código fuente
 

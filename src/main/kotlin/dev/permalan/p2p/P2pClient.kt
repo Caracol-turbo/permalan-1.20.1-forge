@@ -126,7 +126,8 @@ class P2pClient(
             return null
         }
 
-        val peerCandidates = hostOffer.cands.map { it.toCandidate() }
+        // -Dpermalan.p2p.relayOnly=true: skip every direct path, to test the relay on one machine or LAN.
+        val peerCandidates = if (relayOnly) emptyList() else hostOffer.cands.map { it.toCandidate() }
         PermaLan.LOG.info(
             "P2P host offer: {} candidate(s) ({})",
             peerCandidates.size,
@@ -142,6 +143,8 @@ class P2pClient(
         }
         return HostTarget(hostOffer, hostStaticPub, peerCandidates)
     }
+
+    private val relayOnly: Boolean get() = System.getProperty("permalan.p2p.relayOnly").toBoolean()
 
     private fun openSession(host: HostTarget): ClientSession? {
         val rng = SecureRandom()
@@ -225,6 +228,7 @@ class P2pClient(
             if (candidateTransform != null) {
                 gathered = candidateTransform.invoke(gathered)
             }
+            if (relayOnly) gathered = emptyList()
             P2pSignal.orderIpv6First(gathered)
         } catch (e: Exception) {
             PermaLan.LOG.warn("Failed to gather P2P client candidates: {}", e.message)

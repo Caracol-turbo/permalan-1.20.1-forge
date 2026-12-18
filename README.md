@@ -129,6 +129,7 @@ For testing and unusual networks, PermaLAN reads these Java system properties (a
 | `-Dpermalan.ntfy.base=https://ntfy.example.org` | Use your own ntfy server for P2P signaling. |
 | `-Dpermalan.relays=https://relay.example.org` | Use your own [iroh relays](https://github.com/n0-computer/iroh/tree/main/iroh-relay) (comma-separated) instead of n0's public ones; `off` turns the relay off. |
 | `-Dpermalan.relay.token=...` | Access token for a relay that requires one. |
+| `-Dpermalan.p2p.relayOnly=true` | A joining player skips every direct path and plays through the relay (for testing). |
 
 ## Building from source
 
