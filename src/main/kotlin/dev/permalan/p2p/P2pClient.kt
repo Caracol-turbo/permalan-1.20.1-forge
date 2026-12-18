@@ -7,6 +7,7 @@ import dev.permalan.lease.Transport
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketException
+import java.security.PublicKey
 import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -50,6 +51,61 @@ class P2pClient(
 
     fun connect(timeoutMs: Long = 15_000L): Int? {
         if (closed.get()) return null
+        val host = decodeHostOffer() ?: return null
+        val session = openSession(host) ?: return null
+        val ready = startHandshake(session)
+        val signal = publishJoinRequest(session) ?: return null
+        val waitMs = hostAnswerWaitMs(timeoutMs)
+        val outcome = try {
+            if (!writeCloudRequest(signal)) return null
+            awaitHostAnswer(session, ready, waitMs)
+        } finally {
+            deleteSignalQuietly(signal.path)
+        }
+
+        if (!outcome.connected && !outcome.timedOut) {
+            recordHandshakeFailure(session)
+        }
+
+        if (!outcome.connected || closed.get()) {
+            close()
+            return null
+        }
+
+        return startLocalBridge(session)
+    }
+
+    /** Host offer fields that [connect] needs after decoding. */
+    private class HostTarget(
+        val offer: HostOffer,
+        val staticPub: PublicKey,
+        val candidates: List<Candidate>,
+    )
+
+    /** State of one connect attempt, shared by its steps. */
+    private class ClientSession(
+        val host: HostTarget,
+        val clientId: String,
+        val token: ByteArray,
+        val sessionId: Int,
+        val hello: Handshake.ClientHello,
+        val ephPubRaw: ByteArray,
+        val eng: P2pEngine,
+        val localCandidates: List<Candidate>,
+    )
+
+    /** Signaling request already built; the cloud copy is written by [writeCloudRequest]. */
+    private class PendingSignal(
+        val path: String,
+        val cloudRequestBytes: ByteArray,
+    )
+
+    private class WaitOutcome(
+        val connected: Boolean,
+        val timedOut: Boolean,
+    )
+
+    private fun decodeHostOffer(): HostTarget? {
         val hostOffer = P2pSignal.decodeOffer(offer) ?: run {
             PermaLan.LOG.info("P2P: failed to decode host offer")
             return null
@@ -75,10 +131,13 @@ class P2pClient(
             PermaLan.LOG.info("P2P: host offer contains no candidates")
             return null
         }
+        return HostTarget(hostOffer, hostStaticPub, peerCandidates)
+    }
 
+    private fun openSession(host: HostTarget): ClientSession? {
         val rng = SecureRandom()
         val clientId = UUID.randomUUID().toString()
-        reportHostPubB64 = hostOffer.pub
+        reportHostPubB64 = host.offer.pub
         reportClientId = clientId
         val token = ByteArray(Crypto.TOKEN_SIZE).also { rng.nextBytes(it) }
         var sessionId = rng.nextInt()
@@ -95,6 +154,16 @@ class P2pClient(
         }
         engine = eng
 
+        val localCandidates = gatherLocalCandidates(eng) ?: return null
+
+        if (closed.get()) {
+            close()
+            return null
+        }
+        return ClientSession(host, clientId, token, sessionId, hello, ephPubRaw, eng, localCandidates)
+    }
+
+    private fun gatherLocalCandidates(eng: P2pEngine): List<Candidate>? {
         val localCandidates = try {
             var gathered = Candidates.gather(eng.channel, eng.localPort, null, stunServers)
             if (!eng.supportsIpv6) {
@@ -121,41 +190,44 @@ class P2pClient(
             localCandidates.size,
             localKindCounts,
         )
+        return localCandidates
+    }
 
-        if (closed.get()) {
-            close()
-            return null
-        }
-
+    /** Starts the engine and registers the client session; the future completes when the probe/handshake ends. */
+    private fun startHandshake(session: ClientSession): CompletableFuture<Boolean> {
         val ready = CompletableFuture<Boolean>()
         connectFuture = ready
 
-        eng.start()
-        eng.addClientSession(
-            sessionId = sessionId,
-            peerName = peerName ?: clientId,
-            token = token,
-            hostStaticPublic = hostStaticPub,
-            clientHello = hello,
-            peerCandidates = peerCandidates,
+        session.eng.start()
+        session.eng.addClientSession(
+            sessionId = session.sessionId,
+            peerName = peerName ?: session.clientId,
+            token = session.token,
+            hostStaticPublic = session.host.staticPub,
+            clientHello = session.hello,
+            peerCandidates = session.host.candidates,
             onConnected = { ok -> ready.complete(ok) },
-            localCandidates = localCandidates,
+            localCandidates = session.localCandidates,
         )
+        return ready
+    }
 
-        val path = P2pSignal.requestPath(cloudId, clientId)
+    /** Builds the join request, encrypts the cloud copy and sends the ntfy copy (cloud write comes later). */
+    private fun publishJoinRequest(session: ClientSession): PendingSignal? {
+        val path = P2pSignal.requestPath(cloudId, session.clientId)
         signalPath = path
         val req = ClientRequest(
             v = P2pSignal.VERSION,
-            id = clientId,
-            eph = P2pSignal.encodeBase64(ephPubRaw),
-            token = P2pSignal.encodeBase64(token),
-            sid = sessionId,
-            cands = localCandidates.map { SignalCandidate.from(it) },
+            id = session.clientId,
+            eph = P2pSignal.encodeBase64(session.ephPubRaw),
+            token = P2pSignal.encodeBase64(session.token),
+            sid = session.sessionId,
+            cands = session.localCandidates.map { SignalCandidate.from(it) },
             t = backend.serverTimeMillis(),
             name = peerName,
         )
 
-        val hostPubB64 = hostOffer.pub
+        val hostPubB64 = session.host.offer.pub
         // Both channels (ntfy and the cloud p2p/<clientId>.json file) carry the request encrypted
         // with the same AES-GCM key, so the cloud copy never exposes candidate IP:ports in plaintext.
         val cloudRequestBytes = try {
@@ -182,84 +254,94 @@ class P2pClient(
                 PermaLan.LOG.info("P2P: join request also sent via ntfy ({})", status)
             }, "PermaLAN-P2P-Ntfy-Send").apply { isDaemon = true }.start()
         }
+        return PendingSignal(path, cloudRequestBytes)
+    }
 
-        val waitMs = if (backend.id == "gscript") {
+    private fun hostAnswerWaitMs(timeoutMs: Long): Long =
+        if (backend.id == "gscript") {
             timeoutMs.coerceAtLeast(GSCRIPT_CONNECT_TIMEOUT_MS)
         } else {
             timeoutMs
         }
-        var connected = false
-        var timedOut = false
-        try {
-            if (NtfySignal.enabled()) {
-                // The request already went out through ntfy (fast). The cloud copy is only a fallback,
-                // and on Google Apps Script its locked write takes seconds: do it without waiting.
-                Thread({
-                    try {
-                        if (backend.writeIfMatch(path, cloudRequestBytes, null) is CasResult.Conflict) {
-                            PermaLan.LOG.warn("P2P signaling request path conflict for {}", path)
-                        }
-                    } catch (e: Exception) {
-                        PermaLan.LOG.info("P2P: signaling write failed (ntfy still used): {}", e.message)
+
+    /** Writes the cloud copy of the request. Returns false when [connect] must give up (returns null). */
+    private fun writeCloudRequest(signal: PendingSignal): Boolean {
+        val path = signal.path
+        if (NtfySignal.enabled()) {
+            // The request already went out through ntfy (fast). The cloud copy is only a fallback,
+            // and on Google Apps Script its locked write takes seconds: do it without waiting.
+            Thread({
+                try {
+                    if (backend.writeIfMatch(path, signal.cloudRequestBytes, null) is CasResult.Conflict) {
+                        PermaLan.LOG.warn("P2P signaling request path conflict for {}", path)
                     }
-                }, "PermaLAN-P2P-Cloud-Signal").apply { isDaemon = true }.start()
-            } else {
-                val writeRes = try {
-                    backend.writeIfMatch(path, cloudRequestBytes, null)
                 } catch (e: Exception) {
-                    PermaLan.LOG.info("P2P: signaling write failed: {}", e.message)
-                    return null
+                    PermaLan.LOG.info("P2P: signaling write failed (ntfy still used): {}", e.message)
                 }
-                if (writeRes is CasResult.Conflict) {
-                    PermaLan.LOG.warn("P2P signaling request path conflict for {}", path)
-                    close()
-                    return null
-                }
-            }
-
-            PermaLan.LOG.info("P2P: signaling request written, waiting for host (up to {} s)", waitMs / 1000)
-            connected = try {
-                ready.get(waitMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS)
-            } catch (_: TimeoutException) {
-                timedOut = true
-                PermaLan.LOG.info(
-                    "P2P: no answer from host within {} s ({} candidate(s) sent)",
-                    waitMs / 1000,
-                    localCandidates.size,
-                )
-                P2pDiagnostics.lastResult = "no_answer"
-                val punch = eng.punchStats(sessionId) ?: P2pPunchStats(0, 0, emptyMap())
-                P2pDiagnostics.lastPunch = punch.describe()
-                P2pDiagnostics.lastPunchAtMillis = System.currentTimeMillis()
-                reportFailure()
-                false
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                PermaLan.LOG.info("P2P: wait for host answer interrupted")
-                false
+            }, "PermaLAN-P2P-Cloud-Signal").apply { isDaemon = true }.start()
+        } else {
+            val writeRes = try {
+                backend.writeIfMatch(path, signal.cloudRequestBytes, null)
             } catch (e: Exception) {
-                PermaLan.LOG.info("P2P: wait for host answer failed: {}", e.message)
-                false
+                PermaLan.LOG.info("P2P: signaling write failed: {}", e.message)
+                return false
             }
-        } finally {
-            deleteSignalQuietly(path)
+            if (writeRes is CasResult.Conflict) {
+                PermaLan.LOG.warn("P2P signaling request path conflict for {}", path)
+                close()
+                return false
+            }
         }
+        return true
+    }
 
-        if (!connected && !timedOut) {
-            PermaLan.LOG.info("P2P: handshake failed: host answered but the connection was not established")
-            val punch = eng.punchStats(sessionId) ?: P2pPunchStats(0, 0, emptyMap())
-            val punchText = punch.describe()
-            PermaLan.LOG.info("P2P punch result: {}", punchText)
-            P2pDiagnostics.lastPunch = punchText
+    private fun awaitHostAnswer(
+        session: ClientSession,
+        ready: CompletableFuture<Boolean>,
+        waitMs: Long,
+    ): WaitOutcome {
+        var timedOut = false
+        PermaLan.LOG.info("P2P: signaling request written, waiting for host (up to {} s)", waitMs / 1000)
+        val connected = try {
+            ready.get(waitMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            timedOut = true
+            PermaLan.LOG.info(
+                "P2P: no answer from host within {} s ({} candidate(s) sent)",
+                waitMs / 1000,
+                session.localCandidates.size,
+            )
+            P2pDiagnostics.lastResult = "no_answer"
+            val punch = session.eng.punchStats(session.sessionId) ?: P2pPunchStats(0, 0, emptyMap())
+            P2pDiagnostics.lastPunch = punch.describe()
             P2pDiagnostics.lastPunchAtMillis = System.currentTimeMillis()
-            P2pDiagnostics.lastResult = "failed"
+            reportFailure()
+            false
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            PermaLan.LOG.info("P2P: wait for host answer interrupted")
+            false
+        } catch (e: Exception) {
+            PermaLan.LOG.info("P2P: wait for host answer failed: {}", e.message)
+            false
         }
+        return WaitOutcome(connected, timedOut)
+    }
 
-        if (!connected || closed.get()) {
-            close()
-            return null
-        }
+    private fun recordHandshakeFailure(session: ClientSession) {
+        PermaLan.LOG.info("P2P: handshake failed: host answered but the connection was not established")
+        val punch = session.eng.punchStats(session.sessionId) ?: P2pPunchStats(0, 0, emptyMap())
+        val punchText = punch.describe()
+        PermaLan.LOG.info("P2P punch result: {}", punchText)
+        P2pDiagnostics.lastPunch = punchText
+        P2pDiagnostics.lastPunchAtMillis = System.currentTimeMillis()
+        P2pDiagnostics.lastResult = "failed"
+    }
 
+    /** Binds the loopback TCP proxy and starts its accept thread; returns the local port. */
+    private fun startLocalBridge(session: ClientSession): Int? {
+        val eng = session.eng
+        val sessionId = session.sessionId
         val ss = try {
             ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         } catch (e: Exception) {
