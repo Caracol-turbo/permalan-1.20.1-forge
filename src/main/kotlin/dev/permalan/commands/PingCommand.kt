@@ -20,9 +20,7 @@ object PingCommand {
                 .then(Commands.literal("all").executes { ctx -> all(ctx) })
                 .then(
                     Commands.argument("player", StringArgumentType.word())
-                        .suggests { ctx, builder ->
-                            dev.permalan.compat.suggestMatching(ctx.source.server.playerList.players.map { it.gameProfile.name }, builder)
-                        }
+                        .suggests(dev.permalan.compat.onlinePlayerSuggestions())
                         .executes { ctx -> other(ctx, StringArgumentType.getString(ctx, "player")) }
                 )
         )

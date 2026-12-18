@@ -26,13 +26,8 @@ object SkinCommand {
                 .then(
                     Commands.literal("set").then(
                         Commands.argument("player", StringArgumentType.word())
-                            .suggests { ctx, builder ->
-                                // Online players (the skin index is keyed by player, so these are the useful ones).
-                                dev.permalan.compat.suggestMatching(
-                                    ctx.source.server.playerList.players.map { it.gameProfile.name },
-                                    builder,
-                                )
-                            }
+                            // Online players (the skin index is keyed by player, so these are the useful ones).
+                            .suggests(dev.permalan.compat.onlinePlayerSuggestions())
                             .then(
                             Commands.argument("name", StringArgumentType.word())
                                 .executes { ctx -> setOther(ctx) }

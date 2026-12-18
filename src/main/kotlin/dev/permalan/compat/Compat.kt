@@ -472,3 +472,15 @@ fun guiMouseY(): Int {
     return mc.mouseHandler.getScaledYPos(mc.window).toInt()
 }
 *///?}
+
+/** Suggests the names of the players online (26.4 only accepts Minecraft's own suggestion wrappers). */
+fun onlinePlayerSuggestions(): com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> =
+    //? if >=26.4 {
+    /*net.minecraft.commands.suggestions.SuggestionProviders.serverOnly { server, _, builder ->
+        suggestMatching(server.playerList.players.map { it.gameProfile.name }, builder)
+    }
+    *///?} else {
+    com.mojang.brigadier.suggestion.SuggestionProvider { ctx, builder ->
+        suggestMatching(ctx.source.server.playerList.players.map { it.gameProfile.name }, builder)
+    }
+    //?}
