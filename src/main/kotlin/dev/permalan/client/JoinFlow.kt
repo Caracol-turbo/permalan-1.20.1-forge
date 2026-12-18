@@ -330,49 +330,14 @@ object JoinFlow {
         if (!skipDownload) {
             if (existingBinding != null && Files.isDirectory(targetDir) &&
                 UnsyncedGuard.hasUnsyncedChanges(targetDir, cacheDir.resolve("state.json"))) {
-                onStatus(Component.translatable("permalan.unsynced.backing_up"))
-                try {
-                    unsyncedBackup = UnsyncedGuard.backupUnsynced(mc.gameDirectory.toPath(), worldName, targetDir)
-                    PermaLan.LOG.info("Local world had progress never uploaded; backup saved before replacing it")
-                } catch (e: Exception) {
-                    PermaLan.LOG.error("Backup of unsynced local world failed; not replacing it", e)
-                    onFailure(Component.translatable("permalan.unsynced.backup_failed", e.message ?: e.javaClass.simpleName))
-                    return HostResult.Failed
-                }
+                unsyncedBackup = backupUnsyncedWorld(mc, worldName, targetDir, onStatus, onFailure)
+                    ?: return HostResult.Failed
             }
-            publishClaimPhase(leaseManager, "downloading", 0)
-            onStatus(Component.translatable("permalan.join.downloading_world", "0.0", "0.0"))
-            var lastProgressUpdateMs = 0L
-            val phaseReporter = StartPhaseReporter(leaseManager)
-            try {
-                WorldDownloader(backend, cloudId, cacheDir) { replaced ->
-                    Backups.store(mc).adoptReplaced(replaced, worldName)
-                }.download(head, targetDir) { doneBytes, totalBytes ->
-                    if (isCancelled()) {
-                        throw InterruptedException("Cancelled")
-                    }
-                    phaseReporter.onProgress(doneBytes, totalBytes)
-                    val now = System.currentTimeMillis()
-                    if (now - lastProgressUpdateMs >= PROGRESS_UPDATE_INTERVAL_MS || (totalBytes > 0L && doneBytes >= totalBytes)) {
-                        lastProgressUpdateMs = now
-                        onProgress(doneBytes, totalBytes)
-                        onStatus(
-                            Component.translatable("permalan.join.downloading_world", mb(doneBytes), mb(totalBytes)),
-                        )
-                    }
-                }
-            } catch (e: UnsupportedWorldFormatException) {
-                if (isCancelled()) return HostResult.Failed
-                PermaLan.LOG.info(
-                    "World manifest formatVersion {} is newer than supported {}; an update is required",
-                    e.formatVersion,
-                    dev.permalan.sync.SUPPORTED_FORMAT_VERSION,
-                )
-                onFailure(Component.translatable("permalan.join.update_required"))
-                return HostResult.Failed
-            } finally {
-                phaseReporter.close()
-            }
+            val downloaded = downloadWorld(
+                mc, backend, cloudId, worldName, head, targetDir, cacheDir, leaseManager,
+                isCancelled, onStatus, onFailure, onProgress,
+            )
+            if (!downloaded) return HostResult.Failed
         }
         if (isCancelled()) return HostResult.Failed
 
@@ -380,31 +345,136 @@ object JoinFlow {
         // their blocks. No backup = no removal (the claim is released by the caller on Failed).
         var backupPath: Path? = null
         if (removeIds.isNotEmpty()) {
-            onStatus(Component.translatable("permalan.mods.remove.backing_up"))
-            val dest = WorldBackup.defaultDest(mc.gameDirectory.toPath(), worldName)
-            try {
-                val bytes = WorldBackup.zip(targetDir, dest)
-                PermaLan.LOG.info("World backup before removing mods {}: {} bytes", removeIds, bytes)
-                backupPath = dest
-            } catch (e: Exception) {
-                PermaLan.LOG.error("World backup failed; mods not removed", e)
-                onFailure(Component.translatable("permalan.mods.remove.backup_failed", e.message ?: e.javaClass.simpleName))
-                return HostResult.Failed
-            }
-            try {
-                ModCheck.removeFromCloud(backend, cloudId, removeIds)
-            } catch (e: Exception) {
-                PermaLan.LOG.error("Could not update mods.json", e)
-                onFailure(Component.literal(e.message ?: e.javaClass.simpleName))
-                return HostResult.Failed
-            }
-            if (isCancelled()) return HostResult.Failed
+            backupPath = removeModsWithBackup(mc, backend, cloudId, worldName, targetDir, removeIds, isCancelled, onStatus, onFailure)
+                ?: return HostResult.Failed
         }
 
         if (existingBinding == null || store.account(existingBinding.accountId) == null) {
             store.bindRemote(levelId, accountId, cloudId)
         }
 
+        startHandoffCleanup(backend, cloudId)
+        if (isCancelled()) return HostResult.Failed
+
+        openWorldOnClient(
+            mc, accountId, cloudId, worldName, levelId, fallbackScreen, isCancelled, onStatus, onBeforeOpen,
+            leaseManager, claimStop, removeIds, backupPath,
+        )
+        unsyncedBackup?.let { backup ->
+            announceUnsyncedBackup(mc, backup)
+        }
+        return HostResult.Started
+    }
+
+    /** Backs up a local world with progress never uploaded. Returns the backup, or null when it failed. */
+    private fun backupUnsyncedWorld(
+        mc: Minecraft,
+        worldName: String,
+        targetDir: Path,
+        onStatus: (Component) -> Unit,
+        onFailure: (Component) -> Unit,
+    ): Path? {
+        onStatus(Component.translatable("permalan.unsynced.backing_up"))
+        try {
+            val backup = UnsyncedGuard.backupUnsynced(mc.gameDirectory.toPath(), worldName, targetDir)
+            PermaLan.LOG.info("Local world had progress never uploaded; backup saved before replacing it")
+            return backup
+        } catch (e: Exception) {
+            PermaLan.LOG.error("Backup of unsynced local world failed; not replacing it", e)
+            onFailure(Component.translatable("permalan.unsynced.backup_failed", e.message ?: e.javaClass.simpleName))
+            return null
+        }
+    }
+
+    /** Downloads the world at [head] into [targetDir]. Returns false when hosting must stop. */
+    private fun downloadWorld(
+        mc: Minecraft,
+        backend: StorageBackend,
+        cloudId: String,
+        worldName: String,
+        head: String,
+        targetDir: Path,
+        cacheDir: Path,
+        leaseManager: LeaseManager,
+        isCancelled: () -> Boolean,
+        onStatus: (Component) -> Unit,
+        onFailure: (Component) -> Unit,
+        onProgress: (Long, Long) -> Unit,
+    ): Boolean {
+        publishClaimPhase(leaseManager, "downloading", 0)
+        onStatus(Component.translatable("permalan.join.downloading_world", "0.0", "0.0"))
+        var lastProgressUpdateMs = 0L
+        val phaseReporter = StartPhaseReporter(leaseManager)
+        try {
+            WorldDownloader(backend, cloudId, cacheDir) { replaced ->
+                Backups.store(mc).adoptReplaced(replaced, worldName)
+            }.download(head, targetDir) { doneBytes, totalBytes ->
+                if (isCancelled()) {
+                    throw InterruptedException("Cancelled")
+                }
+                phaseReporter.onProgress(doneBytes, totalBytes)
+                val now = System.currentTimeMillis()
+                if (now - lastProgressUpdateMs >= PROGRESS_UPDATE_INTERVAL_MS || (totalBytes > 0L && doneBytes >= totalBytes)) {
+                    lastProgressUpdateMs = now
+                    onProgress(doneBytes, totalBytes)
+                    onStatus(
+                        Component.translatable("permalan.join.downloading_world", mb(doneBytes), mb(totalBytes)),
+                    )
+                }
+            }
+        } catch (e: UnsupportedWorldFormatException) {
+            if (isCancelled()) return false
+            PermaLan.LOG.info(
+                "World manifest formatVersion {} is newer than supported {}; an update is required",
+                e.formatVersion,
+                dev.permalan.sync.SUPPORTED_FORMAT_VERSION,
+            )
+            onFailure(Component.translatable("permalan.join.update_required"))
+            return false
+        } finally {
+            phaseReporter.close()
+        }
+        return true
+    }
+
+    /**
+     * Backs the world up, then drops [removeIds] from the cloud mod list.
+     * Returns the backup path, or null when hosting must stop.
+     */
+    private fun removeModsWithBackup(
+        mc: Minecraft,
+        backend: StorageBackend,
+        cloudId: String,
+        worldName: String,
+        targetDir: Path,
+        removeIds: Set<String>,
+        isCancelled: () -> Boolean,
+        onStatus: (Component) -> Unit,
+        onFailure: (Component) -> Unit,
+    ): Path? {
+        onStatus(Component.translatable("permalan.mods.remove.backing_up"))
+        val dest = WorldBackup.defaultDest(mc.gameDirectory.toPath(), worldName)
+        val backupPath = try {
+            val bytes = WorldBackup.zip(targetDir, dest)
+            PermaLan.LOG.info("World backup before removing mods {}: {} bytes", removeIds, bytes)
+            dest
+        } catch (e: Exception) {
+            PermaLan.LOG.error("World backup failed; mods not removed", e)
+            onFailure(Component.translatable("permalan.mods.remove.backup_failed", e.message ?: e.javaClass.simpleName))
+            return null
+        }
+        try {
+            ModCheck.removeFromCloud(backend, cloudId, removeIds)
+        } catch (e: Exception) {
+            PermaLan.LOG.error("Could not update mods.json", e)
+            onFailure(Component.literal(e.message ?: e.javaClass.simpleName))
+            return null
+        }
+        if (isCancelled()) return null
+        return backupPath
+    }
+
+    private fun startHandoffCleanup(backend: StorageBackend, cloudId: String) {
         // Housekeeping only: never make the player wait for it.
         Thread({
             try {
@@ -412,8 +482,23 @@ object JoinFlow {
             } catch (_: Exception) {
             }
         }, "PermaLAN-Handoff-Cleanup").apply { isDaemon = true }.start()
-        if (isCancelled()) return HostResult.Failed
+    }
 
+    private fun openWorldOnClient(
+        mc: Minecraft,
+        accountId: String,
+        cloudId: String,
+        worldName: String,
+        levelId: String,
+        fallbackScreen: Screen?,
+        isCancelled: () -> Boolean,
+        onStatus: (Component) -> Unit,
+        onBeforeOpen: () -> Unit,
+        leaseManager: LeaseManager,
+        claimStop: AtomicBoolean,
+        removeIds: Set<String>,
+        backupPath: Path?,
+    ) {
         publishClaimPhase(leaseManager, "opening", null)
         mc.execute {
             if (isCancelled()) {
@@ -444,15 +529,15 @@ object JoinFlow {
                 mc.chatMessage(Component.translatable("permalan.mods.remove.backup_saved", link))
             }
         }
-        unsyncedBackup?.let { backup ->
-            mc.execute {
-                val link = Component.literal(backup.fileName.toString()).withStyle { st ->
-                    st.withUnderlined(true).withClickEvent(openFileClick(backup.parent))
-                }
-                mc.chatMessage(Component.translatable("permalan.unsynced.replaced", link))
+    }
+
+    private fun announceUnsyncedBackup(mc: Minecraft, backup: Path) {
+        mc.execute {
+            val link = Component.literal(backup.fileName.toString()).withStyle { st ->
+                st.withUnderlined(true).withClickEvent(openFileClick(backup.parent))
             }
+            mc.chatMessage(Component.translatable("permalan.unsynced.replaced", link))
         }
-        return HostResult.Started
     }
 
     private fun startClaimKeeper(leaseManager: LeaseManager, cloudId: String, stop: AtomicBoolean) {
