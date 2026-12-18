@@ -10,8 +10,6 @@ This guide is for friends who just want to play: it explains step by step how to
    - **Fabric**: Fabric Loader, **Fabric API** and **Fabric Language Kotlin**.
    - **NeoForge** 1.21.1 (nothing else is needed).
 3. Download **PermaLAN** and put the `.jar` file in your Minecraft `mods` folder.
-4. Optional: you can also install **e4mc**, which is used as an extra connection method if the direct connection does not work.
-5. Optional (Fabric): **Krypton** optimizes Minecraft networking. It uses less CPU and sends fewer packets, especially on the host. Not everyone needs to have it: PermaLAN does not count it as a world mod. If you notice anything strange with another mod that touches networking, remove it.
 
 All friends must have PermaLAN and the same mods installed.
 
@@ -178,7 +176,7 @@ When you leave the world (**Save and Quit**) or close the game, the **«Saving w
 
 **It does not connect.**
 - Check that the invite is pasted in full and without odd spaces (it starts with `permalan1:`).
-- If it says the host is hosting but cannot be reached, it is usually the network: try having someone install **e4mc**, or having the host enable UPnP on the router. The direct connection usually works; if not, the other methods are tried.
+- If it says the host is hosting but cannot be reached, it is usually the network: try having the host enable UPnP on the router. The direct connection usually works; if not, the other methods are tried.
 - If it says the world does not have any cloud copy yet, the host has not finished the first upload yet.
 
 **Google Drive: «Drive API has not been used in project…» (error 403).**
@@ -189,7 +187,7 @@ When you leave the world (**Save and Quit**) or close the game, the **«Saving w
   - **You are missing a world mod:** it will not let you join or open the world (opening it without it would delete its blocks). Install the mod at the version it shows.
   - **You have a different version:** it warns you and you can continue anyway, although something might break.
   - **You are going to open the world with new mods:** it warns that from then on everyone will need them. If you cancel, nothing changes.
-- Purely visual or optional mods (Sodium, Iris, Mod Menu, Krypton…) do not count.
+- Purely visual or optional mods (Sodium, Iris, Mod Menu…) do not count.
 
 **Another player is the host.**
 - This is normal: only one player can host at a time. If there is already a host, you connect to their game automatically. If you want to host it yourself, wait for the current host to leave (or ask them to leave) and join again.

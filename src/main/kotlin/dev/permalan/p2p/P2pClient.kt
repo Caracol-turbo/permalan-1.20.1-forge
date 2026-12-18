@@ -455,7 +455,7 @@ class P2pClient(
 
     /**
      * Tells the host over ntfy (same topic/key as the join request) that this guest could not
-     * establish P2P, so the host can suggest e4mc. Publishes on a daemon thread; never throws.
+     * establish P2P, so the host knows. Publishes on a daemon thread; never throws.
      */
     fun reportFailure(name: String? = null, t: Long = backend.serverTimeMillis()) {
         val id = reportClientId ?: return

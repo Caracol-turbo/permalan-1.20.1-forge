@@ -22,16 +22,7 @@ object ModConflicts {
         "essential-container" to "Essential",
     )
 
-    /** Pairs that crash the game when a world opens (both mods replace the same vanilla call). */
-    private val CRASH_PAIRS = listOf(
-        Triple("e4mc", "krypton", "e4mc + Krypton"),
-        Triple("e4mc", "customlan", "e4mc + Custom LAN"),
-    )
-
     fun lanManagers(ids: Set<String>): List<String> = LAN_MANAGERS.filterKeys { it in ids }.values.toList()
-
-    fun crashPairs(ids: Set<String>): List<String> =
-        CRASH_PAIRS.filter { (a, b, _) -> a in ids && b in ids }.map { it.third }
 
     private fun installedIds(): Set<String> = try {
         PermaLan.modListProvider().map { it.substringBefore('@') }.toSet()
@@ -46,16 +37,7 @@ object ModConflicts {
         if (shown || mc.currentScreen !is TitleScreen) return
         shown = true
         val ids = installedIds()
-        val crashes = crashPairs(ids)
         val managers = lanManagers(ids)
-        if (crashes.isNotEmpty()) {
-            PermaLan.LOG.warn("Mods that crash the game together are installed: {}", crashes)
-            mc.longToast(
-                    dev.permalan.compat.TOAST_UNSECURE,
-                    Component.translatable("permalan.conflicts.crash.title"),
-                    Component.translatable("permalan.conflicts.crash.body", crashes.joinToString(", ")),
-            )
-        }
         if (managers.isNotEmpty()) {
             PermaLan.LOG.warn("Other mods that open the world to other players are installed: {}", managers)
             mc.longToast(

@@ -21,7 +21,17 @@ sealed class JoinDecision {
 }
 
 object JoinPlanner {
-    val PREFERENCE = listOf("p2p", "e4mc", "upnp", "tailscale", "lan")
+    val PREFERENCE = listOf("p2p", "upnp", "tailscale", "lan")
+
+    /**
+     * Backward compatibility: leases written by older PermaLAN versions may still carry a
+     * transport of this type. It is no longer supported and is silently ignored (never dialed).
+     */
+    const val LEGACY_IGNORED_TYPE = "e4mc"
+
+    /** Drops transports of types that are no longer supported. */
+    fun supported(transports: List<Transport>): List<Transport> =
+        transports.filterNot { it.type == LEGACY_IGNORED_TYPE }
 
     /** Transport types a guest can reach the host with without P2P (LAN, tailscale, router port mapping). */
     val DIRECT_TRANSPORT_TYPES = setOf("lan", "tailscale", "upnp")
@@ -40,17 +50,18 @@ object JoinPlanner {
         is LeaseStatus.Alive -> {
             val lease = status.lease
             val holder = lease.holder
+            val transports = supported(lease.transports)
             if (holder?.id == selfId) {
                 JoinDecision.HostedBySelf(lease)
-            } else if (lease.state == LeaseState.STARTING || lease.transports.isEmpty()) {
-                val noRoutes = lease.state == LeaseState.HOSTING && lease.transports.isEmpty() &&
+            } else if (lease.state == LeaseState.STARTING || transports.isEmpty()) {
+                val noRoutes = lease.state == LeaseState.HOSTING && transports.isEmpty() &&
                     lease.hostingSinceMillis != null && nowMillis - lease.hostingSinceMillis >= P2P_PUBLISH_GRACE_MILLIS
                 JoinDecision.WaitHost(holder?.name ?: "?", noRoutes, lease.startPhase, lease.startProgress)
             } else if (
                 lease.state == LeaseState.HOSTING &&
                 lease.hostingSinceMillis != null &&
-                lease.transports.none { it.type == P2pSignal.TRANSPORT_TYPE } &&
-                lease.transports.none { it.type in DIRECT_TRANSPORT_TYPES } &&
+                transports.none { it.type == P2pSignal.TRANSPORT_TYPE } &&
+                transports.none { it.type in DIRECT_TRANSPORT_TYPES } &&
                 nowMillis - lease.hostingSinceMillis < P2P_PUBLISH_GRACE_MILLIS
             ) {
                 // Host just opened the world and only offers indirect routes: the P2P transport is published a few seconds later.
@@ -58,7 +69,7 @@ object JoinPlanner {
             } else {
                 JoinDecision.Connect(
                     holderName = holder?.name ?: "?",
-                    transports = order(lease.transports),
+                    transports = order(transports),
                 )
             }
         }

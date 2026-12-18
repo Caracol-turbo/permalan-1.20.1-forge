@@ -82,7 +82,6 @@ class JoinPlannerTest {
         val transports = listOf(
             Transport("lan", "192.168.1.5:25565"),
             Transport("custom2", "foo"),
-            Transport("e4mc", "abc.e4mc.link"),
             Transport("p2p", "p2p-peer-1"),
             Transport("tailscale", "100.64.0.1:25565"),
             Transport("upnp", "1.2.3.4:25565"),
@@ -94,7 +93,6 @@ class JoinPlannerTest {
         assertEquals(
             listOf(
                 Transport("p2p", "p2p-peer-1"),
-                Transport("e4mc", "abc.e4mc.link"),
                 Transport("upnp", "1.2.3.4:25565"),
                 Transport("tailscale", "100.64.0.1:25565"),
                 Transport("lan", "192.168.1.5:25565"),
@@ -102,6 +100,29 @@ class JoinPlannerTest {
             ),
             connect.transports,
         )
+    }
+
+    @Test
+    fun `legacy e4mc transport in an old lease is ignored`() {
+        val lease = sampleLease(
+            holder = alice,
+            transports = listOf(
+                Transport("e4mc", "abc.e4mc.link"),
+                Transport("p2p", "p2p-peer-1"),
+                Transport("lan", "192.168.1.5:25565"),
+            ),
+        )
+        val connect = assertIs<JoinDecision.Connect>(JoinPlanner.decide(LeaseStatus.Alive(lease), selfId))
+        assertEquals(
+            listOf(Transport("p2p", "p2p-peer-1"), Transport("lan", "192.168.1.5:25565")),
+            connect.transports,
+        )
+    }
+
+    @Test
+    fun `lease with only a legacy e4mc transport is treated as having no routes`() {
+        val lease = sampleLease(holder = alice, transports = listOf(Transport("e4mc", "abc.e4mc.link")))
+        assertIs<JoinDecision.WaitHost>(JoinPlanner.decide(LeaseStatus.Alive(lease), selfId))
     }
 
     @Test
@@ -196,7 +217,7 @@ class JoinPlannerTest {
                 LeaseStatus.Alive(
                     sampleLease(
                         holder = bob,
-                        transports = listOf(Transport("e4mc", "abc.e4mc.link")),
+                        transports = listOf(Transport("custom2", "foo")),
                         hostingSinceMillis = since,
                     ),
                 ),

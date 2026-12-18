@@ -9,8 +9,6 @@ Esta guía es para amigos que solo quieren jugar: explica paso a paso cómo inst
    - **Fabric**: Fabric Loader, **Fabric API** y **Fabric Language Kotlin**.
    - **NeoForge** 1.21.1 (no hace falta nada más).
 3. Descarga **PermaLAN** y pon el archivo `.jar` en la carpeta `mods` de tu Minecraft.
-4. Opcional: también puedes instalar **e4mc**, que se usa como conexión extra si la conexión directa no funciona.
-5. Opcional (Fabric): **Krypton** optimiza la red de Minecraft. Gasta menos CPU y envía menos paquetes, sobre todo en el maestro. No hace falta que lo tengan todos: PermaLAN no lo cuenta como mod del mundo. Si notas algo raro con otro mod que toque la red, quítalo.
 
 Todos los amigos deben tener PermaLAN y los mismos mods instalados.
 
@@ -177,7 +175,7 @@ Al salir del mundo (**Guardar y salir**) o cerrar el juego, aparece la pantalla 
 
 **No conecta.**
 - Comprueba que la invitación está pegada entera y sin espacios raros (empieza por `permalan1:`).
-- Si dice que el anfitrión está alojando pero no se puede llegar, suele ser la red: intentad que alguien instale **e4mc**, o que el anfitrión active UPnP en el router. La conexión directa suele funcionar; si no, se prueban las demás.
+- Si dice que el anfitrión está alojando pero no se puede llegar, suele ser la red: intentad que el anfitrión active UPnP en el router. La conexión directa suele funcionar; si no, se prueban las demás.
 - Si dice que el mundo no tiene ninguna copia en la nube, el anfitrión todavía no ha terminado la primera subida.
 
 **Google Drive: «Drive API has not been used in project…» (error 403).**
@@ -188,7 +186,7 @@ Al salir del mundo (**Guardar y salir**) o cerrar el juego, aparece la pantalla 
   - **Te falta un mod del mundo:** no te deja entrar ni abrirlo (abrirlo sin él borraría sus bloques). Instala el mod con la versión que indica.
   - **Tienes otra versión:** avisa y puedes continuar igualmente, aunque algo podría fallar.
   - **Vas a abrir el mundo con mods nuevos:** avisa de que a partir de entonces todos los necesitarán. Si cancelas, no cambia nada.
-- Los mods solo visuales u opcionales (Sodium, Iris, Mod Menu, Krypton…) no cuentan.
+- Los mods solo visuales u opcionales (Sodium, Iris, Mod Menu…) no cuentan.
 
 **Otro jugador es maestro.**
 - Es lo normal: solo puede alojar uno a la vez. Si ya hay un maestro, te conectas a su partida automáticamente. Si quieres alojarlo tú, espera a que el maestro actual salga (o pídele que salga) y entra de nuevo.

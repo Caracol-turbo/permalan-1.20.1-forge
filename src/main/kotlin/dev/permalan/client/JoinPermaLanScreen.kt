@@ -3,7 +3,6 @@ package dev.permalan.client
 import dev.permalan.compat.openLocalWorld
 import dev.permalan.client.ui.UiStyle
 import dev.permalan.compat.setShown
-import dev.permalan.compat.openLink
 import dev.permalan.compat.show
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
@@ -18,7 +17,6 @@ import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseStatus
 import dev.permalan.p2p.P2pClient
-import dev.permalan.p2p.P2pSignal
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -59,8 +57,6 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     private var revealButton: Button? = null
     private var connectButton: Button? = null
     private var addButton: Button? = null
-    private var e4mcButton: Button? = null
-    private var statusShowsE4mc: Boolean = false
     private var bottomButton: Button? = null
 
     // Progress-screen (autoInvite != null) layout anchors, computed in init().
@@ -185,15 +181,8 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         addButton = addBtn
         addRenderableWidget(addBtn)
 
-        val e4mcBtn = Button.builder(Component.translatable("permalan.e4mc.open_page")) {
-            openLink(E4MC_PAGE_URL)
-        }.bounds(left, statusY + font.lineHeight * 4 + 10, COLUMN_WIDTH, WIDGET_HEIGHT).build()
-        e4mcBtn.setShown(statusShowsE4mc)
-        e4mcButton = e4mcBtn
-        addRenderableWidget(e4mcBtn)
-
         knownWorldsShown = false
-        if (!busy && !statusShowsE4mc) {
+        if (!busy) {
             val known = PermaLanClient.store.knownRemoteWorlds().take(MAX_KNOWN_WORLDS)
             if (known.isNotEmpty()) {
                 knownWorldsShown = true
@@ -227,19 +216,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val barBlockHeight = BAR_HEIGHT + 4 + font.lineHeight + 2
         progressMessageY = progressStepsY + JoinStep.entries.size * lineHeight + barBlockHeight + 6
         val messageLines = progressMessageLines()
-        val e4mcY = progressMessageY + messageLines * lineHeight + 8
-        val bottomY = if (statusShowsE4mc) {
-            e4mcY + WIDGET_HEIGHT + 8
-        } else {
-            progressMessageY + messageLines * lineHeight + 12
-        }
-
-        val e4mcBtn = Button.builder(Component.translatable("permalan.e4mc.open_page")) {
-            openLink(E4MC_PAGE_URL)
-        }.bounds(left, e4mcY, PROGRESS_WIDTH, WIDGET_HEIGHT).build()
-        e4mcBtn.setShown(statusShowsE4mc)
-        e4mcButton = e4mcBtn
-        addRenderableWidget(e4mcBtn)
+        val bottomY = progressMessageY + messageLines * lineHeight + 12
 
         val bottom = Button.builder(
             Component.translatable(if (failedPermanently) "gui.back" else "gui.cancel"),
@@ -484,7 +461,6 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         busy = true
         status = Component.translatable("permalan.join.reading")
         statusColor = COLOR_NORMAL
-        statusShowsE4mc = false
         failedPermanently = false
         hostKnown = false
         hostName = null
@@ -644,25 +620,16 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         setStep(JoinStep.MODS, STEP_DONE)
         state.lastConnectAttemptMs = System.currentTimeMillis()
         state.lastTriedTransports = decision.transports
-        val needsE4mc = needsE4mc(decision)
-        val unreachable = if (needsE4mc) {
-            Component.translatable("permalan.e4mc.guest_needs_e4mc", decision.holderName)
-        } else {
-            failure ?: Component.translatable("permalan.join.unreachable", decision.holderName)
-        }
+        val unreachable = failure ?: Component.translatable("permalan.join.unreachable", decision.holderName)
         setStep(JoinStep.CONNECT, STEP_FAILED)
         val waitingStartMs = state.unreachableWaitStartMs
             ?: System.currentTimeMillis().also { state.unreachableWaitStartMs = it }
-        if (needsE4mc) {
-            setStatusOnClient(mc, myAttempt, unreachable, e4mcPrompt = true)
-        } else {
-            setStatusOnClient(
-                mc,
-                myAttempt,
-                Component.translatable("permalan.join.unreachable_waiting", decision.holderName),
-            )
-        }
-        return pollUnreachable(state, unreachable, needsE4mc, waitingStartMs)
+        setStatusOnClient(
+            mc,
+            myAttempt,
+            Component.translatable("permalan.join.unreachable_waiting", decision.holderName),
+        )
+        return pollUnreachable(state, unreachable, waitingStartMs)
     }
 
     /** One [JoinFlow.connect] attempt with the step updates around it. */
@@ -726,7 +693,6 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     private fun pollUnreachable(
         state: JoinLoopState,
         unreachable: Component,
-        needsE4mc: Boolean,
         waitingStartMs: Long,
     ): Boolean {
         val mc = state.mc
@@ -736,7 +702,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         while (true) {
             val now = System.currentTimeMillis()
             if (now - waitingStartMs >= UNREACHABLE_WAIT_TIMEOUT_MS) {
-                failWithComponent(mc, myAttempt, unreachable, e4mcPrompt = needsE4mc)
+                failWithComponent(mc, myAttempt, unreachable)
                 return false
             }
             if (!sleepCancellable(myAttempt, UNREACHABLE_WAIT_POLL_INTERVAL_MS)) return false
@@ -750,7 +716,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
             }
             val nowAfterPoll = System.currentTimeMillis()
             if (nowAfterPoll - waitingStartMs >= UNREACHABLE_WAIT_TIMEOUT_MS) {
-                failWithComponent(mc, myAttempt, unreachable, e4mcPrompt = needsE4mc)
+                failWithComponent(mc, myAttempt, unreachable)
                 return false
             }
             if (nextDecision.transports != state.lastTriedTransports) {
@@ -766,21 +732,11 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                 setStep(JoinStep.CONNECT, STEP_ACTIVE)
                 return true
             }
-            val nextNeedsE4mc = needsE4mc(nextDecision)
-            if (nextNeedsE4mc) {
-                setStatusOnClient(
-                    mc,
-                    myAttempt,
-                    Component.translatable("permalan.e4mc.guest_needs_e4mc", nextDecision.holderName),
-                    e4mcPrompt = true,
-                )
-            } else {
-                setStatusOnClient(
-                    mc,
-                    myAttempt,
-                    Component.translatable("permalan.join.unreachable_waiting", nextDecision.holderName),
-                )
-            }
+            setStatusOnClient(
+                mc,
+                myAttempt,
+                Component.translatable("permalan.join.unreachable_waiting", nextDecision.holderName),
+            )
         }
     }
 
@@ -891,22 +847,14 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         return !isCancelled(myAttempt)
     }
 
-    /** True when the host only offers P2P (no e4mc fallback), so a failed attempt needs e4mc. */
-    private fun needsE4mc(decision: JoinDecision.Connect): Boolean =
-        decision.transports.any { it.type == P2pSignal.TRANSPORT_TYPE } &&
-            decision.transports.none { it.type == "e4mc" }
-
-    private fun setStatusOnClient(mc: Minecraft, myAttempt: Int, component: Component, e4mcPrompt: Boolean = false) {
+    private fun setStatusOnClient(mc: Minecraft, myAttempt: Int, component: Component) {
         mc.execute {
             if (attemptId == myAttempt) {
                 val progressMode = autoInvite != null
                 val oldLines = if (progressMode) progressMessageLines() else 0
-                val oldE4mc = statusShowsE4mc
                 status = component
                 statusColor = COLOR_NORMAL
-                statusShowsE4mc = e4mcPrompt
-                e4mcButton?.setShown(e4mcPrompt)
-                if (progressMode && (oldE4mc != e4mcPrompt || oldLines != progressMessageLines())) {
+                if (progressMode && oldLines != progressMessageLines()) {
                     rebuildWidgets()
                 }
             }
@@ -921,7 +869,6 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         mc: Minecraft,
         myAttempt: Int,
         component: Component,
-        e4mcPrompt: Boolean = false,
     ) {
         mc.execute {
             if (attemptId != myAttempt) return@execute
@@ -930,9 +877,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
             markActiveStepFailed()
             failedPermanently = true
             status = component
-            statusColor = if (e4mcPrompt) COLOR_NORMAL else COLOR_ERROR
-            statusShowsE4mc = e4mcPrompt
-            e4mcButton?.setShown(e4mcPrompt)
+            statusColor = COLOR_ERROR
             rebuildWidgets()
         }
     }
@@ -1034,7 +979,6 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         private const val COLOR_ERROR = UiStyle.ERROR
         private const val KEY_ENTER = 257
         private const val KEY_KP_ENTER = 335
-        private const val E4MC_PAGE_URL = "https://modrinth.com/mod/e4mc"
 
         @JvmStatic
         fun closeActiveP2pIfDisconnected() {

@@ -35,9 +35,3 @@ versionRange = "[5,)"
 ordering = "NONE"
 side = "BOTH"
 
-[[dependencies.${mod_id}]]
-modId = "e4mc"
-type="optional"
-versionRange = "[0,)"
-ordering = "NONE"
-side = "CLIENT"

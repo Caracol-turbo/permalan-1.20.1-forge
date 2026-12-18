@@ -65,7 +65,8 @@ object JoinFlow {
     private val DIRECT_TRANSPORT_TYPES = setOf("lan", "tailscale", "upnp")
 
     /** [dev.permalan.DevFlags.GUEST_TRANSPORTS]: a guest only tries the listed transport types. */
-    private fun allowedTransports(all: List<dev.permalan.lease.Transport>): List<dev.permalan.lease.Transport> {
+    private fun allowedTransports(offered: List<dev.permalan.lease.Transport>): List<dev.permalan.lease.Transport> {
+        val all = dev.permalan.join.JoinPlanner.supported(offered)
         val only = dev.permalan.DevFlags.typeList(dev.permalan.DevFlags.GUEST_TRANSPORTS) ?: return all
         val kept = all.filter { it.type in only }
         PermaLan.LOG.warn("Join: only trying transports {} ({} of {} offered)", only, kept.size, all.size)
@@ -180,7 +181,7 @@ object JoinFlow {
             return true
         }
 
-        // Phase 3 — remaining transports (e4mc, unknown types) sequentially.
+        // Phase 3 — remaining transports (unknown types) sequentially.
         for (transport in transports) {
             if (transport.type == P2pSignal.TRANSPORT_TYPE || transport.type in DIRECT_TRANSPORT_TYPES) continue
             if (isCancelled()) return false

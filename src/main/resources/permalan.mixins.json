@@ -8,7 +8,6 @@
     "ServerLoginRemapMixin"
   ],
   "client": [
-    "ChatComponentMixin",
     "ConnectScreenMixin",
     "LevelStorageSourceMixin",
     "ServerAddressMixin",

@@ -38,8 +38,8 @@ class DevFlagsTest {
 
     @Test
     fun `typeList trims and drops empty entries`() {
-        withProperty(" e4mc , p2p ,,") {
-            assertEquals(setOf("e4mc", "p2p"), DevFlags.typeList(prop))
+        withProperty(" upnp , p2p ,,") {
+            assertEquals(setOf("upnp", "p2p"), DevFlags.typeList(prop))
         }
     }
 

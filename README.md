@@ -40,7 +40,7 @@ Running a Minecraft server for a few friends usually means renting a host, forwa
 - 🔗 **Invite codes instead of IPs.** The host shares a code starting with `permalan1:`. Friends paste it in **Multiplayer → Direct Connection** or **Add Server**. Permanent worlds leave the Singleplayer list and appear in the server list.
 - 📦 **Incremental uploads.** Only changed chunks are uploaded, periodically (every 5, 10 or 15 minutes, a world setting) and on exit. Distant Horizons LOD cache files are not uploaded.
 - 🧮 **Several clouds per world.** Add more cloud accounts to a world to add up their free space, or move the whole world to another cloud; old invites follow it.
-- 🛰️ **Connections that get through.** Direct first (LAN or UPnP), then P2P hole punching, and an end-to-end encrypted relay when no direct path opens (it keeps trying to switch back to direct). e4mc is used too if the host has it installed.
+- 🛰️ **Connections that get through.** Direct first (LAN or UPnP), then P2P hole punching, and an end-to-end encrypted relay when no direct path opens (it keeps trying to switch back to direct).
 - 🪪 **Stable player identities.** Each player keeps one identity per world: the host's own data is never given to the next host, and offline/cracked accounts keep their inventory.
 - 🔐 **Optional player passwords.** Per world, off by default and recommended when the world allows non-premium accounts.
 - 🎨 **Skins and player heads.** Skins are synced between players, and the Tab list shows player heads.
@@ -109,14 +109,11 @@ A guest tries these paths in order and uses the first one that works:
 |---|---|---|
 | 1 | **Direct** | Same local network (LAN) or an open port on the host's router (UPnP); both tried at once |
 | 2 | **P2P** | UDP hole punching; the encrypted join request goes through the host's relay, ntfy, or the cloud folder. If no direct path opens, the game runs through an iroh relay (end-to-end encrypted, slower) and keeps trying to switch to a direct path |
-| 3 | **e4mc** | Only if the host has the e4mc mod installed |
 
 ## Compatibility notes
 
 - **Mod check.** Before a guest joins, their mod list is compared with the world's.
-- **Mods that crash together.** PermaLAN warns on the title screen about known conflicts: **e4mc + Krypton** and **e4mc + Custom LAN**.
 - **Mods you do not need.** It also warns about other mods that open the world to players — **Custom LAN**, **LAN World Plug-n-Play**, **World Host** and **Essential** — because they are unnecessary with PermaLAN.
-- **e4mc** is optional: it is only used as a fallback when the host has it installed.
 - **Distant Horizons.** LOD cache files are not uploaded to the cloud.
 - **Menu mods** that replace the Singleplayer/Multiplayer screens (e.g. **Dreams Menu**) work: permanent worlds stay out of Singleplayer, invites stay masked, and joining goes through PermaLAN.
 
@@ -126,7 +123,7 @@ For testing and unusual networks, PermaLAN reads these Java system properties (a
 
 | Property (example) | Effect |
 |---|---|
-| `-Dpermalan.transports=e4mc,p2p` | A joining guest only tries these transport types. |
+| `-Dpermalan.transports=upnp,p2p` | A joining guest only tries these transport types. |
 | `-Dpermalan.host.transports=p2p` | A host only publishes these transport types. |
 | `-Dpermalan.uploadIntervalSeconds=60` | Periodic upload every N seconds (minimum 30). |
 | `-Dpermalan.ntfy.base=https://ntfy.example.org` | Use your own ntfy server for P2P signaling. |
@@ -167,3 +164,5 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full licenses.
 ## License
 
 PermaLAN is released under the [MIT License](LICENSE) © 2026 **Gnevoo**. You may use, modify and redistribute it (also in modpacks), as long as you keep the copyright notice and credit Gnevoo as the original author.
+
+<sub>Note: e4mc integration/compatibility has been removed at the author's request.</sub>

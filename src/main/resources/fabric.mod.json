@@ -30,8 +30,5 @@
         "fabric-language-kotlin": "*",
         "minecraft": "${minecraft_version}",
         "java": ">=${java_version}"
-    },
-    "suggests": {
-        "e4mc": "*"
     }
 }

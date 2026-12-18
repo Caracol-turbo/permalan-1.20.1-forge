@@ -5,45 +5,6 @@ import dev.permalan.lease.Transport
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Locale
-import java.util.concurrent.CopyOnWriteArraySet
-
-object E4mcWatcher {
-    private val DOMAIN_REGEX = Regex("([a-z0-9-]+\\.)+e4mc\\.link", RegexOption.IGNORE_CASE)
-    private val listeners = CopyOnWriteArraySet<(String) -> Unit>()
-
-    @Volatile
-    private var lastSeenDomain: String? = null
-
-    @JvmStatic
-    fun onChatText(text: String) {
-        val match = DOMAIN_REGEX.find(text) ?: return
-        val domain = match.value.lowercase(Locale.ROOT)
-        lastSeenDomain = domain
-        for (listener in listeners) {
-            try {
-                listener(domain)
-            } catch (e: Exception) {
-                PermaLan.LOG.warn("E4mcWatcher listener error: {}", e.message)
-            }
-        }
-    }
-
-    @JvmStatic
-    fun lastDomain(): String? = lastSeenDomain
-
-    @JvmStatic
-    fun clear() {
-        lastSeenDomain = null
-    }
-
-    internal fun addListener(listener: (String) -> Unit) {
-        listeners.add(listener)
-    }
-
-    internal fun removeListener(listener: (String) -> Unit) {
-        listeners.remove(listener)
-    }
-}
 
 class HostTransports(
     private val port: Int,
@@ -55,7 +16,6 @@ class HostTransports(
     private var tailscaleTransports: List<Transport> = emptyList()
     private var upnpTransport: Transport? = null
     private var upnpMapping: UpnpMapping? = null
-    private var e4mcDomain: String? = null
     private var stopped = false
     private var started = false
     private var lastPublished: List<Transport>? = null
@@ -63,28 +23,11 @@ class HostTransports(
     @Volatile
     var onUpnpFinished: (() -> Unit)? = null
 
-    private val e4mcListener: (String) -> Unit = { domain ->
-        var toPublish: List<Transport>? = null
-        synchronized(stateLock) {
-            if (!stopped && e4mcDomain != domain) {
-                e4mcDomain = domain
-                val snap = buildSortedSnapshotLocked()
-                if (snap != lastPublished) {
-                    lastPublished = snap
-                    toPublish = snap
-                }
-            }
-        }
-        toPublish?.let { onChange(it) }
-    }
-
     fun start() {
         val initial: List<Transport>
         synchronized(stateLock) {
             if (stopped || started) return
             started = true
-            E4mcWatcher.addListener(e4mcListener)
-            E4mcWatcher.lastDomain()?.let { e4mcDomain = it }
 
             val (lan, tailscale) = discoverLocalInterfaces(port)
             lanTransports = lan
@@ -115,7 +58,6 @@ class HostTransports(
             upnpMapping = null
             upnpTransport = null
         }
-        E4mcWatcher.removeListener(e4mcListener)
         if (mappingToUnmap != null) {
             Thread({
                 try {
@@ -186,7 +128,6 @@ class HostTransports(
 
     private fun buildSortedSnapshotLocked(): List<Transport> {
         val combined = ArrayList<Transport>(lanTransports.size + tailscaleTransports.size + 2)
-        e4mcDomain?.let { combined.add(Transport("e4mc", it)) }
         upnpTransport?.let { combined.add(it) }
         combined.addAll(tailscaleTransports)
         combined.addAll(lanTransports)
@@ -199,10 +140,9 @@ class HostTransports(
 
     companion object {
         private val PREFERENCE_ORDER = mapOf(
-            "e4mc" to 0,
-            "upnp" to 1,
-            "tailscale" to 2,
-            "lan" to 3,
+            "upnp" to 0,
+            "tailscale" to 1,
+            "lan" to 2,
         )
 
         private val SKIPPED_INTERFACE_KEYWORDS = listOf(
