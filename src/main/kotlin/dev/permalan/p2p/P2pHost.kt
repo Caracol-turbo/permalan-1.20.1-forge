@@ -183,6 +183,7 @@ class P2pHost(
             )
             engine?.attachRelay { peer, bytes -> client.send(peer, bytes) }
             relayClient = client
+            P2pDiagnostics.relayProvider = { client.relayUrl to client.state.name.lowercase() }
             client.start()
             client
         }
@@ -247,6 +248,7 @@ class P2pHost(
         }
         relayClient?.let { runCatching { it.close() } }
         relayClient = null
+        P2pDiagnostics.relayProvider = null
         pollThread?.interrupt()
         pollThread = null
         keepaliveThread?.interrupt()

@@ -591,5 +591,16 @@
   "permalan.clouds.move.progress": "Moving the world: %s/%s files",
   "permalan.clouds.move.done": "World moved to %s. Old invites still work.",
   "permalan.clouds.move.busy": "The world can't move now: %s is hosting it. It will try again next time.",
-  "permalan.clouds.move.failed": "Moving the world failed (it stays in its old cloud; it will try again next time): %s"
+  "permalan.clouds.move.failed": "Moving the world failed (it stays in its old cloud; it will try again next time): %s",
+  "permalan.p2p.peer_relay": "%s — via relay · %s ms",
+  "permalan.status.label.relay": "Backup relay",
+  "permalan.status.p2p.relay.off": "off",
+  "permalan.status.p2p.relay.connected": "connected (%s)",
+  "permalan.status.p2p.relay.rate_limited": "busy (%s): slower",
+  "permalan.status.p2p.relay.connecting": "connecting (%s)",
+  "permalan.status.p2p.relay.retrying": "reconnecting (%s)",
+  "permalan.relay.region.euc1": "Europe",
+  "permalan.relay.region.use1": "US East",
+  "permalan.relay.region.usw1": "US West",
+  "permalan.relay.region.aps1": "Asia-Pacific"
 }

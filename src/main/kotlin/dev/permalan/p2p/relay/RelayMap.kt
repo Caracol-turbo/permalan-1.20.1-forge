@@ -31,6 +31,12 @@ object RelayMap {
     private const val TOKEN_PROPERTY = "permalan.relay.token"
     private const val PROBE_TIMEOUT_MILLIS = 3_000L
 
+    /** A short region code for n0's relays ("euc1"), or the relay's host name for any other relay. */
+    fun regionOf(relayUrl: String): String {
+        val host = runCatching { URI.create(relayUrl.trim()).host }.getOrNull() ?: relayUrl
+        return if (host.endsWith(".relay.n0.iroh.link")) host.substringBefore('-') else host
+    }
+
     /** The relays to use: the configured list, or n0's public relays. Empty means "relay off". */
     fun relays(): List<String> {
         val configured = System.getProperty(RELAYS_PROPERTY) ?: return N0_PUBLIC_RELAYS

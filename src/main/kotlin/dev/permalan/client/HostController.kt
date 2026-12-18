@@ -901,7 +901,9 @@ object HostController {
                 else -> "P2P"
             }
             val rtt = s.rttMs
-            if (rtt != null) {
+            if (s.pathKind == "relay") {
+                Component.translatable("permalan.p2p.peer_relay", s.peerName, rtt?.toString() ?: "?").string
+            } else if (rtt != null) {
                 Component.translatable("permalan.p2p.peer", s.peerName, viaLabel, rtt).string
             } else {
                 Component.translatable("permalan.p2p.peer_no_rtt", s.peerName, viaLabel).string

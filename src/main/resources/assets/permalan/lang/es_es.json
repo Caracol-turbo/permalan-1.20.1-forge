@@ -591,5 +591,16 @@
   "permalan.clouds.move.progress": "Moviendo el mundo: %s/%s archivos",
   "permalan.clouds.move.done": "Mundo movido a %s. Las invitaciones antiguas siguen funcionando.",
   "permalan.clouds.move.busy": "El mundo no se puede mover ahora: %s lo está hospedando. Se intentará la próxima vez.",
-  "permalan.clouds.move.failed": "No se pudo mover el mundo (sigue en su nube antigua; se intentará la próxima vez): %s"
+  "permalan.clouds.move.failed": "No se pudo mover el mundo (sigue en su nube antigua; se intentará la próxima vez): %s",
+  "permalan.p2p.peer_relay": "%s — por relay · %s ms",
+  "permalan.status.label.relay": "Relay de respaldo",
+  "permalan.status.p2p.relay.off": "desactivado",
+  "permalan.status.p2p.relay.connected": "conectado (%s)",
+  "permalan.status.p2p.relay.rate_limited": "saturado (%s): más lento",
+  "permalan.status.p2p.relay.connecting": "conectando (%s)",
+  "permalan.status.p2p.relay.retrying": "reconectando (%s)",
+  "permalan.relay.region.euc1": "Europa",
+  "permalan.relay.region.use1": "EE. UU. este",
+  "permalan.relay.region.usw1": "EE. UU. oeste",
+  "permalan.relay.region.aps1": "Asia-Pacífico"
 }

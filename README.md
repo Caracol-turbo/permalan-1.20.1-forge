@@ -105,7 +105,7 @@ A guest tries these paths in order and uses the first one that works:
 | # | Path | What it tries |
 |---|---|---|
 | 1 | **Direct** | Same local network (LAN), an open port on the host's router (UPnP) or a VPN both players share, such as Tailscale; all tried at once |
-| 2 | **P2P** | UDP hole punching; the encrypted join request goes through ntfy, or through the cloud folder if ntfy is unreachable |
+| 2 | **P2P** | UDP hole punching; the encrypted join request goes through the host's relay, ntfy, or the cloud folder. If no direct path opens, the game runs through an iroh relay (end-to-end encrypted, slower) and keeps trying to switch to a direct path |
 | 3 | **e4mc** | Only if the host has the e4mc mod installed |
 
 ## Compatibility notes
@@ -127,6 +127,8 @@ For testing and unusual networks, PermaLAN reads these Java system properties (a
 | `-Dpermalan.host.transports=p2p` | A host only publishes these transport types. |
 | `-Dpermalan.uploadIntervalSeconds=60` | Periodic upload every N seconds (minimum 30). |
 | `-Dpermalan.ntfy.base=https://ntfy.example.org` | Use your own ntfy server for P2P signaling. |
+| `-Dpermalan.relays=https://relay.example.org` | Use your own [iroh relays](https://github.com/n0-computer/iroh/tree/main/iroh-relay) (comma-separated) instead of n0's public ones; `off` turns the relay off. |
+| `-Dpermalan.relay.token=...` | Access token for a relay that requires one. |
 
 ## Building from source
 
@@ -147,6 +149,14 @@ The jars end up in `fabric/build/libs` and `neoforge/build/libs`.
 ## Support the project
 
 PermaLAN is free and open source. If it saves you a server bill, you can buy me a coffee on [Ko-fi](https://ko-fi.com/lxgnzlz05). Thank you!
+
+## Acknowledgements
+
+- **[iroh](https://github.com/n0-computer/iroh)** by n0 (MIT/Apache-2.0): PermaLAN's relay client is a Kotlin reimplementation of the iroh relay protocol, and by default it uses n0's free public relays. Those relays are meant for hobby use and are rate-limited (around 1 Mbit/s per player), so PermaLAN only uses them when no direct path works. If you play a lot through them, consider [hosting your own relay](https://github.com/n0-computer/iroh/tree/main/iroh-relay).
+- **[BLAKE3](https://github.com/BLAKE3-team/BLAKE3)** (CC0/Apache-2.0): the relay handshake uses a small BLAKE3 implementation based on the reference one.
+- **[P2PClient](https://github.com/Tyuanfang/P2PClient)** (MIT): inspired the relay fallback design; no code was copied.
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full licenses.
 
 ## License
 

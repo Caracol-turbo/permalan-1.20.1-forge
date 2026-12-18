@@ -105,7 +105,7 @@ Un invitado prueba estas rutas en orden y usa la primera que funcione:
 | # | Ruta | Qué intenta |
 |---|---|---|
 | 1 | **Directa** | Misma red local (LAN), un puerto abierto en el router del anfitrión (UPnP) o una VPN que compartan ambos jugadores, como Tailscale; se prueban todas a la vez |
-| 2 | **P2P** | Perforación UDP (UDP hole punching); la petición de unión va cifrada por ntfy, o por la carpeta de la nube si ntfy no responde |
+| 2 | **P2P** | Perforación UDP (UDP hole punching); la petición de unión va cifrada por el relay del anfitrión, por ntfy o por la carpeta de la nube. Si no se abre ninguna ruta directa, la partida va por un relay de iroh (cifrada de extremo a extremo, más lenta) y sigue intentando pasar a una ruta directa |
 | 3 | **e4mc** | Solo si el anfitrión tiene instalado el mod e4mc |
 
 ## Notas de compatibilidad
@@ -127,6 +127,8 @@ Para pruebas y redes poco habituales, PermaLAN lee estas propiedades del sistema
 | `-Dpermalan.host.transports=p2p` | Un anfitrión solo publica estos tipos de transporte. |
 | `-Dpermalan.uploadIntervalSeconds=60` | Subida periódica cada N segundos (mínimo 30). |
 | `-Dpermalan.ntfy.base=https://ntfy.example.org` | Usa tu propio servidor ntfy para la señalización P2P. |
+| `-Dpermalan.relays=https://relay.example.org` | Usa tus propios [relays de iroh](https://github.com/n0-computer/iroh/tree/main/iroh-relay) (separados por comas) en lugar de los públicos de n0; `off` desactiva el relay. |
+| `-Dpermalan.relay.token=...` | Token de acceso para un relay que lo pida. |
 
 ## Compilar desde el código fuente
 
@@ -147,6 +149,14 @@ Los jars quedan en `fabric/build/libs` y `neoforge/build/libs`.
 ## Apoya el proyecto
 
 PermaLAN es gratuito y de código abierto. Si te ahorra pagar un servidor, puedes invitarme a un café en [Ko-fi](https://ko-fi.com/lxgnzlz05). ¡Gracias!
+
+## Agradecimientos
+
+- **[iroh](https://github.com/n0-computer/iroh)**, de n0 (MIT/Apache-2.0): el cliente de relay de PermaLAN es una reimplementación en Kotlin del protocolo de relay de iroh y, por defecto, usa los relays públicos gratuitos de n0. Esos relays son para uso aficionado y tienen límite de velocidad (alrededor de 1 Mbit/s por jugador), así que PermaLAN solo los usa cuando no funciona ninguna ruta directa. Si jugáis mucho a través de ellos, plantéate [montar tu propio relay](https://github.com/n0-computer/iroh/tree/main/iroh-relay).
+- **[BLAKE3](https://github.com/BLAKE3-team/BLAKE3)** (CC0/Apache-2.0): el saludo con el relay usa una pequeña implementación de BLAKE3 basada en la de referencia.
+- **[P2PClient](https://github.com/Tyuanfang/P2PClient)** (MIT): inspiró el diseño del relay de respaldo; no se copió código.
+
+Las licencias completas están en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Licencia
 

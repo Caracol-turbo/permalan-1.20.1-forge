@@ -266,6 +266,27 @@ class StatusScreen(
         }
         drawer.item("permalan.status.label.notifications", Component.translatable(ntfyKey).string, ntfyColor)
 
+        val relay = P2pDiagnostics.relay
+        val (relayText, relayColor) = if (relay == null) {
+            Component.translatable("permalan.status.p2p.relay.off").string to COLOR_GRAY
+        } else {
+            val region = dev.permalan.p2p.relay.RelayMap.regionOf(relay.first)
+            val regionKey = "permalan.relay.region.$region"
+            val regionName = if (net.minecraft.locale.Language.getInstance().has(regionKey)) {
+                Component.translatable(regionKey).string
+            } else {
+                region
+            }
+            val (stateKey, color) = when (relay.second) {
+                "connected" -> "permalan.status.p2p.relay.connected" to COLOR_GOOD
+                "rate_limited" -> "permalan.status.p2p.relay.rate_limited" to COLOR_WARN
+                "connecting" -> "permalan.status.p2p.relay.connecting" to COLOR_WARN
+                else -> "permalan.status.p2p.relay.retrying" to COLOR_WARN
+            }
+            Component.translatable(stateKey, regionName).string to color
+        }
+        drawer.item("permalan.status.label.relay", relayText, relayColor)
+
         val (natKey, natColor) = when (P2pDiagnostics.natMapping) {
             "consistent" -> "permalan.status.p2p.nat_consistent" to COLOR_GOOD
             "varies" -> "permalan.status.p2p.nat_varies" to COLOR_BAD

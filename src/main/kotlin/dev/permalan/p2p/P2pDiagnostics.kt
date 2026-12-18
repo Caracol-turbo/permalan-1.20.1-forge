@@ -35,6 +35,14 @@ object P2pDiagnostics {
     @Volatile
     var ntfyStateProvider: (() -> String)? = null
 
+    /** Set by P2pHost while its relay client runs: the relay's URL and state; cleared on stop. */
+    @Volatile
+    var relayProvider: (() -> Pair<String, String>)? = null
+
+    /** The host's relay as (url, state), or null when the relay is off or stopped. */
+    val relay: Pair<String, String>?
+        get() = relayProvider?.invoke()
+
     /** Current ntfy subscriber state, or null when ntfy is disabled/stopped. */
     val ntfy: String?
         get() = ntfyStateProvider?.invoke()
