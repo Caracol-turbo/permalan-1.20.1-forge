@@ -419,8 +419,10 @@ class SecureChannel(
         }
     }
 
-    fun open(frame: ByteArray): ByteArray? {
-        val decoded = Frames.decode(frame) as? Frame.Data ?: return null
+    fun open(frame: ByteArray): ByteArray? = (Frames.decode(frame) as? Frame.Data)?.let(::open)
+
+    /** Opens a data frame the caller already decoded, so the hot receive path decodes each packet once. */
+    fun open(decoded: Frame.Data): ByteArray? {
         if (decoded.sessionId != sessionId) return null
         val counter = decoded.counter
         if (counter < 0L) return null

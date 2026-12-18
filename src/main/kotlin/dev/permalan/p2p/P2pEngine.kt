@@ -317,7 +317,7 @@ class P2pEngine {
             is Frame.ProbeAck -> handleProbeAck(session, frame, rawBytes.size, sender, nowNs, nowMs)
             is Frame.Hello -> handleHello(session, frame, rawBytes.size, sender, nowMs)
             is Frame.Welcome -> handleWelcome(session, frame, rawBytes.size, sender, nowMs)
-            is Frame.Data -> handleData(session, rawBytes, sender, nowMs)
+            is Frame.Data -> handleData(session, frame, rawBytes, sender, nowMs)
             is Frame.Keepalive -> {
                 if (session.peerAddress != null && sender == session.peerAddress) {
                     session.lastValidPacketMs = nowMs
@@ -479,12 +479,13 @@ class P2pEngine {
 
     private fun handleData(
         session: SessionState,
+        frame: Frame.Data,
         rawBytes: ByteArray,
         sender: InetSocketAddress,
         nowMs: Long,
     ) {
         val chan = session.secureChannel ?: return
-        val plain = chan.open(rawBytes) ?: return
+        val plain = chan.open(frame) ?: return
 
         session.lastValidPacketMs = nowMs
         session.bytesIn += rawBytes.size
