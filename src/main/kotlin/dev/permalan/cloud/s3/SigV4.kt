@@ -1,9 +1,10 @@
 package dev.permalan.cloud.s3
 
+import dev.permalan.util.Hashing
+import dev.permalan.util.toHex
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -26,7 +27,6 @@ object SigV4 {
     private val DATE_STAMP: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC)
     private const val HEX_UPPER = "0123456789ABCDEF"
-    private const val HEX_LOWER = "0123456789abcdef"
 
     private val UNRESERVED = BooleanArray(128).apply {
         for (c in 'A'..'Z') this[c.code] = true
@@ -59,10 +59,7 @@ object SigV4 {
     fun encodePath(path: String): String =
         path.split('/').joinToString("/") { encodeComponent(it) }
 
-    fun sha256Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return hexLower(digest)
-    }
+    fun sha256Hex(bytes: ByteArray): String = Hashing.sha256Hex(bytes)
 
     fun sha256Hex(text: String): String = sha256Hex(text.toByteArray(StandardCharsets.UTF_8))
 
@@ -200,15 +197,7 @@ object SigV4 {
         return mac.doFinal(data)
     }
 
-    private fun hexLower(bytes: ByteArray): String {
-        val sb = StringBuilder(bytes.size * 2)
-        for (b in bytes) {
-            val v = b.toInt() and 0xFF
-            sb.append(HEX_LOWER[v ushr 4])
-            sb.append(HEX_LOWER[v and 0x0F])
-        }
-        return sb.toString()
-    }
+    private fun hexLower(bytes: ByteArray): String = bytes.toHex()
 
     private fun percentDecode(value: String): String {
         if (value.indexOf('%') < 0) return value

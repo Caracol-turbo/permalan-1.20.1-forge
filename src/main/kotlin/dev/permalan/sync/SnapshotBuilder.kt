@@ -2,9 +2,9 @@ package dev.permalan.sync
 
 import dev.permalan.DevFlags
 import dev.permalan.sync.region.RegionCodec
+import dev.permalan.util.Hashing
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.MessageDigest
 
 data class SnapshotStats(
     val filesTotal: Int,
@@ -38,7 +38,7 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
         val files = LinkedHashMap<String, ItemRef>()
         for (rel in scan.looseFiles) {
             val bytes = Files.readAllBytes(worldDir.resolve(rel))
-            val contentHash = sha256Hex(bytes)
+            val contentHash = Hashing.sha256Hex(bytes)
             val prevRef = previous?.files?.get(rel)
             // Compare content hashes so switching compression modes does not re-upload unchanged files.
             if (prevRef != null && (prevRef.contentHash ?: prevRef.hash) == contentHash) {
@@ -50,7 +50,7 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
                     if (candidate.size.toLong() * 10L < bytes.size.toLong() * 9L) candidate else null
                 } else null
                 val ref = if (compressed != null) {
-                    writer.add(compressed, sha256Hex(compressed))
+                    writer.add(compressed, Hashing.sha256Hex(compressed))
                         .copy(enc = BlobCodec.ENC_DEFLATE, contentHash = contentHash)
                 } else {
                     writer.add(bytes, contentHash)
@@ -119,11 +119,6 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
         if (bytes.size <= 512) return false
         val name = rel.substringAfterLast('/').lowercase()
         return COMPRESSED_EXTENSION_EXCLUDES.none { name.endsWith(it) }
-    }
-
-    private fun sha256Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.joinToString("") { "%02x".format(it) }
     }
 
     private companion object {

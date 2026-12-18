@@ -1,9 +1,9 @@
 package dev.permalan.sync
 
+import dev.permalan.util.Hashing
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.MessageDigest
 
 interface BlobSource {
     fun read(ref: ItemRef): ByteArray
@@ -16,7 +16,7 @@ class LocalPackStore(private val dir: Path) : BlobSource {
     override fun read(ref: ItemRef): ByteArray {
         val path = dir.resolve(ref.pack)
         if (ref.length == 0 && !Files.exists(path)) {
-            val hash = sha256Hex(ByteArray(0))
+            val hash = Hashing.sha256Hex(ByteArray(0))
             if (hash != ref.hash) {
                 throw BlobHashMismatchException(
                     ref.pack,
@@ -32,7 +32,7 @@ class LocalPackStore(private val dir: Path) : BlobSource {
                 raf.readFully(bytes)
             }
         }
-        val actual = sha256Hex(bytes)
+        val actual = Hashing.sha256Hex(bytes)
         if (actual != ref.hash) {
             throw BlobHashMismatchException(
                 ref.pack,
@@ -40,10 +40,5 @@ class LocalPackStore(private val dir: Path) : BlobSource {
             )
         }
         return bytes
-    }
-
-    private fun sha256Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.joinToString("") { "%02x".format(it) }
     }
 }

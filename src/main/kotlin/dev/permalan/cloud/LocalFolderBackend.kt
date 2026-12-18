@@ -1,5 +1,6 @@
 package dev.permalan.cloud
 
+import dev.permalan.util.Hashing
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.AtomicMoveNotSupportedException
@@ -7,7 +8,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -31,13 +31,13 @@ class LocalFolderBackend(
         val file = resolve(path)
         if (!Files.isRegularFile(file)) return null
         val bytes = Files.readAllBytes(file)
-        return Versioned(bytes, sha256Hex(bytes))
+        return Versioned(bytes, Hashing.sha256Hex(bytes))
     }
 
     override fun writeIfMatch(path: String, bytes: ByteArray, expectedEtag: String?): CasResult {
         val target = resolve(path)
         synchronized(lock) {
-            val currentEtag = if (Files.isRegularFile(target)) sha256Hex(Files.readAllBytes(target)) else null
+            val currentEtag = if (Files.isRegularFile(target)) Hashing.sha256Hex(Files.readAllBytes(target)) else null
             if (currentEtag != expectedEtag) return CasResult.Conflict(currentEtag)
             Files.createDirectories(target.parent)
             val tmp = target.parent.resolve(TMP_PREFIX + UUID.randomUUID())
@@ -47,7 +47,7 @@ class LocalFolderBackend(
             } finally {
                 Files.deleteIfExists(tmp)
             }
-            return CasResult.Ok(sha256Hex(bytes))
+            return CasResult.Ok(Hashing.sha256Hex(bytes))
         }
     }
 
@@ -104,7 +104,7 @@ class LocalFolderBackend(
                 val rel = root.relativize(f).joinToString("/") { it.toString() }
                 if (rel.startsWith(prefix)) {
                     val bytes = Files.readAllBytes(f)
-                    out.add(RemoteFile(rel, bytes.size.toLong(), sha256Hex(bytes)))
+                    out.add(RemoteFile(rel, bytes.size.toLong(), Hashing.sha256Hex(bytes)))
                 }
             }
         }
@@ -153,17 +153,5 @@ class LocalFolderBackend(
     companion object {
         private const val TMP_PREFIX = ".tmp-"
         private val locks = ConcurrentHashMap<Path, Any>()
-
-        private fun sha256Hex(bytes: ByteArray): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-            val sb = StringBuilder(digest.size * 2)
-            for (b in digest) {
-                sb.append(HEX[(b.toInt() ushr 4) and 0xF])
-                sb.append(HEX[b.toInt() and 0xF])
-            }
-            return sb.toString()
-        }
-
-        private val HEX = "0123456789abcdef".toCharArray()
     }
 }

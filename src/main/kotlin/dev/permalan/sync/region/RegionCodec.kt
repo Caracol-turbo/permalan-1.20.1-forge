@@ -1,5 +1,6 @@
 package dev.permalan.sync.region
 
+import dev.permalan.util.toHex
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -28,7 +29,7 @@ data class ChunkEntry(
         digest.update(compressionType.toByte())
         digest.update(if (external) 1.toByte() else 0.toByte())
         digest.update(payload)
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        return digest.digest().toHex()
     }
 
     override fun equals(other: Any?): Boolean {

@@ -1,8 +1,7 @@
 package dev.permalan
 
+import dev.permalan.util.Hashing
 import org.slf4j.LoggerFactory
-import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import java.util.function.Supplier
 
 object PermaLan {
@@ -64,8 +63,6 @@ object PermaLan {
     }
 
     fun modsHash(): String {
-        val joined = modListProvider().sorted().joinToString("\n")
-        val digest = MessageDigest.getInstance("SHA-256").digest(joined.toByteArray(StandardCharsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
+        return Hashing.sha256Hex(modListProvider().sorted().joinToString("\n"))
     }
 }

@@ -2,6 +2,7 @@ package dev.permalan.world
 
 import dev.permalan.PermaLan
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.util.Hashing
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
@@ -12,7 +13,6 @@ import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 import javax.imageio.ImageIO
 
 /**
@@ -25,7 +25,6 @@ object ServerAppearance {
     const val ICON_SIZE = 64
     internal const val MAX_MOTD_RAW = 200
     private val HASH_REGEX = Regex("^[0-9a-f]{64}$")
-    private val HEX = "0123456789abcdef".toCharArray()
 
     /** '&x' codes → styled Component (only 0-9a-f colors and k,l,m,n,o,r). Unknown codes are kept as text. */
     fun formatMotd(line: String): Component {
@@ -98,16 +97,7 @@ object ServerAppearance {
         return out.toByteArray()
     }
 
-    fun sha256Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        val sb = StringBuilder(digest.size * 2)
-        for (b in digest) {
-            val v = b.toInt() and 0xFF
-            sb.append(HEX[v ushr 4])
-            sb.append(HEX[v and 0xF])
-        }
-        return sb.toString()
-    }
+    fun sha256Hex(bytes: ByteArray): String = Hashing.sha256Hex(bytes)
 
     /** Uploads [png] (already normalized) to the cloud icon path, returns its hash. */
     fun uploadIcon(backend: StorageBackend, cloudId: String, png: ByteArray): String {

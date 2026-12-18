@@ -2,12 +2,13 @@ package dev.permalan.p2p
 
 import com.google.gson.JsonParser
 import dev.permalan.PermaLan
+import dev.permalan.util.Hashing
+import dev.permalan.util.toHex
 import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.security.MessageDigest
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.stream.Stream
@@ -25,20 +26,6 @@ private val httpClient: HttpClient = HttpClient.newBuilder()
     .connectTimeout(Duration.ofSeconds(CONNECT_TIMEOUT_SECONDS))
     .build()
 
-private fun sha256(bytes: ByteArray): ByteArray =
-    MessageDigest.getInstance("SHA-256").digest(bytes)
-
-private fun hex(bytes: ByteArray): String {
-    val chars = "0123456789abcdef"
-    val out = StringBuilder(bytes.size * 2)
-    for (b in bytes) {
-        val v = b.toInt() and 0xff
-        out.append(chars[v ushr 4])
-        out.append(chars[v and 0x0f])
-    }
-    return out.toString()
-}
-
 private fun ntfyBase(): String =
     System.getProperty(NTFY_BASE_PROPERTY, NTFY_DEFAULT_BASE).trimEnd('/')
 
@@ -55,11 +42,11 @@ object NtfySignal {
 
     fun topic(cloudId: String, hostPubB64: String): String {
         val input = "permalan-ntfy-topic-v1|$cloudId|$hostPubB64".toByteArray(Charsets.UTF_8)
-        return "pl" + hex(sha256(input)).substring(0, 40)
+        return "pl" + Hashing.sha256(input).toHex().substring(0, 40)
     }
 
     fun key(cloudId: String, hostPubB64: String): ByteArray =
-        sha256("permalan-ntfy-key-v1|$cloudId|$hostPubB64".toByteArray(Charsets.UTF_8))
+        Hashing.sha256("permalan-ntfy-key-v1|$cloudId|$hostPubB64".toByteArray(Charsets.UTF_8))
 
     fun seal(key: ByteArray, plain: ByteArray): String = SignalCrypto.seal(key, plain)
 

@@ -1,6 +1,6 @@
 package dev.permalan.skins
 
-import java.security.MessageDigest
+import dev.permalan.util.Hashing
 
 object SkinValidator {
 
@@ -28,8 +28,7 @@ object SkinValidator {
         return null
     }
 
-    fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    fun sha256Hex(bytes: ByteArray): String = Hashing.sha256Hex(bytes)
 
     private fun readBigEndianInt(bytes: ByteArray, offset: Int): Int =
         ((bytes[offset].toInt() and 0xFF) shl 24) or

@@ -3,12 +3,13 @@ package dev.permalan.config
 import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
 import dev.permalan.invite.Invite
+import dev.permalan.util.Hashing
+import dev.permalan.util.toHex
 import java.nio.charset.StandardCharsets
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 import java.util.UUID
 
 data class CloudAccount(
@@ -220,8 +221,7 @@ class PermaLanStore(private val baseDir: Path) {
 
     private fun worldFile(levelId: String): Path {
         val safe = levelId.replace(INVALID_FILENAME_CHARS, "_")
-        val digest = MessageDigest.getInstance("SHA-256").digest(levelId.toByteArray(StandardCharsets.UTF_8))
-        val hash = digest.take(4).joinToString("") { "%02x".format(it) }
+        val hash = Hashing.sha256(levelId.toByteArray(StandardCharsets.UTF_8)).copyOf(4).toHex()
         return worldsDir.resolve("$safe-$hash.json")
     }
 
