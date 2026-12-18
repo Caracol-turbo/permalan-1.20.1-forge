@@ -19,7 +19,11 @@ data class CloudAccount(
     val refreshToken: String,
     val label: String,         // human label, e.g. "Dropbox"
     val createdAt: Long,       // epoch millis
-)
+) {
+    /** Never prints the app key or refresh token (accounts end up in logs and exception messages). */
+    override fun toString(): String =
+        "CloudAccount(id=$id, provider=$provider, label=$label, createdAt=$createdAt, appKey=***, refreshToken=***)"
+}
 
 data class WorldBinding(
     val levelId: String,       // world folder name

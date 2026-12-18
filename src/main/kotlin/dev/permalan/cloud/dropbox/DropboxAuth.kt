@@ -22,9 +22,15 @@ const val DROPBOX_DEFAULT_OAUTH_BASE = "https://api.dropboxapi.com"
 
 private const val DROPBOX_AUTHORIZE_ENDPOINT = "https://www.dropbox.com/oauth2/authorize"
 
-data class Pkce(val verifier: String, val challenge: String)
+data class Pkce(val verifier: String, val challenge: String) {
+    override fun toString(): String = "Pkce(verifier=***, challenge=$challenge)"
+}
 
-data class Tokens(val accessToken: String, val refreshToken: String?, val expiresInSeconds: Long)
+data class Tokens(val accessToken: String, val refreshToken: String?, val expiresInSeconds: Long) {
+    /** Never prints the tokens themselves. */
+    override fun toString(): String =
+        "Tokens(accessToken=***, refreshToken=${if (refreshToken == null) "null" else "***"}, expiresInSeconds=$expiresInSeconds)"
+}
 
 private fun urlEncode(value: String): String =
     URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20")

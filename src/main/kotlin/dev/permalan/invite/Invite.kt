@@ -11,7 +11,11 @@ data class Invite(
     val refreshToken: String,
     val cloudId: String,
     val name: String,
-)
+) {
+    /** Never prints the app key or refresh token: an invite grants access to the world's cloud. */
+    override fun toString(): String =
+        "Invite(provider=$provider, cloudId=$cloudId, name=$name, appKey=***, refreshToken=***)"
+}
 
 object InviteCodec {
     const val PREFIX = "permalan1:"
