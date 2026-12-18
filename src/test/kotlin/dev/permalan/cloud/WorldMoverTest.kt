@@ -194,6 +194,22 @@ class WorldMoverTest {
     }
 
     @Test
+    fun `addVolume refuses a cloud that already holds the world`() {
+        val a = backend("a")
+        val old = backend("old")
+        writeText(old, root + "packs/1-0.pack", "x")
+        val striped = StripedBackend(
+            initialMain = a,
+            cloudId = cloudId,
+            openVolume = { spec -> if (spec.appKey == "kold") old else error("unexpected volume ${spec.appKey}") },
+        )
+        assertThrows<CloudHoldsWorldException> {
+            striped.addVolume(VolumeSpec("v1", "dropbox", "kold", "t", "Old"))
+        }
+        assertNull(WorldVolumes.load(a, cloudId))
+    }
+
+    @Test
     fun `StripedBackend stops after three hops`() {
         val a = backend("a")
         val b = backend("b")

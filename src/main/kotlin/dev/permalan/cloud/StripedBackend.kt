@@ -37,6 +37,11 @@ class StripedBackend(
     private var redirectChecked = false
     private val redirectLock = Any()
 
+    /** Label of the cloud the world was last followed or moved to, or null if it never moved. */
+    @Volatile
+    var movedLabel: String? = null
+        private set
+
     /**
      * The world's main cloud. The first call follows `moved.json` (at most [MAX_REDIRECTS] hops),
      * so a world moved to another cloud is still found from an old invite or binding.
@@ -56,6 +61,7 @@ class StripedBackend(
                     return
                 }
                 PermaLan.LOG.info("World {} was moved to {}; following it", cloudId, moved.label)
+                movedLabel = moved.label
                 mainRef = openVolume(VolumeSpec("moved", moved.provider, moved.appKey, moved.refreshToken, moved.label))
                 onMoved(moved)
             }
@@ -69,9 +75,10 @@ class StripedBackend(
      * Switches the main cloud to [newMain] right after this world was copied there. Must run before
      * anything holds an etag from the old cloud (lease, head): the host does it before its session starts.
      */
-    fun redirectTo(newMain: StorageBackend) {
+    fun redirectTo(newMain: StorageBackend, label: String? = null) {
         synchronized(redirectLock) {
             mainRef = newMain
+            if (label != null) movedLabel = label
             redirectChecked = true
         }
         reload()
@@ -267,7 +274,13 @@ class StripedBackend(
      * added. Throws IllegalArgumentException when a volume with the same id is already there.
      */
     fun addVolume(spec: VolumeSpec) {
-        openVolume(spec).quota()
+        val volume = openVolume(spec)
+        volume.quota()
+        // A cloud that already holds this world (its old main cloud after a move, or a copy) must not
+        // become a volume: its packs would be taken as the volume's and moved away when it is removed.
+        if (MovedTo.read(volume, cloudId) != null || volume.listQuick(packsPrefix).isNotEmpty()) {
+            throw CloudHoldsWorldException()
+        }
         updateVolumes { current ->
             require(current.volumes.none { it.id == spec.id }) { "This cloud is already part of the world" }
             current.copy(volumes = current.volumes + spec.copy(draining = false))
@@ -463,3 +476,6 @@ class StripedBackend(
         private const val MAX_REDIRECTS = 3
     }
 }
+
+/** The cloud picked as an extra volume already holds a copy of this world. */
+class CloudHoldsWorldException : IOException("This cloud already holds a copy of this world")

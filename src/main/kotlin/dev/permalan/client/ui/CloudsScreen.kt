@@ -149,7 +149,11 @@ class CloudsScreen(
                 usage = result
                 setStatus(Component.translatable("permalan.clouds.added", account.label), UiStyle.SUCCESS)
             }
-            if (error != null) showError("permalan.clouds.error.add", error)
+            if (error is dev.permalan.cloud.CloudHoldsWorldException) {
+                setStatus(Component.translatable("permalan.clouds.error.holds_copy"), UiStyle.ERROR)
+            } else if (error != null) {
+                showError("permalan.clouds.error.add", error)
+            }
         }
     }
 

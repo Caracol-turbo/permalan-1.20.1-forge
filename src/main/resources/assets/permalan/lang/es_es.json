@@ -575,6 +575,7 @@
   "permalan.clouds.remove_confirm.title": "¿Quitar %s de este mundo?",
   "permalan.clouds.remove_confirm.body": "Antes se mueven sus datos del mundo a las otras nubes. Hace falta espacio libre suficiente allí y puede tardar.",
   "permalan.clouds.error.load": "No se pudieron leer las nubes: %s",
+  "permalan.clouds.error.holds_copy": "Esta nube ya tiene una copia de este mundo (por ejemplo, su nube antigua tras moverlo). Elige otra nube.",
   "permalan.clouds.error.add": "No se pudo añadir la nube: %s",
   "permalan.clouds.error.remove": "No se pudo quitar la nube (sigue en uso): %s",
   "permalan.clouds.error.is_main": "Esa ya es la nube principal de este mundo.",

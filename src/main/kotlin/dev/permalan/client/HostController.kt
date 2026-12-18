@@ -297,6 +297,8 @@ object HostController {
                     // Follow a move made by another client since this game session first opened the world.
                     runCatching { it.recheckRedirect() }
                     runPendingMove(mc, it, cloudId, levelId)
+                    // The status screen names the cloud the world lives in now.
+                    it.movedLabel?.let { label -> synchronized(lock) { if (currentSession === session) currentProvider = label } }
                 }
 
                 // Apply the world settings BEFORE session.start() publishes the routes: until then the
@@ -421,7 +423,7 @@ object HostController {
             lastProgress.set(null)
             store.bindRemote(levelId, target.id, cloudId)
             store.setPendingMove(cloudId, null)
-            striped.redirectTo(newMain)
+            striped.redirectTo(newMain, target.label.ifBlank { target.provider })
             showChat(Component.translatable("permalan.clouds.move.done", target.label))
         } catch (e: Exception) {
             PermaLan.LOG.error("Moving world {} to another cloud failed", cloudId, e)

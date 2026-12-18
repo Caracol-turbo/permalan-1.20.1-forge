@@ -575,6 +575,7 @@
   "permalan.clouds.remove_confirm.title": "Remove %s from this world?",
   "permalan.clouds.remove_confirm.body": "Its world data is moved to the other clouds first. This needs enough free space there and can take a while.",
   "permalan.clouds.error.load": "Could not read the clouds: %s",
+  "permalan.clouds.error.holds_copy": "This cloud already holds a copy of this world (for example, its old cloud after a move). Pick another cloud.",
   "permalan.clouds.error.add": "Could not add the cloud: %s",
   "permalan.clouds.error.remove": "Could not remove the cloud (it stays in use): %s",
   "permalan.clouds.error.is_main": "That is already this world's main cloud.",
