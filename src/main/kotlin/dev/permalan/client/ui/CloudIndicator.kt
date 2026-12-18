@@ -179,8 +179,37 @@ object CloudIndicator {
         topY: Int,
         now: Long,
     ) {
+        // The HUD draws every frame; the snapshot (players, peers) and the text only change a few times a second.
+        if (now - debugLinesAtMs >= DEBUG_REFRESH_MS || now < debugLinesAtMs) {
+            debugLines = debugLines(now)
+            debugLinesAtMs = now
+        }
+        val lines = debugLines
+        if (lines.isEmpty()) return
+
+        val pad = 4
+        val lineH = font.lineHeight + 1
+        val maxW = lines.maxOf { font.width(it.first) }
+        val panelW = maxW + pad * 2
+        val panelH = lines.size * lineH + pad * 2 - 1
+        val panelX = screenWidth - panelW - RIGHT_MARGIN
+
+        guiGraphics.fill(panelX, topY, panelX + panelW, topY + panelH, 0x80000000.toInt())
+        var y = topY + pad
+        for ((text, color) in lines) {
+            guiGraphics.drawString(font, text, panelX + pad, y, color, false)
+            y += lineH
+        }
+    }
+
+    private const val DEBUG_REFRESH_MS = 250L
+    private var debugLines: List<Pair<String, Int>> = emptyList()
+    private var debugLinesAtMs = 0L
+
+    /** The debug panel's lines with their colours; empty when there is nothing to show. */
+    private fun debugLines(now: Long): List<Pair<String, Int>> {
         val status = HostController.statusSnapshot()
-        if (!status.hosting && status.lastError == null) return
+        if (!status.hosting && status.lastError == null) return emptyList()
 
         val lines = mutableListOf<Pair<String, Int>>()
         val syncingTag = if (status.syncing) " [syncing]" else ""
@@ -197,20 +226,7 @@ object CloudIndicator {
             val clipped = if (err.length > 48) err.take(47) + "…" else err
             lines.add("err: $clipped" to 0xFFFF5555.toInt())
         }
-
-        val pad = 4
-        val lineH = font.lineHeight + 1
-        val maxW = lines.maxOf { font.width(it.first) }
-        val panelW = maxW + pad * 2
-        val panelH = lines.size * lineH + pad * 2 - 1
-        val panelX = screenWidth - panelW - RIGHT_MARGIN
-
-        guiGraphics.fill(panelX, topY, panelX + panelW, topY + panelH, 0x80000000.toInt())
-        var y = topY + pad
-        for ((text, color) in lines) {
-            guiGraphics.drawString(font, text, panelX + pad, y, color, false)
-            y += lineH
-        }
+        return lines
     }
 
     private fun formatAge(lastSyncMillis: Long?, now: Long): String {

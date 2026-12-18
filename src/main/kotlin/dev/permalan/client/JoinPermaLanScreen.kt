@@ -338,7 +338,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val dots = ".".repeat(((System.currentTimeMillis() / DOT_PERIOD_MS) % 3L).toInt() + 1)
         val markerCol = font.width("...") + 4
         val hosting = hostDecision
-        val visibleSteps = if (hosting) JoinStep.entries.toList() else HOSTLESS_STEPS
+        val visibleSteps = if (hosting) JoinStep.entries else HOSTLESS_STEPS
         for (step in visibleSteps) {
             val state = states[step.ordinal]
             val marker = when (state) {

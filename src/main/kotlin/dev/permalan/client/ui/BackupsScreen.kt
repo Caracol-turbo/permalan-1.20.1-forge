@@ -350,18 +350,22 @@ class BackupsScreen(
         }
     ).string
 
-    /** Third row of a backup: text plus its colour, or null when there is nothing to show. */
-    private fun retentionLine(entry: BackupEntry): Pair<String, Int>? {
-        if (entry.kept) {
-            return Component.translatable("permalan.backups.kept").string to COLOR_KEPT
-        }
-        val expiresAt = try {
+    /** When a not-kept backup expires, or null. Reads backups.json from disk, so rows cache it. */
+    private fun expiresAtOf(entry: BackupEntry): Long? =
+        try {
             store.expiresAtMillis(entry)
         } catch (t: Exception) {
             null
-        } ?: return null
-        val daysLeft = ceil((expiresAt - System.currentTimeMillis()) / 86_400_000.0).toInt().coerceAtLeast(0)
-        return Component.translatable("permalan.backups.expires", daysLeft).string to COLOR_EXPIRES
+        }
+
+    private fun daysLeft(expiresAt: Long?): Int? =
+        expiresAt?.let { ceil((it - System.currentTimeMillis()) / 86_400_000.0).toInt().coerceAtLeast(0) }
+
+    /** Third row of a backup: text plus its colour, or null when there is nothing to show. */
+    private fun retentionLine(kept: Boolean, daysLeft: Int?): Pair<String, Int>? = when {
+        kept -> Component.translatable("permalan.backups.kept").string to COLOR_KEPT
+        daysLeft == null -> null
+        else -> Component.translatable("permalan.backups.expires", daysLeft).string to COLOR_EXPIRES
     }
 
     private fun fit(text: String, maxWidth: Int): String =
@@ -414,6 +418,25 @@ class BackupsScreen(
         val item: BackupEntry,
     ) : ContainerObjectSelectionList.Entry<BackupRow>() {
 
+        private val line2 = kindLabel(item.kind) + "  ·  " + formatDate(item.createdAtMillis) + "  ·  " + formatSize(item.sizeBytes)
+
+        // Read once per row instead of once per frame: it parses backups.json from disk.
+        private val expiresAt: Long? = if (item.kept) null else expiresAtOf(item)
+        private var cachedText: RowText? = null
+
+        /** The row's fitted lines; rebuilt only when the width or the days left change. */
+        private fun rowText(maxWidth: Int): RowText {
+            val days = daysLeft(expiresAt)
+            cachedText?.let { if (it.maxWidth == maxWidth && it.daysLeft == days) return it }
+            return RowText(
+                maxWidth = maxWidth,
+                daysLeft = days,
+                name = fit(item.worldName, maxWidth),
+                line2 = fit(line2, maxWidth),
+                line3 = retentionLine(item.kept, days)?.let { (line, color) -> fit(line, maxWidth) to color },
+            ).also { cachedText = it }
+        }
+
         //? if >=1.21.9 {
         /*override fun renderContent(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) {
             drawRow(guiGraphics, contentY, contentX, contentWidth, contentHeight, mouseX, mouseY, hovering, partialTick)
@@ -453,14 +476,11 @@ class BackupsScreen(
                 guiGraphics.fill(left - 1, top - 1, left + width + 1, top + height + 1, 0xFF000000.toInt())
             }
 
-            guiGraphics.drawString(font, fit(item.worldName, maxWidth), x, top + 2, 0xFFFFFFFF.toInt(), false)
-
-            val line2 = kindLabel(item.kind) + "  ·  " + formatDate(item.createdAtMillis) + "  ·  " + formatSize(item.sizeBytes)
-            guiGraphics.drawString(font, fit(line2, maxWidth), x, top + 12, COLOR_LINE2, false)
-
-            val line3 = retentionLine(item)
-            if (line3 != null) {
-                guiGraphics.drawString(font, fit(line3.first, maxWidth), x, top + 22, line3.second, false)
+            val text = rowText(maxWidth)
+            guiGraphics.drawString(font, text.name, x, top + 2, 0xFFFFFFFF.toInt(), false)
+            guiGraphics.drawString(font, text.line2, x, top + 12, COLOR_LINE2, false)
+            text.line3?.let { (line, color) ->
+                guiGraphics.drawString(font, line, x, top + 22, color, false)
             }
         }
 
@@ -502,3 +522,12 @@ class BackupsScreen(
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault())
     }
 }
+
+/** A backup row's text, already fitted to [maxWidth]. */
+private data class RowText(
+    val maxWidth: Int,
+    val daysLeft: Int?,
+    val name: String,
+    val line2: String,
+    val line3: Pair<String, Int>?,
+)

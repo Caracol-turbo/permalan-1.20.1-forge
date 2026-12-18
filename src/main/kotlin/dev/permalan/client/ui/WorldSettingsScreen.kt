@@ -633,19 +633,40 @@ class WorldSettingsScreen(
 
         val name = previewWorldName()
         if (name.isNotEmpty()) {
-            font.split(Component.literal(name), maxTextWidth).firstOrNull()?.let {
+            previewName.firstLine(name, maxTextWidth)?.let {
                 g.drawString(font, it, textX, y + 4, COLOR_NAME, false)
             }
         }
         if (draft.motdLine1.isNotEmpty()) {
-            font.split(ServerAppearance.formatMotd(draft.motdLine1), maxTextWidth).firstOrNull()?.let {
+            previewMotd1.firstLine(draft.motdLine1, maxTextWidth)?.let {
                 g.drawString(font, it, textX, y + 14, COLOR_MOTD, false)
             }
         }
         if (draft.motdLine2.isNotEmpty()) {
-            font.split(ServerAppearance.formatMotd(draft.motdLine2), maxTextWidth).firstOrNull()?.let {
+            previewMotd2.firstLine(draft.motdLine2, maxTextWidth)?.let {
                 g.drawString(font, it, textX, y + 24, COLOR_MOTD, false)
             }
+        }
+    }
+
+    // The preview is drawn every frame; wrapping (and MOTD colour parsing) only redone when the text or width changes.
+    private val previewName = PreviewLine { Component.literal(it) }
+    private val previewMotd1 = PreviewLine(ServerAppearance::formatMotd)
+    private val previewMotd2 = PreviewLine(ServerAppearance::formatMotd)
+
+    /** The first wrapped line of a preview text, cached until the text or the width changes. */
+    private inner class PreviewLine(private val toComponent: (String) -> Component) {
+        private var text: String? = null
+        private var width = -1
+        private var line: net.minecraft.util.FormattedCharSequence? = null
+
+        fun firstLine(newText: String, newWidth: Int): net.minecraft.util.FormattedCharSequence? {
+            if (newText != text || newWidth != width) {
+                text = newText
+                width = newWidth
+                line = font.split(toComponent(newText), newWidth).firstOrNull()
+            }
+            return line
         }
     }
 
