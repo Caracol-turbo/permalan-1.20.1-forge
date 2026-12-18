@@ -147,6 +147,12 @@ Los jars de cada versión de Minecraft soportada quedan en `build/libs/<versión
 - **Mejor una cuenta en la nube solo para esto.** Lo ideal es usar una cuenta de nube creada únicamente para PermaLAN.
 - **Sin servidor nuestro y sin telemetría.** PermaLAN solo habla con tu nube, con servidores STUN públicos, con un relay público de iroh (que solo ve tráfico cifrado) y, de forma opcional, con ntfy.sh (con el contenido cifrado). Detalles en la [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
 
+## Cómo se ha hecho PermaLAN
+
+Aproximadamente el 90 % del código de PermaLAN se ha escrito con IA. Sin ella, este proyecto nunca habría visto la luz: no tengo tanto tiempo libre. Yo he diseñado la arquitectura del mod desde cero y la IA ha sido mi implementadora. Gracias a ello se ha podido resolver un problema con el que miles de jugadores nos hemos encontrado siempre que queríamos jugar con unos amigos sin presupuesto para pagar un hosting, y que hoy por fin tiene solución.
+
+El mod ha sido probado a fondo por mí, por mi grupo de amigos y con pruebas automatizadas con IA. Es seguro de usar.
+
 ## Apoya el proyecto
 
 PermaLAN es gratuito y de código abierto. Si te ahorra pagar un servidor, puedes invitarme a un café en [Ko-fi](https://ko-fi.com/lxgnzlz05). ¡Gracias!

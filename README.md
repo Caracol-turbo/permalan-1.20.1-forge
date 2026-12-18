@@ -147,6 +147,12 @@ The jars for every supported Minecraft version end up in `build/libs/<version>/`
 - **Consider a dedicated cloud account.** Ideally, use a cloud account made just for this.
 - **No server of ours, no telemetry.** PermaLAN only talks to your cloud, to public STUN servers, to a public iroh relay (which only sees encrypted traffic) and, optionally, to ntfy.sh (with an encrypted payload). Details in the [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
 
+## How PermaLAN was made
+
+About 90% of PermaLAN's code was written with AI. Without it, this project would never have been released: I simply don't have enough free time. I designed the mod's architecture from scratch, and the AI was my implementer. Thanks to that, a problem thousands of us have always run into — wanting to play with a few friends without the budget to pay for hosting — now has a solution.
+
+The mod has been heavily tested by me, my group of friends and automated AI-driven tests. It is safe to use.
+
 ## Support the project
 
 PermaLAN is free and open source. If it saves you a server bill, you can buy me a coffee on [Ko-fi](https://ko-fi.com/lxgnzlz05). Thank you!
