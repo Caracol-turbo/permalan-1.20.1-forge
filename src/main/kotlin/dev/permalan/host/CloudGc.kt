@@ -62,7 +62,46 @@ object CloudGc {
         val manifestsPrefix = "$base/manifests/"
         val packsPrefix = "$base/packs/"
 
-        val manifestEntries = backend.list(manifestsPrefix)
+        val manifestEntries = listManifestEntries(backend, manifestsPrefix)
+
+        val serverNow = backend.serverTimeMillis()
+        val keptSet = initialKeptSet(manifestEntries, effectiveKeep, head)
+
+        val readable = readManifests(backend, base, head, manifestEntries, keptSet)
+            ?: return GcStats(0, 0, 0L, emptyList())
+
+        val keptManifests = keepYoungManifests(base, head, manifestEntries, readable, keptSet, serverNow)
+
+        if (history) {
+            keepHistory(base, readable, keptSet, keptManifests, serverNow)
+        }
+
+        val referencedPacks = referencedPacks(base, keptManifests)
+            ?: return GcStats(0, 0, 0L, emptyList())
+
+        val deleted = deleteOldManifests(backend, manifestEntries, keptSet, readable)
+        val manifestsDeleted = deleted.count
+
+        val freed = deleteUnreferencedPacks(backend, packsPrefix, deleted.packs, referencedPacks)
+        val packsDeleted = freed.packsDeleted
+        val bytesFreed = freed.bytesFreed
+
+        val keptSorted = keptSet.sortedDescending()
+        PermaLan.LOG.info(
+            "Cloud GC for {}: kept {} manifests ({}), deleted {} manifests and {} packs ({} bytes freed)",
+            base,
+            keptSorted.size,
+            keptSorted,
+            manifestsDeleted,
+            packsDeleted,
+            bytesFreed,
+        )
+        return GcStats(manifestsDeleted, packsDeleted, bytesFreed, keptSorted)
+    }
+
+    /** Lists `<generation>.json` manifests under [manifestsPrefix], newest generation first. */
+    private fun listManifestEntries(backend: StorageBackend, manifestsPrefix: String): List<ManifestEntry> =
+        backend.list(manifestsPrefix)
             .mapNotNull { rf ->
                 val name = rf.path.substringAfterLast('/')
                 val match = MANIFEST_NAME_REGEX.matchEntire(name) ?: return@mapNotNull null
@@ -71,14 +110,28 @@ object CloudGc {
             }
             .sortedByDescending { it.generation }
 
-        val serverNow = backend.serverTimeMillis()
+    /** The newest [effectiveKeep] generations, the head, and the manifest immediately preceding the head. */
+    private fun initialKeptSet(manifestEntries: List<ManifestEntry>, effectiveKeep: Int, head: Manifest): MutableSet<Long> {
         val keptSet = manifestEntries.take(effectiveKeep).map { it.generation }.toMutableSet()
         keptSet.add(head.generation)
 
         // Slow-joiner safety: the manifest immediately preceding the head is always kept, because
         // a joiner that started from it may still be materializing that generation.
         manifestEntries.firstOrNull { it.generation < head.generation }?.let { keptSet.add(it.generation) }
+        return keptSet
+    }
 
+    /**
+     * Reads every manifest except the head (taken from memory). Unreadable non-kept manifests are
+     * left out of the result (and so never deleted); returns null if a kept manifest is unreadable.
+     */
+    private fun readManifests(
+        backend: StorageBackend,
+        base: String,
+        head: Manifest,
+        manifestEntries: List<ManifestEntry>,
+        keptSet: Set<Long>,
+    ): HashMap<Long, Manifest>? {
         val readable = HashMap<Long, Manifest>()
         readable[head.generation] = head
 
@@ -93,7 +146,7 @@ object CloudGc {
                         base,
                         entry.file.path,
                     )
-                    return GcStats(0, 0, 0L, emptyList())
+                    return null
                 }
                 // Its age is unknown, so the min-age rule cannot prove it unused: never delete it.
                 PermaLan.LOG.warn(
@@ -105,7 +158,18 @@ object CloudGc {
             }
             readable[entry.generation] = manifest
         }
+        return readable
+    }
 
+    /** Collects the kept manifests (head first) and adds manifests below the minimum age to [keptSet]. */
+    private fun keepYoungManifests(
+        base: String,
+        head: Manifest,
+        manifestEntries: List<ManifestEntry>,
+        readable: Map<Long, Manifest>,
+        keptSet: MutableSet<Long>,
+        serverNow: Long,
+    ): ArrayList<Manifest> {
         val keptManifests = ArrayList<Manifest>(keptSet.size)
         keptManifests.add(head)
 
@@ -127,36 +191,47 @@ object CloudGc {
                 keptManifests.add(manifest)
             }
         }
+        return keptManifests
+    }
 
-        if (history) {
-            val hourNewest = HashMap<Long, Manifest>()
-            val dayNewest = HashMap<Long, Manifest>()
-            for (manifest in readable.values) {
-                val age = serverNow - manifest.createdAtMillis
-                if (age < HISTORY_HOURLY_MILLIS) {
-                    val bucket = manifest.createdAtMillis / HOUR_BUCKET_MILLIS
-                    val prev = hourNewest[bucket]
-                    if (prev == null || manifest.generation > prev.generation) hourNewest[bucket] = manifest
-                }
-                if (age < HISTORY_DAILY_MILLIS) {
-                    val bucket = manifest.createdAtMillis / DAY_BUCKET_MILLIS
-                    val prev = dayNewest[bucket]
-                    if (prev == null || manifest.generation > prev.generation) dayNewest[bucket] = manifest
-                }
+    /** Keeps the newest readable manifest of each recent hour bucket and each recent UTC day bucket. */
+    private fun keepHistory(
+        base: String,
+        readable: Map<Long, Manifest>,
+        keptSet: MutableSet<Long>,
+        keptManifests: MutableList<Manifest>,
+        serverNow: Long,
+    ) {
+        val hourNewest = HashMap<Long, Manifest>()
+        val dayNewest = HashMap<Long, Manifest>()
+        for (manifest in readable.values) {
+            val age = serverNow - manifest.createdAtMillis
+            if (age < HISTORY_HOURLY_MILLIS) {
+                val bucket = manifest.createdAtMillis / HOUR_BUCKET_MILLIS
+                val prev = hourNewest[bucket]
+                if (prev == null || manifest.generation > prev.generation) hourNewest[bucket] = manifest
             }
-            for (rep in hourNewest.values + dayNewest.values) {
-                if (keptSet.add(rep.generation)) {
-                    PermaLan.LOG.info(
-                        "Cloud GC for {}: keeping manifest gen {} for history ({} ms old)",
-                        base,
-                        rep.generation,
-                        serverNow - rep.createdAtMillis,
-                    )
-                    keptManifests.add(rep)
-                }
+            if (age < HISTORY_DAILY_MILLIS) {
+                val bucket = manifest.createdAtMillis / DAY_BUCKET_MILLIS
+                val prev = dayNewest[bucket]
+                if (prev == null || manifest.generation > prev.generation) dayNewest[bucket] = manifest
             }
         }
+        for (rep in hourNewest.values + dayNewest.values) {
+            if (keptSet.add(rep.generation)) {
+                PermaLan.LOG.info(
+                    "Cloud GC for {}: keeping manifest gen {} for history ({} ms old)",
+                    base,
+                    rep.generation,
+                    serverNow - rep.createdAtMillis,
+                )
+                keptManifests.add(rep)
+            }
+        }
+    }
 
+    /** Packs referenced by any kept manifest; null if a kept manifest has a malformed region. */
+    private fun referencedPacks(base: String, keptManifests: List<Manifest>): HashSet<String>? {
         val referencedPacks = HashSet<String>()
         for (manifest in keptManifests) {
             for (ref in manifest.files.values) {
@@ -170,14 +245,23 @@ object CloudGc {
                         base,
                         manifest.generation,
                     )
-                    return GcStats(0, 0, 0L, emptyList())
+                    return null
                 }
                 for (chunk in region.chunks.values) {
                     referencedPacks.add(chunk.ref.pack)
                 }
             }
         }
+        return referencedPacks
+    }
 
+    /** Deletes readable manifests not in [keptSet]; returns how many and the packs they referenced. */
+    private fun deleteOldManifests(
+        backend: StorageBackend,
+        manifestEntries: List<ManifestEntry>,
+        keptSet: Set<Long>,
+        readable: Map<Long, Manifest>,
+    ): DeletedManifests {
         val deletedManifestPacks = HashSet<String>()
         var manifestsDeleted = 0
         for (entry in manifestEntries) {
@@ -197,7 +281,16 @@ object CloudGc {
             backend.delete(entry.file.path)
             manifestsDeleted++
         }
+        return DeletedManifests(manifestsDeleted, deletedManifestPacks)
+    }
 
+    /** Deletes packs referenced by a deleted manifest and by no kept manifest. */
+    private fun deleteUnreferencedPacks(
+        backend: StorageBackend,
+        packsPrefix: String,
+        deletedManifestPacks: Set<String>,
+        referencedPacks: Set<String>,
+    ): FreedPacks {
         var packsDeleted = 0
         var bytesFreed = 0L
         for (packFile in backend.list(packsPrefix)) {
@@ -208,18 +301,7 @@ object CloudGc {
                 bytesFreed += packFile.size
             }
         }
-
-        val keptSorted = keptSet.sortedDescending()
-        PermaLan.LOG.info(
-            "Cloud GC for {}: kept {} manifests ({}), deleted {} manifests and {} packs ({} bytes freed)",
-            base,
-            keptSorted.size,
-            keptSorted,
-            manifestsDeleted,
-            packsDeleted,
-            bytesFreed,
-        )
-        return GcStats(manifestsDeleted, packsDeleted, bytesFreed, keptSorted)
+        return FreedPacks(packsDeleted, bytesFreed)
     }
 
     /** Reads and validates a manifest; returns null (and logs) if it is missing or malformed. */
@@ -243,4 +325,8 @@ object CloudGc {
     }
 
     private data class ManifestEntry(val generation: Long, val file: RemoteFile)
+
+    private data class DeletedManifests(val count: Int, val packs: Set<String>)
+
+    private data class FreedPacks(val packsDeleted: Int, val bytesFreed: Long)
 }
