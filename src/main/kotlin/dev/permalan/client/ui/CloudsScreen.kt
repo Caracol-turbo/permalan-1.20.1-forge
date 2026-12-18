@@ -87,7 +87,7 @@ class CloudsScreen(
                 val y = rowY(i)
                 guiGraphics.fill(left, y, left + rowWidth, y + ROW_HEIGHT - 2, ROW_BG)
                 val name = when {
-                    cloud.isMain -> Component.translatable("permalan.clouds.main", cloud.label)
+                    cloud.isMain -> Component.translatable("permalan.clouds.main", mainLabel())
                     cloud.draining -> Component.translatable("permalan.clouds.draining", cloud.label)
                     else -> Component.literal(cloud.label)
                 }
@@ -132,13 +132,13 @@ class CloudsScreen(
             return
         }
         busy = true
-        setStatus(Component.translatable("permalan.clouds.adding", account.label), UiStyle.MUTED)
+        setStatus(Component.translatable("permalan.clouds.adding", displayName(account)), UiStyle.MUTED)
         val spec = VolumeSpec(
             id = UUID.randomUUID().toString().take(8),
             provider = account.provider,
             appKey = account.appKey,
             refreshToken = account.refreshToken,
-            label = account.label,
+            label = displayName(account),
         )
         runAsync({
             striped.addVolume(spec)
@@ -254,6 +254,23 @@ class CloudsScreen(
         return Component.translatable("permalan.clouds.move.scheduled", target.label)
     }
 
+    /** The main cloud's account name; the backend only knows it as "main". */
+    private fun mainLabel(): String =
+        mainAccountId?.let { PermaLanClient.store.account(it) }?.let { displayName(it) }
+            ?: Component.translatable("permalan.clouds.main_unknown").string
+
+    /**
+     * The account's label, plus the date it was connected when another account has the same label
+     * (two Google Drive accounts would otherwise look identical).
+     */
+    private fun displayName(account: dev.permalan.config.CloudAccount): String {
+        val twins = PermaLanClient.store.accounts().count { it.label == account.label }
+        if (twins <= 1) return account.label
+        val date = java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm")
+            .format(java.time.Instant.ofEpochMilli(account.createdAt).atZone(java.time.ZoneId.systemDefault()))
+        return Component.translatable("permalan.clouds.account_added", account.label, date).string
+    }
+
     private fun spaceText(cloud: StripedBackend.CloudUsage): Component {
         val q = cloud.quota ?: return Component.translatable("permalan.clouds.unreachable")
         return Component.translatable(
@@ -287,7 +304,7 @@ class CloudsScreen(
             var y = 40
             for (account in candidates.take(MAX_ACCOUNTS)) {
                 addRenderableWidget(
-                    Button.builder(Component.translatable("permalan.clouds.add.use", account.label, account.provider)) {
+                    Button.builder(Component.translatable("permalan.clouds.add.use", displayName(account))) {
                         Minecraft.getInstance().show(this@CloudsScreen)
                         onPick(account)
                     }.bounds(left, y, w, UiStyle.BUTTON_HEIGHT).build()

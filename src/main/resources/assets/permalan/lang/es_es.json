@@ -579,7 +579,7 @@
   "permalan.clouds.error.is_main": "Esa ya es la nube principal de este mundo.",
   "permalan.clouds.add.title": "Añadir una nube",
   "permalan.clouds.add.connected": "Nubes ya conectadas en este PC:",
-  "permalan.clouds.add.use": "Usar %s (%s)",
+  "permalan.clouds.add.use": "Usar %s",
   "permalan.clouds.add.new": "O conecta una nueva:",
   "permalan.clouds.move": "Mover el mundo…",
   "permalan.clouds.move.tooltip": "Mueve este mundo a otra nube principal. Se mueve la próxima vez que abras el mundo; las invitaciones antiguas siguen funcionando.",
@@ -602,5 +602,7 @@
   "permalan.relay.region.euc1": "Europa",
   "permalan.relay.region.use1": "EE. UU. este",
   "permalan.relay.region.usw1": "EE. UU. oeste",
-  "permalan.relay.region.aps1": "Asia-Pacífico"
+  "permalan.relay.region.aps1": "Asia-Pacífico",
+  "permalan.clouds.account_added": "%s · conectada el %s",
+  "permalan.clouds.main_unknown": "Nube principal"
 }

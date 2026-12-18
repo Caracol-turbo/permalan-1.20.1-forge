@@ -579,7 +579,7 @@
   "permalan.clouds.error.is_main": "That is already this world's main cloud.",
   "permalan.clouds.add.title": "Add a cloud",
   "permalan.clouds.add.connected": "Clouds already connected on this PC:",
-  "permalan.clouds.add.use": "Use %s (%s)",
+  "permalan.clouds.add.use": "Use %s",
   "permalan.clouds.add.new": "Or connect a new one:",
   "permalan.clouds.move": "Move world…",
   "permalan.clouds.move.tooltip": "Move this world to another main cloud. It moves the next time you open the world; old invites keep working.",
@@ -602,5 +602,7 @@
   "permalan.relay.region.euc1": "Europe",
   "permalan.relay.region.use1": "US East",
   "permalan.relay.region.usw1": "US West",
-  "permalan.relay.region.aps1": "Asia-Pacific"
+  "permalan.relay.region.aps1": "Asia-Pacific",
+  "permalan.clouds.account_added": "%s · connected %s",
+  "permalan.clouds.main_unknown": "Main cloud"
 }
