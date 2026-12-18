@@ -282,6 +282,7 @@
   "permalan.skin.error.network": "Could not download the skin",
   "permalan.skin.error.disabled": "The skin system is disabled in this world",
   "permalan.skin.error.not_allowed": "The host does not allow players to use /skin",
+  "permalan.skin.error.admin_only": "Only the host or an admin can change other players' skins",
   "permalan.skin.error.too_fast": "Wait a few seconds before changing again",
   "permalan.skin.error.player_not_found": "That player is not online",
   "permalan.skin.error.player_only": "Only players can use this command",

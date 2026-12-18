@@ -282,6 +282,7 @@
   "permalan.skin.error.network": "No se pudo descargar la skin",
   "permalan.skin.error.disabled": "El sistema de skins está desactivado en este mundo",
   "permalan.skin.error.not_allowed": "El anfitrión no permite /skin a los jugadores",
+  "permalan.skin.error.admin_only": "Solo el anfitrión o un administrador puede cambiar la skin de otros jugadores",
   "permalan.skin.error.too_fast": "Espera unos segundos antes de cambiar otra vez",
   "permalan.skin.error.player_not_found": "Ese jugador no está conectado",
   "permalan.skin.error.player_only": "Solo los jugadores pueden usar este comando",

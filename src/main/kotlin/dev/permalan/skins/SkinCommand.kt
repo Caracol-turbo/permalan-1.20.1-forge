@@ -1,6 +1,7 @@
 package dev.permalan.skins
 
 import dev.permalan.compat.isGameMaster
+import dev.permalan.compat.isOwner
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
@@ -45,9 +46,11 @@ object SkinCommand {
         if (!SkinService.settings.skinsEnabled) {
             return Component.translatable("permalan.skin.error.disabled")
         }
-        val admin = source.isGameMaster()
+        // The current host runs the world, so it is an admin here even with commands off
+        // (a permanent world usually has them off, and then nobody would be a game master).
+        val admin = source.isGameMaster() || source.player?.let { isOwner(source.server, it) } == true
         if (requiresAdmin && !admin) {
-            return Component.translatable("permalan.skin.error.not_allowed")
+            return Component.translatable("permalan.skin.error.admin_only")
         }
         if (!requiresAdmin && !admin && !SkinService.settings.customSkinCommands) {
             return Component.translatable("permalan.skin.error.not_allowed")
@@ -96,10 +99,11 @@ object SkinCommand {
 
     private fun setOther(ctx: CommandContext<CommandSourceStack>): Int {
         val source = ctx.source
-        check(source, true)?.let { source.sendFailure(it); return 0 }
         val server = source.server
         val targetName = StringArgumentType.getString(ctx, "player")
         val target = server.playerList.getPlayerByName(targetName)
+        // Changing your own skin follows the same rule as /skin <name>; other players need an admin.
+        check(source, requiresAdmin = target == null || target != source.player)?.let { source.sendFailure(it); return 0 }
         if (target == null) {
             source.sendFailure(Component.translatable("permalan.skin.error.player_not_found"))
             return 0
