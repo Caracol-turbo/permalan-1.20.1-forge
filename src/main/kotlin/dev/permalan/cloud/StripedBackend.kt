@@ -77,6 +77,26 @@ class StripedBackend(
         reload()
     }
 
+    /**
+     * Reads `moved.json` again on the current main cloud: another client may have moved the world
+     * since this game session first opened it (instances live for the whole game session). Call it
+     * before taking the lease or showing the world's status, never while a session holds etags.
+     * Returns true when the main cloud changed.
+     */
+    fun recheckRedirect(): Boolean {
+        val before = synchronized(redirectLock) {
+            redirectChecked = false
+            mainRef
+        }
+        followRedirects()
+        val changed = mainRef !== before
+        if (changed) reload()
+        return changed
+    }
+
+    /** True when the current main cloud holds `moved.json`: nobody may host or write there any more. */
+    fun isMovedAway(): Boolean = MovedTo.read(mainRef, cloudId) != null
+
     /** The current main cloud itself, without the pack spreading (for moving the world). */
     fun mainBackend(): StorageBackend = main
 
@@ -276,12 +296,14 @@ class StripedBackend(
             throw e
         }
         updateVolumes { current -> current.copy(volumes = current.volumes.filterNot { it.id == volumeId }) }
+        PermaLan.LOG.info("World {}: cloud {} removed, its packs are in the other clouds", cloudId, volumeId)
     }
 
     private fun drain(volumeId: String, progress: (done: Int, total: Int) -> Unit) {
         val members = members()
         val source = members.first { it.id == volumeId }
         val packs = source.backend.list(packsPrefix).filter { isPack(it.path) }
+        PermaLan.LOG.info("World {}: moving {} packs off {} before removing it", cloudId, packs.size, source.label)
         progress(0, packs.size)
         for ((index, pack) in packs.withIndex()) {
             val tmp = Files.createTempFile("permalan-move-", ".pack")

@@ -120,6 +120,7 @@
   "permalan.join.wait_host.confirming": "%s has to confirm something on their screen…",
   "permalan.join.wait_host.opening": "%s is opening the world…",
   "permalan.join.wait_timeout": "%s didn't finish opening the world. Try again.",
+  "permalan.join.world_moved": "This world was just moved to another cloud. Join it again to follow it.",
   "permalan.join.empty_world": "This world does not have any cloud copy yet.",
   "permalan.join.update_required": "This world was saved by a newer PermaLAN. Update the mod to join.",
   "permalan.join.invalid": "That is not a valid PermaLAN invite.",

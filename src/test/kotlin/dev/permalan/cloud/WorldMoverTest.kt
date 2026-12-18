@@ -167,6 +167,33 @@ class WorldMoverTest {
     }
 
     @Test
+    fun `recheckRedirect follows a move made after the world was first opened`() {
+        val a = backend("a")
+        val b = backend("b")
+        val headPath = root + "head.json"
+        writeText(a, headPath, "old")
+        writeText(b, headPath, "new")
+        val striped = StripedBackend(
+            initialMain = a,
+            cloudId = cloudId,
+            openVolume = { spec -> if (spec.appKey == "kb") b else error("unexpected volume ${spec.appKey}") },
+        )
+        assertEquals("old", text(striped, headPath))
+        assertFalse(striped.recheckRedirect())
+        assertFalse(striped.isMovedAway())
+
+        // Another client moves the world while this instance stays cached.
+        val moved = MovedTo("dropbox", "kb", "tb", "B", 1L)
+        assertTrue(a.writeIfMatch(MovedTo.path(cloudId), MovedTo.encode(moved), null) is CasResult.Ok)
+        assertEquals("old", text(striped, headPath))
+
+        assertTrue(striped.recheckRedirect())
+        assertEquals("new", text(striped, headPath))
+        assertSame(b, striped.mainBackend())
+        assertFalse(striped.isMovedAway())
+    }
+
+    @Test
     fun `StripedBackend stops after three hops`() {
         val a = backend("a")
         val b = backend("b")

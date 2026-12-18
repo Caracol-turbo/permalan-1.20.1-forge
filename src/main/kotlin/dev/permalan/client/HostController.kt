@@ -293,7 +293,11 @@ object HostController {
             var started = false
             try {
                 // A move to another main cloud runs first, before anything holds an etag of the old one.
-                (backend as? dev.permalan.cloud.StripedBackend)?.let { runPendingMove(mc, it, cloudId, levelId) }
+                (backend as? dev.permalan.cloud.StripedBackend)?.let {
+                    // Follow a move made by another client since this game session first opened the world.
+                    runCatching { it.recheckRedirect() }
+                    runPendingMove(mc, it, cloudId, levelId)
+                }
 
                 // Apply the world settings BEFORE session.start() publishes the routes: until then the
                 // integrated server is in online mode, and a guest arriving in that window with a
@@ -403,9 +407,18 @@ object HostController {
             heartbeat.scheduleAtFixedRate({ runCatching { lease.heartbeat() } }, 20, 20, java.util.concurrent.TimeUnit.SECONDS)
             showChat(Component.translatable("permalan.clouds.move.started", target.label))
             val moved = dev.permalan.cloud.MovedTo(target.provider, target.appKey, target.refreshToken, target.label, System.currentTimeMillis())
+            // The action bar fades after a few seconds and one big pack can take a minute: repeat the
+            // latest progress until the move ends.
+            val lastProgress = java.util.concurrent.atomic.AtomicReference<Component?>(null)
+            heartbeat.scheduleAtFixedRate({ lastProgress.get()?.let { showOverlay(it) } }, 2, 2, java.util.concurrent.TimeUnit.SECONDS)
             dev.permalan.cloud.WorldMover.move(old, newMain, cloudId, moved) { done, total ->
-                if (total > 0) showOverlay(Component.translatable("permalan.clouds.move.progress", done, total))
+                if (total > 0) {
+                    val c = Component.translatable("permalan.clouds.move.progress", done, total)
+                    lastProgress.set(c)
+                    showOverlay(c)
+                }
             }
+            lastProgress.set(null)
             store.bindRemote(levelId, target.id, cloudId)
             store.setPendingMove(cloudId, null)
             striped.redirectTo(newMain)

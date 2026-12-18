@@ -247,6 +247,15 @@ object JoinFlow {
             }
         }
 
+        // A world moved to another cloud keeps its old copy (and a free lease) behind: hosting it there
+        // would fork the world. The mover holds the old lease until moved.json is written, so checking
+        // after the claim cannot miss a move.
+        if (runCatching { (backend as? dev.permalan.cloud.StripedBackend)?.isMovedAway() == true }.getOrDefault(false)) {
+            runCatching { leaseManager.release() }
+            onFailure(Component.translatable("permalan.join.world_moved"))
+            return HostResult.Failed
+        }
+
         // Keep the claim alive from now on: the mod confirmation below can take the host player minutes.
         val claimStop = AtomicBoolean(false)
         startClaimKeeper(leaseManager, cloudId, claimStop)

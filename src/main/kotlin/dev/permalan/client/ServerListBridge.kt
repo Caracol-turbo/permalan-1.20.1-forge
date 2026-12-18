@@ -100,6 +100,8 @@ object ServerListBridge {
                     )
                     PermaLanClient.store.rememberGuestWorld(invite.cloudId, account.id)
                     val backend = Backends.forWorld(account, invite.cloudId)
+                    // The world may have been moved by another client since it was first opened.
+                    runCatching { backend.recheckRedirect() }
                     appearance = try {
                         settingsFor(backend, invite.cloudId)
                     } catch (e: Exception) {
