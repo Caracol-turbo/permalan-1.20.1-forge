@@ -9,6 +9,7 @@ import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
 import dev.permalan.compat.drawLeft
 import dev.permalan.client.HostController
+import dev.permalan.config.CloudAccount
 import dev.permalan.config.PermaLanStore
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -169,6 +170,9 @@ class ConnectedCloudCard(
     }
 }
 
+/** A widget in the scrolling list: its offset from the top of the list, its height, and how to build it at a y. */
+private typealias ScrollItem = Triple<Int, Int, (Int) -> AbstractButton>
+
 class ProviderScreen(
     private val parent: Screen?,
     private val levelId: String,
@@ -189,14 +193,7 @@ class ProviderScreen(
 
     override fun init() {
         val accounts = store.accounts()
-        subtitleLabel = MultiLineLabel.create(
-            font,
-            colored(Component.translatable("permalan.setup.provider2.subtitle"), 0xFFA0A0A0.toInt()),
-            COLUMN_WIDTH,
-        )
-        val subtitleHeight = subtitleLabel.lineCount * (font.lineHeight + 1)
-        titleY = 12
-        subtitleY = titleY + 12
+        val subtitleHeight = layoutTitle()
 
         val left = width / 2 - COLUMN_WIDTH / 2
         val backY = height - 12 - BUTTON_HEIGHT
@@ -210,130 +207,184 @@ class ProviderScreen(
         }.groupBy({ it.first }, { it.second })
 
         val headers = mutableListOf<Pair<Int, Component>>()
-        val widgetItems = mutableListOf<Triple<Int, Int, (Int) -> AbstractButton>>()
+        val widgetItems = mutableListOf<ScrollItem>()
         var cy = 0
 
         if (accounts.isNotEmpty()) {
-            headers += cy to Component.translatable("permalan.setup.provider2.connected")
-            cy += HEADER_TEXT_HEIGHT + 4
-            val seen = mutableMapOf<Pair<String, String>, Int>()
-            for (account in accounts) {
-                val names = worldsByAccount[account.id].orEmpty().distinct()
-                val line2Text = if (names.isEmpty()) {
-                    Component.translatable("permalan.setup.provider2.unused").string
-                } else {
-                    names.joinToString(", ")
-                }
-                val key = account.label to line2Text
-                val occurrence = (seen[key] ?: 0) + 1
-                seen[key] = occurrence
-                val labelText = if (occurrence > 1) "${account.label} #$occurrence" else account.label
-                val count = when (names.size) {
-                    0 -> Component.translatable("permalan.setup.provider2.no_worlds")
-                    1 -> Component.translatable("permalan.setup.provider2.world_one")
-                    else -> Component.translatable("permalan.setup.provider2.worlds", names.size.toString())
-                }
-                val offset = cy
-                widgetItems += Triple(offset, ConnectedCloudCard.HEIGHT) { y ->
-                    ConnectedCloudCard(
-                        left,
-                        y,
-                        COLUMN_WIDTH,
-                        Component.literal(labelText),
-                        count,
-                        Component.literal(line2Text),
-                    ) {
-                        store.bind(levelId, account.id)
-                        finish(levelId)
-                    }.also {
-                        it.setTooltip(Tooltip.create(Component.translatable("permalan.setup.provider2.reuse_tooltip")))
-                    }
-                }
-                cy += ConnectedCloudCard.HEIGHT + 4
-            }
-            cy += 2
-            headers += cy to Component.translatable("permalan.setup.provider2.new")
-            cy += HEADER_TEXT_HEIGHT + 4
+            cy = addConnectedSection(accounts, worldsByAccount, left, headers, widgetItems, cy)
         }
 
-        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y ->
-            ProviderCard(
-                left,
-                y,
-                COLUMN_WIDTH,
-                Component.literal("Google Drive"),
-                Difficulty.MEDIUM,
-                Component.translatable("permalan.setup.provider.gdrive.time"),
-                Component.translatable("permalan.setup.provider.gdrive.pros"),
-                Component.translatable("permalan.setup.provider.gdrive.cons"),
-            ) {
-                Minecraft.getInstance().show(GoogleSetupScreen(this, levelId, store))
-            }
-        }
+        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y -> googleDriveCard(left, y) }
         cy += ProviderCard.HEIGHT + 4
 
-        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y ->
-            ProviderCard(
-                left,
-                y,
-                COLUMN_WIDTH,
-                Component.literal("Dropbox"),
-                Difficulty.MEDIUM,
-                Component.translatable("permalan.setup.provider.dropbox.time"),
-                Component.translatable("permalan.setup.provider.dropbox.pros"),
-                Component.translatable("permalan.setup.provider.dropbox.cons"),
-            ) {
-                Minecraft.getInstance().show(DropboxSetupScreen(this, levelId, store))
+        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y -> dropboxCard(left, y) }
+        cy += ProviderCard.HEIGHT + 4
+
+        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y -> s3Card(left, y) }
+        cy += ProviderCard.HEIGHT + 4
+
+        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y -> oneDriveCard(left, y) }
+        cy += ProviderCard.HEIGHT + 4
+
+        layoutScroll(cy, headers)
+        placeScrollItems(widgetItems)
+        addBackButton(backY)
+    }
+
+    /** Builds the subtitle and places the title lines; returns the subtitle height. */
+    private fun layoutTitle(): Int {
+        subtitleLabel = MultiLineLabel.create(
+            font,
+            colored(Component.translatable("permalan.setup.provider2.subtitle"), 0xFFA0A0A0.toInt()),
+            COLUMN_WIDTH,
+        )
+        val subtitleHeight = subtitleLabel.lineCount * (font.lineHeight + 1)
+        titleY = 12
+        subtitleY = titleY + 12
+        return subtitleHeight
+    }
+
+    /** "Connected" header, one reuse card per saved account, then the "new" header. Returns the next offset. */
+    private fun addConnectedSection(
+        accounts: List<CloudAccount>,
+        worldsByAccount: Map<String, List<String>>,
+        left: Int,
+        headers: MutableList<Pair<Int, Component>>,
+        widgetItems: MutableList<ScrollItem>,
+        top: Int,
+    ): Int {
+        var cy = top
+        headers += cy to Component.translatable("permalan.setup.provider2.connected")
+        cy += HEADER_TEXT_HEIGHT + 4
+        val seen = mutableMapOf<Pair<String, String>, Int>()
+        for (account in accounts) {
+            val names = worldsByAccount[account.id].orEmpty().distinct()
+            val line2Text = if (names.isEmpty()) {
+                Component.translatable("permalan.setup.provider2.unused").string
+            } else {
+                names.joinToString(", ")
             }
-        }
-        cy += ProviderCard.HEIGHT + 4
-
-        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y ->
-            ProviderCard(
-                left,
-                y,
-                COLUMN_WIDTH,
-                Component.translatable("permalan.setup.s3.provider_name"),
-                Difficulty.MEDIUM,
-                Component.translatable("permalan.setup.s3.provider_time"),
-                Component.translatable("permalan.setup.s3.provider_desc"),
-                Component.translatable("permalan.setup.s3.provider_cons"),
-            ) {
-                Minecraft.getInstance().show(S3SetupScreen(this, levelId, store))
+            val key = account.label to line2Text
+            val occurrence = (seen[key] ?: 0) + 1
+            seen[key] = occurrence
+            val labelText = if (occurrence > 1) "${account.label} #$occurrence" else account.label
+            val count = when (names.size) {
+                0 -> Component.translatable("permalan.setup.provider2.no_worlds")
+                1 -> Component.translatable("permalan.setup.provider2.world_one")
+                else -> Component.translatable("permalan.setup.provider2.worlds", names.size.toString())
             }
+            val offset = cy
+            widgetItems += Triple(offset, ConnectedCloudCard.HEIGHT) { y ->
+                connectedCard(left, y, labelText, count, line2Text, account)
+            }
+            cy += ConnectedCloudCard.HEIGHT + 4
         }
-        cy += ProviderCard.HEIGHT + 4
+        cy += 2
+        headers += cy to Component.translatable("permalan.setup.provider2.new")
+        cy += HEADER_TEXT_HEIGHT + 4
+        return cy
+    }
 
-        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y ->
-            val oneDrive = ProviderCard(
-                left,
-                y,
-                COLUMN_WIDTH,
-                Component.literal("OneDrive"),
-                Difficulty.HARD,
-                Component.translatable("permalan.setup.provider.onedrive.time"),
-                Component.translatable("permalan.setup.provider.onedrive.pros"),
-                Component.translatable("permalan.setup.provider.onedrive.cons"),
-            ) {}
-            oneDrive.active = false
-            oneDrive.setTooltip(Tooltip.create(Component.translatable("permalan.setup.provider.soon")))
-            oneDrive
+    private fun connectedCard(
+        left: Int,
+        y: Int,
+        labelText: String,
+        count: Component,
+        line2Text: String,
+        account: CloudAccount,
+    ): AbstractButton =
+        ConnectedCloudCard(
+            left,
+            y,
+            COLUMN_WIDTH,
+            Component.literal(labelText),
+            count,
+            Component.literal(line2Text),
+        ) {
+            store.bind(levelId, account.id)
+            finish(levelId)
+        }.also {
+            it.setTooltip(Tooltip.create(Component.translatable("permalan.setup.provider2.reuse_tooltip")))
         }
-        cy += ProviderCard.HEIGHT + 4
 
+    private fun googleDriveCard(left: Int, y: Int): AbstractButton =
+        ProviderCard(
+            left,
+            y,
+            COLUMN_WIDTH,
+            Component.literal("Google Drive"),
+            Difficulty.MEDIUM,
+            Component.translatable("permalan.setup.provider.gdrive.time"),
+            Component.translatable("permalan.setup.provider.gdrive.pros"),
+            Component.translatable("permalan.setup.provider.gdrive.cons"),
+        ) {
+            Minecraft.getInstance().show(GoogleSetupScreen(this, levelId, store))
+        }
+
+    private fun dropboxCard(left: Int, y: Int): AbstractButton =
+        ProviderCard(
+            left,
+            y,
+            COLUMN_WIDTH,
+            Component.literal("Dropbox"),
+            Difficulty.MEDIUM,
+            Component.translatable("permalan.setup.provider.dropbox.time"),
+            Component.translatable("permalan.setup.provider.dropbox.pros"),
+            Component.translatable("permalan.setup.provider.dropbox.cons"),
+        ) {
+            Minecraft.getInstance().show(DropboxSetupScreen(this, levelId, store))
+        }
+
+    private fun s3Card(left: Int, y: Int): AbstractButton =
+        ProviderCard(
+            left,
+            y,
+            COLUMN_WIDTH,
+            Component.translatable("permalan.setup.s3.provider_name"),
+            Difficulty.MEDIUM,
+            Component.translatable("permalan.setup.s3.provider_time"),
+            Component.translatable("permalan.setup.s3.provider_desc"),
+            Component.translatable("permalan.setup.s3.provider_cons"),
+        ) {
+            Minecraft.getInstance().show(S3SetupScreen(this, levelId, store))
+        }
+
+    /** Not available yet: shown disabled with a "coming soon" tooltip. */
+    private fun oneDriveCard(left: Int, y: Int): AbstractButton {
+        val oneDrive = ProviderCard(
+            left,
+            y,
+            COLUMN_WIDTH,
+            Component.literal("OneDrive"),
+            Difficulty.HARD,
+            Component.translatable("permalan.setup.provider.onedrive.time"),
+            Component.translatable("permalan.setup.provider.onedrive.pros"),
+            Component.translatable("permalan.setup.provider.onedrive.cons"),
+        ) {}
+        oneDrive.active = false
+        oneDrive.setTooltip(Tooltip.create(Component.translatable("permalan.setup.provider.soon")))
+        return oneDrive
+    }
+
+    private fun layoutScroll(cy: Int, headers: List<Pair<Int, Component>>) {
         contentHeight = cy
         maxScroll = maxOf(0, contentHeight - viewHeight)
         scrollOffset = scrollOffset.coerceIn(0, maxScroll)
         baseY = scrollTop + if (maxScroll == 0) maxOf(0, (viewHeight - contentHeight) / 2) else -scrollOffset
         sectionHeaders = headers
+    }
 
+    /** Adds the scrolling widgets in order, hiding those outside the visible band. */
+    private fun placeScrollItems(widgetItems: List<ScrollItem>) {
         for ((offset, itemHeight, build) in widgetItems) {
             val y = baseY + offset
             val widget = build(y)
             addRenderableWidget(widget)
             widget.setShown(y >= scrollTop && y + itemHeight <= scrollBottom)
         }
+    }
 
+    private fun addBackButton(backY: Int) {
         addRenderableWidget(
             Button.builder(Component.translatable("gui.back")) {
                 onClose()
