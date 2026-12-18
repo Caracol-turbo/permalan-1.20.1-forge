@@ -20,6 +20,20 @@ public abstract class DirectJoinServerScreenMixin extends net.minecraft.client.g
         if (ipEdit != null) this.addRenderableWidget(ServerListBridge.setupInviteField(ipEdit, net.minecraft.client.Minecraft.getInstance().options.lastMpIp));
     }
 
+    @Shadow @org.spongepowered.asm.mixin.Final private net.minecraft.client.gui.screens.Screen lastScreen;
+
+    /**
+     * Join straight into the PermaLAN flow: on 1.20.1 vanilla's own path (callback, hidden server-list
+     * entry, join) never reached it, and the button did nothing.
+     */
+    @Inject(method = "onSelect()V", at = @At("HEAD"), cancellable = true)
+    private void permalan$joinInvite(CallbackInfo ci) {
+        if (ipEdit == null || !ServerListBridge.isPermaLan(ipEdit.getValue())) return;
+        String invite = ipEdit.getValue().trim();
+        ServerListBridge.join(lastScreen, dev.permalan.compat.Compat.otherServerData("PermaLAN", invite));
+        ci.cancel();
+    }
+
     @Shadow private Button selectButton;
     @Shadow private EditBox ipEdit;
 

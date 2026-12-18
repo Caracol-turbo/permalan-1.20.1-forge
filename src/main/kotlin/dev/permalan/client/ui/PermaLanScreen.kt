@@ -50,11 +50,5 @@ class PermaLanConfirmScreen(
     *///?}
         guiGraphics.fill(0, 0, width, height, PermaLanScreen.BACKGROUND_DIM_COLOR)
     }
-
-    //? if <1.20.5 {
-    /*override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
-        renderBackground(guiGraphics)
-        super.render(guiGraphics, mouseX, mouseY, partialTick)
-    }
-    *///?}
+    // No render() override before 1.20.5: ConfirmScreen.render already draws the background there.
 }
