@@ -104,17 +104,60 @@ object HostController {
     @Volatile
     private var lastE4mcNudgeMillis: Long = 0L
 
+    /** What [startFor] builds before it claims the hosting slot. */
+    private class HostStart(
+        val account: dev.permalan.config.CloudAccount,
+        val mc: Minecraft,
+        val backend: StorageBackend,
+        val worldName: String,
+        val firstUpload: AtomicBoolean,
+        val consecutiveErrors: AtomicInteger,
+        val session: HostSession,
+    )
+
     fun startFor(server: IntegratedServer, levelId: String) {
+        val resolved = resolveCloudAccount(levelId) ?: return
+        val cloudId = resolved.first
+        val start = buildHostSession(server, levelId, cloudId, resolved.second)
+        val session = start.session
+
+        val port = PermaLanClient.lanPort(levelId)
+        val transports = createTransports(port, levelId, session)
+
+        if (!claimHosting(server, levelId, cloudId, start, transports)) {
+            return
+        }
+
+        transports?.start()
+
+        startP2pHostAsync(start.mc, start.backend, cloudId, port, session, transports)
+
+        startSessionAsync(
+            server, levelId, cloudId, start.mc, start.backend, start.worldName,
+            start.firstUpload, start.consecutiveErrors, session,
+        )
+    }
+
+    /** Resolves the world's cloud id and its account; null when hosting must not start. */
+    private fun resolveCloudAccount(levelId: String): Pair<String, dev.permalan.config.CloudAccount>? {
         val store = PermaLanClient.store
-        val binding = store.ensureCloudId(levelId) ?: return
-        val cloudId = binding.cloudId ?: return
+        val binding = store.ensureCloudId(levelId) ?: return null
+        val cloudId = binding.cloudId ?: return null
         val account = store.account(binding.accountId)
         if (account == null) {
             PermaLan.LOG.error("Cloud account '{}' not found for world '{}'", binding.accountId, levelId)
             showChat(Component.translatable("permalan.host.error", "Account not found"))
-            return
+            return null
         }
+        return cloudId to account
+    }
 
+    private fun buildHostSession(
+        server: IntegratedServer,
+        levelId: String,
+        cloudId: String,
+        account: dev.permalan.config.CloudAccount,
+    ): HostStart {
         val mc = Minecraft.getInstance()
         val backend = Backends.create(account)
         val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)
@@ -138,8 +181,10 @@ object HostController {
             modList = PermaLan.worldModList(),
             uploadIntervalMillis = uploadIntervalMillis(mc, cloudId),
         )
+        return HostStart(account, mc, backend, worldName, firstUpload, consecutiveErrors, session)
+    }
 
-        val port = PermaLanClient.lanPort(levelId)
+    private fun createTransports(port: Int?, levelId: String, session: HostSession): HostTransports? {
         var transports: HostTransports? = null
         if (port == null) {
             PermaLan.LOG.warn("No LAN port recorded for world '{}'; skipping transport discovery", levelId)
@@ -151,10 +196,24 @@ object HostController {
                 session.updateTransports(mergeP2pTransport(list, p2p))
             }
         }
+        return transports
+    }
 
+    /** Publishes the new session as current; false when another start or session is already active. */
+    private fun claimHosting(
+        server: IntegratedServer,
+        levelId: String,
+        cloudId: String,
+        start: HostStart,
+        transports: HostTransports?,
+    ): Boolean {
+        val account = start.account
+        val worldName = start.worldName
+        val session = start.session
+        val backend = start.backend
         synchronized(lock) {
             if (starting || currentSession?.active == true) {
-                return
+                return false
             }
             starting = true
             currentServer = server
@@ -174,9 +233,17 @@ object HostController {
             syncing = false
             lastE4mcNudgeMillis = 0L
         }
+        return true
+    }
 
-        transports?.start()
-
+    private fun startP2pHostAsync(
+        mc: Minecraft,
+        backend: StorageBackend,
+        cloudId: String,
+        port: Int?,
+        session: HostSession,
+        transports: HostTransports?,
+    ) {
         if (port != null) {
             Thread({
                 val p2pStartNanos = System.nanoTime()
@@ -209,7 +276,19 @@ object HostController {
                 }
             }, "PermaLAN-P2PStart").apply { isDaemon = true }.start()
         }
+    }
 
+    private fun startSessionAsync(
+        server: IntegratedServer,
+        levelId: String,
+        cloudId: String,
+        mc: Minecraft,
+        backend: StorageBackend,
+        worldName: String,
+        firstUpload: AtomicBoolean,
+        consecutiveErrors: AtomicInteger,
+        session: HostSession,
+    ) {
         Thread({
             var started = false
             try {
