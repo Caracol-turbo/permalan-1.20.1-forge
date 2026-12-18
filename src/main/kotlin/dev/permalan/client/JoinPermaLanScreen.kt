@@ -504,6 +504,34 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         thread.start()
     }
 
+    /**
+     * What the steps of [runInviteJoin]'s decision loop share. Only the worker thread touches it;
+     * the vars are the locals the old single-function loop mutated across iterations.
+     */
+    private class JoinLoopState(
+        val mc: Minecraft,
+        val myAttempt: Int,
+        val invite: Invite,
+        val store: dev.permalan.config.PermaLanStore,
+        val account: dev.permalan.config.CloudAccount,
+        val backend: dev.permalan.cloud.StorageBackend,
+        val self: Holder,
+        val leaseManager: LeaseManager,
+        var leaseStatus: LeaseStatus,
+        var decision: JoinDecision,
+        val handoffStartMs: Long,
+    ) {
+        var waitHostStartMs: Long? = null
+        var unreachableWaitStartMs: Long? = null
+        var lastConnectAttemptMs = 0L
+    }
+
+    /** Result of one [connectOnce]: stop the join, or the host was unreachable (with the transport's reason). */
+    private sealed class ConnectAttempt {
+        object Stop : ConnectAttempt()
+        class Unreachable(val failure: Component?) : ConnectAttempt()
+    }
+
     private fun runInviteJoin(mc: Minecraft, myAttempt: Int, invite: Invite) {
         val label = providerLabel(invite.provider)
         val store = PermaLanClient.store
@@ -516,253 +544,310 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         // Lease, server time and mods.json are independent: fetch them at the same time.
         dev.permalan.mods.ModCheck.prefetch(backend, invite.cloudId)
         val serverTimeFuture = java.util.concurrent.CompletableFuture.supplyAsync { backend.serverTimeMillis() }
-        var leaseStatus = leaseManager.status()
+        val leaseStatus = leaseManager.status()
         setStep(JoinStep.CLOUD, STEP_DONE)
         updateHostFromLease(leaseStatus)
-        var decision = JoinPlanner.decide(leaseStatus, self.id, serverTimeFuture.join())
+        val decision = JoinPlanner.decide(leaseStatus, self.id, serverTimeFuture.join())
         val handoffStartMs = System.currentTimeMillis()
-        var waitHostStartMs: Long? = null
-        var unreachableWaitStartMs: Long? = null
-        var lastConnectAttemptMs = 0L
+        val state = JoinLoopState(
+            mc, myAttempt, invite, store, account, backend, self, leaseManager,
+            leaseStatus, decision, handoffStartMs,
+        )
 
+        // Each step returns false when the join is over (done, failed or cancelled), true to poll again.
         while (true) {
             if (isCancelled(myAttempt)) return
-            when (decision) {
-                is JoinDecision.WaitHandoff -> {
-                    setStatusOnClient(mc, myAttempt, Component.translatable("permalan.join.handoff"))
-                    if (System.currentTimeMillis() - handoffStartMs >= HANDOFF_TIMEOUT_MS) {
-                        failOnClient(mc, myAttempt, "Handoff timed out")
-                        return
-                    }
-                    Thread.sleep(HANDOFF_POLL_INTERVAL_MS)
-                }
-                is JoinDecision.WaitHost -> {
-                    val startedAt = waitHostStartMs ?: System.currentTimeMillis().also { waitHostStartMs = it }
-                    hostName = decision.holderName
-                    hostKnown = true
-                    hostDecision = false
-                    setStep(JoinStep.CONNECT, STEP_ACTIVE)
-                    setStatusOnClient(
-                        mc,
-                        myAttempt,
-                        waitHostStatus(decision),
-                    )
-                    if (decision.noRoutes && System.currentTimeMillis() - startedAt >= NO_ROUTES_TIMEOUT_MS) {
-                        // The host is "hosting" in the cloud but never opened the world to the network:
-                        // waiting longer won't help, tell the player what the host must do.
-                        failWithComponent(
-                            mc,
-                            myAttempt,
-                            Component.translatable("permalan.join.host_no_routes", decision.holderName),
-                        )
-                        return
-                    }
-                    if (System.currentTimeMillis() - startedAt >= WAIT_HOST_TIMEOUT_MS) {
-                        failWithComponent(
-                            mc,
-                            myAttempt,
-                            Component.translatable("permalan.join.wait_timeout", decision.holderName),
-                        )
-                        return
-                    }
-                    Thread.sleep(WAIT_HOST_POLL_INTERVAL_MS)
-                }
-                is JoinDecision.Connect -> {
-                    val hostId = (leaseStatus as? LeaseStatus.Alive)?.lease?.holder?.id
-                    hostDecision = false
-                    hostName = decision.holderName
-                    hostKnown = true
-                    setStep(JoinStep.MODS, STEP_ACTIVE)
-                    setStep(JoinStep.CONNECT, STEP_ACTIVE)
-                    var failure: Component? = null
-                    var modsDeclined: Component? = null
-                    val connected = JoinFlow.connect(
-                        mc = mc,
-                        backend = backend,
-                        cloudId = invite.cloudId,
-                        accountId = account.id,
-                        worldName = invite.name,
-                        hostId = hostId,
-                        decision = decision,
-                        parentScreen = parent ?: this,
-                        isCancelled = { isCancelled(myAttempt) },
-                        onStatus = { comp ->
-                            // First status arrives after confirmMods: mods are done, connecting starts.
-                            setStep(JoinStep.MODS, STEP_DONE)
-                            setStep(JoinStep.CONNECT, STEP_ACTIVE)
-                            setStatusOnClient(mc, myAttempt, comp)
-                        },
-                        onP2pClient = { client -> connectingP2pClient = client },
-                        onBeforeConnect = {
-                            busy = false
-                            workerThread = null
-                        },
-                        onFailure = { comp -> failure = comp },
-                        onModsDeclined = { comp -> modsDeclined = comp },
-                    )
-                    if (isCancelled(myAttempt)) return
-                    if (connected) {
-                        setStep(JoinStep.MODS, STEP_DONE)
-                        setStep(JoinStep.CONNECT, STEP_DONE)
-                        return
-                    }
-                    val declined = modsDeclined
-                    if (declined != null) {
-                        // The player stopped at the mod check: not "host unreachable", so no waiting loop.
-                        setStep(JoinStep.MODS, STEP_FAILED)
-                        setStep(JoinStep.CONNECT, STEP_PENDING)
-                        failWithComponent(mc, myAttempt, declined)
-                        return
-                    }
-                    setStep(JoinStep.MODS, STEP_DONE)
-                    lastConnectAttemptMs = System.currentTimeMillis()
-                    val needsE4mc = needsE4mc(decision)
-                    val unreachable = if (needsE4mc) {
-                        Component.translatable("permalan.e4mc.guest_needs_e4mc", decision.holderName)
-                    } else {
-                        failure ?: Component.translatable("permalan.join.unreachable", decision.holderName)
-                    }
-                    setStep(JoinStep.CONNECT, STEP_FAILED)
-                    val waitingStartMs = unreachableWaitStartMs
-                        ?: System.currentTimeMillis().also { unreachableWaitStartMs = it }
-                    if (needsE4mc) {
-                        setStatusOnClient(mc, myAttempt, unreachable, e4mcPrompt = true)
-                    } else {
-                        setStatusOnClient(
-                            mc,
-                            myAttempt,
-                            Component.translatable("permalan.join.unreachable_waiting", decision.holderName),
-                        )
-                    }
-                    // The holder may have crashed while its lease is still alive: wait for the lease to
-                    // expire (then the main loop takes over as host), retrying the transports every 30 s.
-                    while (true) {
-                        val now = System.currentTimeMillis()
-                        if (now - waitingStartMs >= UNREACHABLE_WAIT_TIMEOUT_MS) {
-                            failWithComponent(mc, myAttempt, unreachable, e4mcPrompt = needsE4mc)
-                            return
-                        }
-                        if (!sleepCancellable(myAttempt, UNREACHABLE_WAIT_POLL_INTERVAL_MS)) return
-                        leaseStatus = leaseManager.status()
-                        updateHostFromLease(leaseStatus)
-                        val nextDecision = JoinPlanner.decide(leaseStatus, self.id, backend.serverTimeMillis())
-                        if (nextDecision !is JoinDecision.Connect) {
-                            // Host / HostedBySelf / WaitHost / WaitHandoff: the main loop handles it.
-                            decision = nextDecision
-                            break
-                        }
-                        val nowAfterPoll = System.currentTimeMillis()
-                        if (nowAfterPoll - waitingStartMs >= UNREACHABLE_WAIT_TIMEOUT_MS) {
-                            failWithComponent(mc, myAttempt, unreachable, e4mcPrompt = needsE4mc)
-                            return
-                        }
-                        if (nowAfterPoll - lastConnectAttemptMs >= UNREACHABLE_WAIT_RETRY_INTERVAL_MS) {
-                            // The holder may still be alive but slow: retry the transports once more.
-                            decision = nextDecision
-                            setStep(JoinStep.CONNECT, STEP_ACTIVE)
-                            break
-                        }
-                        val nextNeedsE4mc = needsE4mc(nextDecision)
-                        if (nextNeedsE4mc) {
-                            setStatusOnClient(
-                                mc,
-                                myAttempt,
-                                Component.translatable("permalan.e4mc.guest_needs_e4mc", nextDecision.holderName),
-                                e4mcPrompt = true,
-                            )
-                        } else {
-                            setStatusOnClient(
-                                mc,
-                                myAttempt,
-                                Component.translatable("permalan.join.unreachable_waiting", nextDecision.holderName),
-                            )
-                        }
-                    }
-                }
-                is JoinDecision.Host, is JoinDecision.HostedBySelf -> {
-                    val head = JoinFlow.extractHead(leaseStatus)
-                    val localLevel = localLevelId ?: pendingLocalLevelId
-                    hostDecision = true
-                    downloadDone = 0L
-                    downloadTotal = 0L
-                    updateHostFromLease(leaseStatus)
-                    setStep(JoinStep.CONNECT, STEP_ACTIVE)
-                    if (head == null && localLevel != null) {
-                        // Never uploaded yet: open the local world as usual; opening to LAN does the first upload.
-                        mc.execute {
-                            if (isCancelled(myAttempt)) return@execute
-                            busy = false
-                            workerThread = null
-                            setStep(JoinStep.CONNECT, STEP_DONE)
-                            setStep(JoinStep.MODS, STEP_DONE)
-                            setStep(JoinStep.OPEN, STEP_ACTIVE)
-                            PermaLanClient.allowOpenOnce(localLevel)
-                            mc.createWorldOpenFlows().openWorld(localLevel) { mc.show(parent) }
-                        }
-                        return
-                    }
-                    setStep(JoinStep.MODS, STEP_ACTIVE)
-                    val result = JoinFlow.host(
-                        mc = mc,
-                        store = store,
-                        accountId = account.id,
-                        backend = backend,
-                        cloudId = invite.cloudId,
-                        worldName = invite.name,
-                        head = head,
-                        fallbackScreen = this,
-                        isCancelled = { isCancelled(myAttempt) },
-                        onStatus = { comp ->
-                            // First status arrives after the mod check and the lease claim: download next.
-                            setStep(JoinStep.MODS, STEP_DONE)
-                            setStep(JoinStep.CONNECT, STEP_DONE)
-                            setStep(JoinStep.DOWNLOAD, STEP_ACTIVE)
-                            setStatusOnClient(mc, myAttempt, comp)
-                        },
-                        onBeforeOpen = {
-                            setStep(JoinStep.MODS, STEP_DONE)
-                            setStep(JoinStep.CONNECT, STEP_DONE)
-                            setStep(JoinStep.DOWNLOAD, STEP_DONE)
-                            setStep(JoinStep.OPEN, STEP_ACTIVE)
-                            statusColor = COLOR_NORMAL
-                            busy = false
-                            workerThread = null
-                        },
-                        onFailure = { comp -> failWithComponent(mc, myAttempt, comp) },
-                        onProgress = { done, total ->
-                            downloadTotal = total
-                            downloadDone = done
-                            setStep(JoinStep.DOWNLOAD, STEP_ACTIVE)
-                        },
-                    )
-                    if (isCancelled(myAttempt)) return
-                    when (result) {
-                        HostResult.Started -> {
-                            setStep(JoinStep.MODS, STEP_DONE)
-                            setStep(JoinStep.CONNECT, STEP_DONE)
-                            setStep(JoinStep.DOWNLOAD, STEP_DONE)
-                            setStep(JoinStep.OPEN, STEP_ACTIVE)
-                            return
-                        }
-                        HostResult.Failed -> return
-                        is HostResult.LostClaim -> {
-                            hostDecision = false
-                            setStep(JoinStep.MODS, STEP_DONE)
-                            setStep(JoinStep.DOWNLOAD, STEP_PENDING)
-                            setStep(JoinStep.OPEN, STEP_PENDING)
-                            hostName = result.holderName
-                            hostKnown = true
-                            waitHostStartMs = waitHostStartMs ?: System.currentTimeMillis()
-                            decision = JoinDecision.WaitHost(result.holderName)
-                        }
-                    }
-                }
+            val keepGoing = when (val current = state.decision) {
+                is JoinDecision.WaitHandoff -> handleWaitHandoff(state)
+                is JoinDecision.WaitHost -> handleWaitHost(state, current)
+                is JoinDecision.Connect -> handleConnect(state, current)
+                is JoinDecision.Host, is JoinDecision.HostedBySelf -> hostFromInvite(state)
             }
+            if (!keepGoing) return
             if (isCancelled(myAttempt)) return
-            leaseStatus = leaseManager.status()
-            updateHostFromLease(leaseStatus)
-            decision = JoinPlanner.decide(leaseStatus, self.id, backend.serverTimeMillis())
+            state.leaseStatus = leaseManager.status()
+            updateHostFromLease(state.leaseStatus)
+            state.decision = JoinPlanner.decide(state.leaseStatus, self.id, backend.serverTimeMillis())
         }
+    }
+
+    /** Another player is handing the world over: wait, up to [HANDOFF_TIMEOUT_MS]. False to stop. */
+    private fun handleWaitHandoff(state: JoinLoopState): Boolean {
+        val mc = state.mc
+        val myAttempt = state.myAttempt
+        setStatusOnClient(mc, myAttempt, Component.translatable("permalan.join.handoff"))
+        if (System.currentTimeMillis() - state.handoffStartMs >= HANDOFF_TIMEOUT_MS) {
+            failOnClient(mc, myAttempt, "Handoff timed out")
+            return false
+        }
+        Thread.sleep(HANDOFF_POLL_INTERVAL_MS)
+        return true
+    }
+
+    /** The host holds the lease but is not reachable yet: wait for its routes, with timeouts. False to stop. */
+    private fun handleWaitHost(state: JoinLoopState, decision: JoinDecision.WaitHost): Boolean {
+        val mc = state.mc
+        val myAttempt = state.myAttempt
+        val startedAt = state.waitHostStartMs ?: System.currentTimeMillis().also { state.waitHostStartMs = it }
+        hostName = decision.holderName
+        hostKnown = true
+        hostDecision = false
+        setStep(JoinStep.CONNECT, STEP_ACTIVE)
+        setStatusOnClient(
+            mc,
+            myAttempt,
+            waitHostStatus(decision),
+        )
+        if (decision.noRoutes && System.currentTimeMillis() - startedAt >= NO_ROUTES_TIMEOUT_MS) {
+            // The host is "hosting" in the cloud but never opened the world to the network:
+            // waiting longer won't help, tell the player what the host must do.
+            failWithComponent(
+                mc,
+                myAttempt,
+                Component.translatable("permalan.join.host_no_routes", decision.holderName),
+            )
+            return false
+        }
+        if (System.currentTimeMillis() - startedAt >= WAIT_HOST_TIMEOUT_MS) {
+            failWithComponent(
+                mc,
+                myAttempt,
+                Component.translatable("permalan.join.wait_timeout", decision.holderName),
+            )
+            return false
+        }
+        Thread.sleep(WAIT_HOST_POLL_INTERVAL_MS)
+        return true
+    }
+
+    /** Connects to the live host; if it is unreachable, waits for the lease to change. False to stop. */
+    private fun handleConnect(state: JoinLoopState, decision: JoinDecision.Connect): Boolean {
+        val mc = state.mc
+        val myAttempt = state.myAttempt
+        val failure = when (val attempt = connectOnce(state, decision)) {
+            ConnectAttempt.Stop -> return false
+            is ConnectAttempt.Unreachable -> attempt.failure
+        }
+        setStep(JoinStep.MODS, STEP_DONE)
+        state.lastConnectAttemptMs = System.currentTimeMillis()
+        val needsE4mc = needsE4mc(decision)
+        val unreachable = if (needsE4mc) {
+            Component.translatable("permalan.e4mc.guest_needs_e4mc", decision.holderName)
+        } else {
+            failure ?: Component.translatable("permalan.join.unreachable", decision.holderName)
+        }
+        setStep(JoinStep.CONNECT, STEP_FAILED)
+        val waitingStartMs = state.unreachableWaitStartMs
+            ?: System.currentTimeMillis().also { state.unreachableWaitStartMs = it }
+        if (needsE4mc) {
+            setStatusOnClient(mc, myAttempt, unreachable, e4mcPrompt = true)
+        } else {
+            setStatusOnClient(
+                mc,
+                myAttempt,
+                Component.translatable("permalan.join.unreachable_waiting", decision.holderName),
+            )
+        }
+        return pollUnreachable(state, unreachable, needsE4mc, waitingStartMs)
+    }
+
+    /** One [JoinFlow.connect] attempt with the step updates around it. */
+    private fun connectOnce(state: JoinLoopState, decision: JoinDecision.Connect): ConnectAttempt {
+        val mc = state.mc
+        val myAttempt = state.myAttempt
+        val invite = state.invite
+        val hostId = (state.leaseStatus as? LeaseStatus.Alive)?.lease?.holder?.id
+        hostDecision = false
+        hostName = decision.holderName
+        hostKnown = true
+        setStep(JoinStep.MODS, STEP_ACTIVE)
+        setStep(JoinStep.CONNECT, STEP_ACTIVE)
+        var failure: Component? = null
+        var modsDeclined: Component? = null
+        val connected = JoinFlow.connect(
+            mc = mc,
+            backend = state.backend,
+            cloudId = invite.cloudId,
+            accountId = state.account.id,
+            worldName = invite.name,
+            hostId = hostId,
+            decision = decision,
+            parentScreen = parent ?: this,
+            isCancelled = { isCancelled(myAttempt) },
+            onStatus = { comp ->
+                // First status arrives after confirmMods: mods are done, connecting starts.
+                setStep(JoinStep.MODS, STEP_DONE)
+                setStep(JoinStep.CONNECT, STEP_ACTIVE)
+                setStatusOnClient(mc, myAttempt, comp)
+            },
+            onP2pClient = { client -> connectingP2pClient = client },
+            onBeforeConnect = {
+                busy = false
+                workerThread = null
+            },
+            onFailure = { comp -> failure = comp },
+            onModsDeclined = { comp -> modsDeclined = comp },
+        )
+        if (isCancelled(myAttempt)) return ConnectAttempt.Stop
+        if (connected) {
+            setStep(JoinStep.MODS, STEP_DONE)
+            setStep(JoinStep.CONNECT, STEP_DONE)
+            return ConnectAttempt.Stop
+        }
+        val declined = modsDeclined
+        if (declined != null) {
+            // The player stopped at the mod check: not "host unreachable", so no waiting loop.
+            setStep(JoinStep.MODS, STEP_FAILED)
+            setStep(JoinStep.CONNECT, STEP_PENDING)
+            failWithComponent(mc, myAttempt, declined)
+            return ConnectAttempt.Stop
+        }
+        return ConnectAttempt.Unreachable(failure)
+    }
+
+    /**
+     * The host's lease is alive but it did not answer. True when the decision changed or it is time
+     * to retry the transports (the main loop takes over), false to stop.
+     */
+    private fun pollUnreachable(
+        state: JoinLoopState,
+        unreachable: Component,
+        needsE4mc: Boolean,
+        waitingStartMs: Long,
+    ): Boolean {
+        val mc = state.mc
+        val myAttempt = state.myAttempt
+        // The holder may have crashed while its lease is still alive: wait for the lease to
+        // expire (then the main loop takes over as host), retrying the transports every 30 s.
+        while (true) {
+            val now = System.currentTimeMillis()
+            if (now - waitingStartMs >= UNREACHABLE_WAIT_TIMEOUT_MS) {
+                failWithComponent(mc, myAttempt, unreachable, e4mcPrompt = needsE4mc)
+                return false
+            }
+            if (!sleepCancellable(myAttempt, UNREACHABLE_WAIT_POLL_INTERVAL_MS)) return false
+            state.leaseStatus = state.leaseManager.status()
+            updateHostFromLease(state.leaseStatus)
+            val nextDecision = JoinPlanner.decide(state.leaseStatus, state.self.id, state.backend.serverTimeMillis())
+            if (nextDecision !is JoinDecision.Connect) {
+                // Host / HostedBySelf / WaitHost / WaitHandoff: the main loop handles it.
+                state.decision = nextDecision
+                return true
+            }
+            val nowAfterPoll = System.currentTimeMillis()
+            if (nowAfterPoll - waitingStartMs >= UNREACHABLE_WAIT_TIMEOUT_MS) {
+                failWithComponent(mc, myAttempt, unreachable, e4mcPrompt = needsE4mc)
+                return false
+            }
+            if (nowAfterPoll - state.lastConnectAttemptMs >= UNREACHABLE_WAIT_RETRY_INTERVAL_MS) {
+                // The holder may still be alive but slow: retry the transports once more.
+                state.decision = nextDecision
+                setStep(JoinStep.CONNECT, STEP_ACTIVE)
+                return true
+            }
+            val nextNeedsE4mc = needsE4mc(nextDecision)
+            if (nextNeedsE4mc) {
+                setStatusOnClient(
+                    mc,
+                    myAttempt,
+                    Component.translatable("permalan.e4mc.guest_needs_e4mc", nextDecision.holderName),
+                    e4mcPrompt = true,
+                )
+            } else {
+                setStatusOnClient(
+                    mc,
+                    myAttempt,
+                    Component.translatable("permalan.join.unreachable_waiting", nextDecision.holderName),
+                )
+            }
+        }
+    }
+
+    /**
+     * No live host: open the local world (never uploaded) or download it and host it. True when
+     * another player won the claim (the loop waits for them), false to stop.
+     */
+    private fun hostFromInvite(state: JoinLoopState): Boolean {
+        val mc = state.mc
+        val myAttempt = state.myAttempt
+        val invite = state.invite
+        val head = JoinFlow.extractHead(state.leaseStatus)
+        val localLevel = localLevelId ?: pendingLocalLevelId
+        hostDecision = true
+        downloadDone = 0L
+        downloadTotal = 0L
+        updateHostFromLease(state.leaseStatus)
+        setStep(JoinStep.CONNECT, STEP_ACTIVE)
+        if (head == null && localLevel != null) {
+            // Never uploaded yet: open the local world as usual; opening to LAN does the first upload.
+            mc.execute {
+                if (isCancelled(myAttempt)) return@execute
+                busy = false
+                workerThread = null
+                setStep(JoinStep.CONNECT, STEP_DONE)
+                setStep(JoinStep.MODS, STEP_DONE)
+                setStep(JoinStep.OPEN, STEP_ACTIVE)
+                PermaLanClient.allowOpenOnce(localLevel)
+                mc.createWorldOpenFlows().openWorld(localLevel) { mc.show(parent) }
+            }
+            return false
+        }
+        setStep(JoinStep.MODS, STEP_ACTIVE)
+        val result = JoinFlow.host(
+            mc = mc,
+            store = state.store,
+            accountId = state.account.id,
+            backend = state.backend,
+            cloudId = invite.cloudId,
+            worldName = invite.name,
+            head = head,
+            fallbackScreen = this,
+            isCancelled = { isCancelled(myAttempt) },
+            onStatus = { comp ->
+                // First status arrives after the mod check and the lease claim: download next.
+                setStep(JoinStep.MODS, STEP_DONE)
+                setStep(JoinStep.CONNECT, STEP_DONE)
+                setStep(JoinStep.DOWNLOAD, STEP_ACTIVE)
+                setStatusOnClient(mc, myAttempt, comp)
+            },
+            onBeforeOpen = {
+                setStep(JoinStep.MODS, STEP_DONE)
+                setStep(JoinStep.CONNECT, STEP_DONE)
+                setStep(JoinStep.DOWNLOAD, STEP_DONE)
+                setStep(JoinStep.OPEN, STEP_ACTIVE)
+                statusColor = COLOR_NORMAL
+                busy = false
+                workerThread = null
+            },
+            onFailure = { comp -> failWithComponent(mc, myAttempt, comp) },
+            onProgress = { done, total ->
+                downloadTotal = total
+                downloadDone = done
+                setStep(JoinStep.DOWNLOAD, STEP_ACTIVE)
+            },
+        )
+        if (isCancelled(myAttempt)) return false
+        when (result) {
+            HostResult.Started -> {
+                setStep(JoinStep.MODS, STEP_DONE)
+                setStep(JoinStep.CONNECT, STEP_DONE)
+                setStep(JoinStep.DOWNLOAD, STEP_DONE)
+                setStep(JoinStep.OPEN, STEP_ACTIVE)
+                return false
+            }
+            HostResult.Failed -> return false
+            is HostResult.LostClaim -> {
+                hostDecision = false
+                setStep(JoinStep.MODS, STEP_DONE)
+                setStep(JoinStep.DOWNLOAD, STEP_PENDING)
+                setStep(JoinStep.OPEN, STEP_PENDING)
+                hostName = result.holderName
+                hostKnown = true
+                state.waitHostStartMs = state.waitHostStartMs ?: System.currentTimeMillis()
+                state.decision = JoinDecision.WaitHost(result.holderName)
+            }
+        }
+        return true
     }
 
     private fun isCancelled(myAttempt: Int): Boolean =
