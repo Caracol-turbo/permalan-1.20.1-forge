@@ -1,13 +1,13 @@
 package dev.permalan.join
 
 import com.google.gson.Gson
-import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseStatus
+import dev.permalan.util.Json
 import dev.permalan.world.WorldSettings
 import dev.permalan.world.WorldSettingsStore
 import java.security.SecureRandom
@@ -41,7 +41,7 @@ object HandoffElection {
     const val MAX_ENTRY_AGE_MS = 5 * 60_000L
     const val CLEANUP_MAX_AGE_MS = 10 * 60_000L
 
-    private val gson: Gson = GsonBuilder().disableHtmlEscaping().create()
+    private val gson: Gson = Json.compact
     private val random = SecureRandom()
 
     private data class Payload(

@@ -1,7 +1,7 @@
 package dev.permalan.host
 
 import com.google.gson.Gson
-import com.google.gson.GsonBuilder
+import dev.permalan.util.Json
 
 data class ModChange(val id: String, val cloudVersion: String, val localVersion: String)
 
@@ -11,7 +11,7 @@ data class ModDiff(val missing: List<String>, val extra: List<String>, val chang
 }
 
 object ModList {
-    private val gson: Gson = GsonBuilder().disableHtmlEscaping().create()
+    private val gson: Gson = Json.compact
 
     private data class Payload(
         val version: Int = 1,

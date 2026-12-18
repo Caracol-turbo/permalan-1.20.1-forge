@@ -1,7 +1,7 @@
 package dev.permalan.lease
 
 import com.google.gson.Gson
-import com.google.gson.GsonBuilder
+import dev.permalan.util.Json
 
 data class Holder(val id: String, val name: String)
 
@@ -26,7 +26,7 @@ data class Lease(
 )
 
 object LeaseJson {
-    private val gson: Gson = GsonBuilder().disableHtmlEscaping().create()
+    private val gson: Gson = Json.compact
 
     fun toJson(l: Lease): ByteArray = gson.toJson(l).toByteArray(Charsets.UTF_8)
 

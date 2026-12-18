@@ -2,7 +2,6 @@ package dev.permalan.join
 
 import dev.permalan.compat.compoundOrEmpty
 import dev.permalan.compat.stringOr
-import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
 import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
@@ -12,6 +11,8 @@ import dev.permalan.sync.Manifest
 import dev.permalan.sync.ManifestJson
 import dev.permalan.sync.PackCache
 import dev.permalan.sync.WorldMaterializer
+import dev.permalan.util.AtomicFiles
+import dev.permalan.util.Json
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -206,7 +207,7 @@ class WorldDownloader(
             val oldDir = parent.resolve("${normalizedTarget.fileName}.permalan-old")
             val hadTarget = Files.exists(normalizedTarget)
             if (hadTarget) {
-                deleteRecursively(oldDir)
+                AtomicFiles.deleteRecursively(oldDir)
                 Files.move(normalizedTarget, oldDir)
             }
 
@@ -237,7 +238,7 @@ class WorldDownloader(
                 }
             }
         } finally {
-            deleteRecursively(tempDir)
+            AtomicFiles.deleteRecursively(tempDir)
         }
     }
 
@@ -277,15 +278,7 @@ class WorldDownloader(
         }
     }
 
-    private fun deleteRecursively(dir: Path) {
-        if (!Files.exists(dir)) return
-        Files.walk(dir).use { stream ->
-            stream.sorted(Comparator.reverseOrder())
-                .forEach { Files.deleteIfExists(it) }
-        }
-    }
-
     companion object {
-        private val gson = GsonBuilder().serializeNulls().disableHtmlEscaping().create()
+        private val gson = Json.withNulls
     }
 }

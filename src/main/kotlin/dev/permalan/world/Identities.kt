@@ -1,11 +1,11 @@
 package dev.permalan.world
 
 import com.google.gson.Gson
-import com.google.gson.GsonBuilder
 import com.mojang.authlib.GameProfile
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.util.Json
 import java.util.Base64
 import java.util.Locale
 import java.util.UUID
@@ -34,7 +34,7 @@ data class IdentityResolution(
 )
 
 object IdentitiesCodec {
-    private val gson: Gson = GsonBuilder().disableHtmlEscaping().serializeNulls().create()
+    private val gson: Gson = Json.withNulls
 
     private class RawIdentityEntry {
         var name: String? = null

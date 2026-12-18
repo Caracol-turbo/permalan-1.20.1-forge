@@ -2,6 +2,7 @@ package dev.permalan.world
 
 import dev.permalan.PermaLan
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.util.AtomicFiles
 import dev.permalan.util.Hashing
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
@@ -12,7 +13,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import javax.imageio.ImageIO
 
 /**
@@ -127,14 +127,7 @@ object ServerAppearance {
                 return null
             }
             try {
-                Files.createDirectories(cache.parent)
-                val tmp = cache.resolveSibling(cache.fileName.toString() + ".tmp")
-                Files.write(tmp, remote.bytes)
-                try {
-                    Files.move(tmp, cache, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                } catch (_: Exception) {
-                    Files.move(tmp, cache, StandardCopyOption.REPLACE_EXISTING)
-                }
+                AtomicFiles.writeAtomic(cache, remote.bytes)
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Could not cache world icon: {}", e.message)
             }

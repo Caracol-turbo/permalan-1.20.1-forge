@@ -3,13 +3,12 @@ package dev.permalan.auth
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.permalan.PermaLan
+import dev.permalan.util.AtomicFiles
 import net.minecraft.client.Minecraft
 import java.nio.charset.StandardCharsets
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.util.Base64
 
 /**
@@ -58,15 +57,7 @@ class KeyStore(private val file: Path) {
         try {
             val obj = readAll()
             edit(obj)
-            val parent = file.parent
-            if (parent != null) Files.createDirectories(parent)
-            val tmp = file.resolveSibling(file.fileName.toString() + ".tmp")
-            Files.writeString(tmp, obj.toString(), StandardCharsets.UTF_8)
-            try {
-                Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (e: AtomicMoveNotSupportedException) {
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING)
-            }
+            AtomicFiles.writeAtomic(file, obj.toString())
         } catch (t: Throwable) {
             PermaLan.LOG.warn("Failed to write auth key store: {}", t.message)
         }

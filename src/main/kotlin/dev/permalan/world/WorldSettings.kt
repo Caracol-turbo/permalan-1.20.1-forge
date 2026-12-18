@@ -1,13 +1,12 @@
 package dev.permalan.world
 
 import com.google.gson.Gson
-import com.google.gson.GsonBuilder
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
-import java.nio.file.AtomicMoveNotSupportedException
+import dev.permalan.util.AtomicFiles
+import dev.permalan.util.Json
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.util.Locale
 
 data class WorldSettings(
@@ -37,7 +36,7 @@ object WorldSettingsStore {
     val VALID_UPLOAD_INTERVALS = listOf(5, 10, 15)
 
     private val NAME_REGEX = Regex("^[A-Za-z0-9_]{3,16}$")
-    private val gson: Gson = GsonBuilder().disableHtmlEscaping().create()
+    private val gson: Gson = Json.compact
 
     private class RawWorldSettings {
         var version: Int? = 1
@@ -75,15 +74,7 @@ object WorldSettingsStore {
         gameDir.resolve("permalan-cache").resolve(cloudId).resolve("settings.json")
 
     fun writeCache(gameDir: Path, cloudId: String, s: WorldSettings) {
-        val target = cacheFile(gameDir, cloudId)
-        Files.createDirectories(target.parent)
-        val tmp = target.resolveSibling(target.fileName.toString() + ".tmp")
-        Files.write(tmp, toJson(s))
-        try {
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
-        }
+        AtomicFiles.writeAtomic(cacheFile(gameDir, cloudId), toJson(s))
     }
 
     fun readCache(gameDir: Path, cloudId: String): WorldSettings {

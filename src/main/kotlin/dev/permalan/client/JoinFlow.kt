@@ -5,7 +5,6 @@ import dev.permalan.compat.currentScreen
 import dev.permalan.compat.show
 import dev.permalan.compat.openFileClick
 import dev.permalan.compat.mcVersionName
-import com.google.gson.Gson
 import dev.permalan.PermaLan
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.config.PermaLanStore
@@ -23,6 +22,7 @@ import dev.permalan.client.ui.ModMismatchScreen
 import dev.permalan.client.ui.RemoveModsConfirmScreen
 import dev.permalan.join.WorldBackup
 import dev.permalan.join.UnsyncedGuard
+import dev.permalan.util.Json
 import net.minecraft.network.chat.ClickEvent
 import dev.permalan.p2p.P2pClient
 import dev.permalan.p2p.P2pSignal
@@ -71,7 +71,7 @@ object JoinFlow {
         return kept
     }
 
-    private val gson = Gson()
+    private val gson = Json.default
     private data class CachedState(val lastHead: String? = null)
 
     private val p2pLock = Any()

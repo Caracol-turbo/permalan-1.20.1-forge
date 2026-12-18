@@ -16,8 +16,8 @@ import dev.permalan.sync.PackCache
 import dev.permalan.sync.PackCompactor
 import dev.permalan.sync.PackWriter
 import dev.permalan.sync.SnapshotBuilder
+import dev.permalan.util.AtomicFiles
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -786,14 +786,7 @@ class HostSession(
     }
 
     private fun saveState(state: LocalState) {
-        Files.createDirectories(cacheDir)
-        val tmp = cacheDir.resolve("state.json.tmp")
-        Files.writeString(tmp, gson.toJson(state), Charsets.UTF_8)
-        try {
-            Files.move(tmp, stateFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(tmp, stateFile, StandardCopyOption.REPLACE_EXISTING)
-        }
+        AtomicFiles.writeAtomic(stateFile, gson.toJson(state))
     }
 
     private fun clearDirectory(dir: Path) {

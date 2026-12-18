@@ -2,11 +2,11 @@ package dev.permalan.backup
 
 import dev.permalan.compat.compoundOrEmpty
 import dev.permalan.compat.stringOr
-import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
+import dev.permalan.util.AtomicFiles
+import dev.permalan.util.Json
 import java.io.IOException
 import java.nio.charset.StandardCharsets
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -73,7 +73,7 @@ private val LEGACY_HEX_SUFFIX = Regex("-[0-9a-fA-F]{8}$")
  * Metadata (retention, creation time, kept flag, world name, size) lives in `dir/backups.json`.
  */
 class BackupStore(val dir: Path, private val clock: () -> Long = System::currentTimeMillis) {
-    private val gson = GsonBuilder().create()
+    private val gson = Json.default
     private val metaFile: Path = dir.resolve(META_FILE)
 
     /** Days before a not-kept backup expires. Persisted; default 15; 0 = never auto-delete. Coerced to 0..365. */
@@ -172,7 +172,7 @@ class BackupStore(val dir: Path, private val clock: () -> Long = System::current
         if (name.isEmpty() || target.parent != base) return false
         var deleted = false
         if (Files.exists(target)) {
-            if (Files.isDirectory(target)) deleteRecursively(target) else Files.deleteIfExists(target)
+            if (Files.isDirectory(target)) AtomicFiles.deleteRecursively(target) else Files.deleteIfExists(target)
             deleted = true
         }
         val meta = readMeta()
@@ -263,7 +263,7 @@ class BackupStore(val dir: Path, private val clock: () -> Long = System::current
         } catch (e: Exception) {
             if (Files.exists(newDir)) {
                 try {
-                    deleteRecursively(newDir)
+                    AtomicFiles.deleteRecursively(newDir)
                 } catch (cleanupError: Exception) {
                     e.addSuppressed(cleanupError)
                 }
@@ -408,24 +408,7 @@ class BackupStore(val dir: Path, private val clock: () -> Long = System::current
     private fun writeMeta(meta: MetaState) {
         Files.createDirectories(dir)
         val json = StoredMetaJson(retentionDays = meta.retentionDays, entries = meta.entries.toMap())
-        val tmp = dir.resolve("$META_FILE.tmp")
-        try {
-            Files.writeString(tmp, gson.toJson(json), StandardCharsets.UTF_8)
-            try {
-                Files.move(tmp, metaFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tmp, metaFile, StandardCopyOption.REPLACE_EXISTING)
-            }
-        } finally {
-            Files.deleteIfExists(tmp)
-        }
-    }
-
-    private fun deleteRecursively(root: Path) {
-        if (!Files.exists(root)) return
-        Files.walk(root).use { stream ->
-            stream.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
-        }
+        AtomicFiles.writeAtomic(metaFile, gson.toJson(json))
     }
 
     private fun sizeOf(root: Path): Long {

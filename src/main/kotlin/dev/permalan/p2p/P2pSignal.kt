@@ -1,9 +1,9 @@
 package dev.permalan.p2p
 
 import com.google.gson.Gson
-import com.google.gson.GsonBuilder
 import com.google.gson.JsonParser
 import dev.permalan.lease.Transport
+import dev.permalan.util.Json
 import java.util.Base64
 
 data class SignalCandidate(
@@ -57,7 +57,7 @@ object P2pSignal {
     const val MAX_FAIL_REPORT_AGE_MS = 300_000L
     const val FAIL_REPORT_KIND = "p2pfail"
 
-    private val gson: Gson = GsonBuilder().disableHtmlEscaping().create()
+    private val gson: Gson = Json.compact
     private val b64Encoder = Base64.getEncoder()
     private val b64Decoder = Base64.getDecoder()
 

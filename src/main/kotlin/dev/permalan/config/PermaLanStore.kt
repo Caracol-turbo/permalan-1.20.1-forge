@@ -3,13 +3,12 @@ package dev.permalan.config
 import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
 import dev.permalan.invite.Invite
+import dev.permalan.util.AtomicFiles
 import dev.permalan.util.Hashing
 import dev.permalan.util.toHex
 import java.nio.charset.StandardCharsets
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 data class CloudAccount(
@@ -229,16 +228,7 @@ class PermaLanStore(private val baseDir: Path) {
         return worldsDir.resolve("$safe-$hash.json")
     }
 
-    private fun writeAtomic(file: Path, content: String) {
-        Files.createDirectories(file.parent)
-        val tmp = file.resolveSibling("${file.fileName}.tmp")
-        Files.writeString(tmp, content, StandardCharsets.UTF_8)
-        try {
-            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING)
-        }
-    }
+    private fun writeAtomic(file: Path, content: String) = AtomicFiles.writeAtomic(file, content)
 
     private companion object {
         val INVALID_FILENAME_CHARS = Regex("[^A-Za-z0-9._-]")

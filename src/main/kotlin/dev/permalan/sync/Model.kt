@@ -1,7 +1,7 @@
 package dev.permalan.sync
 
 import com.google.gson.Gson
-import com.google.gson.GsonBuilder
+import dev.permalan.util.Json
 
 /** Highest manifest `formatVersion` this build can materialize (2 = ItemRef.enc/contentHash). */
 const val SUPPORTED_FORMAT_VERSION = 2
@@ -46,7 +46,7 @@ data class Manifest(
 )
 
 object ManifestJson {
-    private val gson: Gson = GsonBuilder().disableHtmlEscaping().create()
+    private val gson: Gson = Json.compact
 
     fun toJson(m: Manifest): String = gson.toJson(m)
 

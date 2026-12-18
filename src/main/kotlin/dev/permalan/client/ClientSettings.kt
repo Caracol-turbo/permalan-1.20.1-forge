@@ -2,12 +2,11 @@ package dev.permalan.client
 
 import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
+import dev.permalan.util.AtomicFiles
 import net.minecraft.client.Minecraft
 import java.nio.charset.StandardCharsets
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 
 private data class ClientSettingsData(
     val debugMode: Boolean = false,
@@ -57,14 +56,7 @@ object ClientSettings {
     private fun saveLocked() {
         val file = configFile()
         try {
-            Files.createDirectories(file.parent)
-            val tmp = file.resolveSibling("${file.fileName}.tmp")
-            Files.writeString(tmp, gson.toJson(ClientSettingsData(debugMode = _debugMode)), StandardCharsets.UTF_8)
-            try {
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING)
-            }
+            AtomicFiles.writeAtomic(file, gson.toJson(ClientSettingsData(debugMode = _debugMode)))
         } catch (e: Exception) {
             PermaLan.LOG.warn("Failed to save client settings to {}", file, e)
         }

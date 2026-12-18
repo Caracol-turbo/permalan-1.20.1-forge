@@ -1,5 +1,6 @@
 package dev.permalan.sync
 
+import dev.permalan.util.AtomicFiles
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -42,7 +43,7 @@ object StagingMirror {
                 worldFiles.add(rel)
                 val dst = staging.resolve(rel)
                 if (Files.isDirectory(dst)) {
-                    deleteRecursively(dst)
+                    AtomicFiles.deleteRecursively(dst)
                 }
 
                 val srcSize = Files.size(src)
@@ -85,12 +86,5 @@ object StagingMirror {
         }
 
         return MirrorStats(copied = copied, deleted = deleted, unchanged = unchanged, bytesCopied = bytesCopied)
-    }
-
-    private fun deleteRecursively(dir: Path) {
-        if (!Files.exists(dir)) return
-        Files.walk(dir).use { stream ->
-            stream.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
-        }
     }
 }

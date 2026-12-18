@@ -1,7 +1,7 @@
 package dev.permalan.invite
 
 import com.google.gson.Gson
-import com.google.gson.GsonBuilder
+import dev.permalan.util.Json
 import java.util.Base64
 import java.util.UUID
 
@@ -21,7 +21,7 @@ object InviteCodec {
     const val PREFIX = "permalan1:"
     private const val MAX_NAME_LENGTH = 64
     private val VALID_PROVIDERS = setOf("dropbox", "gscript", "s3")
-    private val gson: Gson = GsonBuilder().disableHtmlEscaping().create()
+    private val gson: Gson = Json.compact
 
     private data class RawInvite(
         val provider: String? = null,
