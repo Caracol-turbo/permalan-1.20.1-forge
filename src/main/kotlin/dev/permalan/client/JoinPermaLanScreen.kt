@@ -525,6 +525,8 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         var waitHostStartMs: Long? = null
         var unreachableWaitStartMs: Long? = null
         var lastConnectAttemptMs = 0L
+        /** The routes the last connect attempt tried; new ones (a P2P offer published late) are tried at once. */
+        var lastTriedTransports: List<dev.permalan.lease.Transport> = emptyList()
     }
 
     /** Result of one [connectOnce]: stop the join, or the host was unreachable (with the transport's reason). */
@@ -633,6 +635,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         }
         setStep(JoinStep.MODS, STEP_DONE)
         state.lastConnectAttemptMs = System.currentTimeMillis()
+        state.lastTriedTransports = decision.transports
         val needsE4mc = needsE4mc(decision)
         val unreachable = if (needsE4mc) {
             Component.translatable("permalan.e4mc.guest_needs_e4mc", decision.holderName)
@@ -741,6 +744,13 @@ class JoinPermaLanScreen @JvmOverloads constructor(
             if (nowAfterPoll - waitingStartMs >= UNREACHABLE_WAIT_TIMEOUT_MS) {
                 failWithComponent(mc, myAttempt, unreachable, e4mcPrompt = needsE4mc)
                 return false
+            }
+            if (nextDecision.transports != state.lastTriedTransports) {
+                // The host published different routes since the last attempt: typically its P2P
+                // offer, a few seconds after it took over in a handoff. Try them now, not in 30 s.
+                state.decision = nextDecision
+                setStep(JoinStep.CONNECT, STEP_ACTIVE)
+                return true
             }
             if (nowAfterPoll - state.lastConnectAttemptMs >= UNREACHABLE_WAIT_RETRY_INTERVAL_MS) {
                 // The holder may still be alive but slow: retry the transports once more.
