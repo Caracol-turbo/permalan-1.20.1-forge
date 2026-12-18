@@ -1,5 +1,6 @@
 package dev.permalan.cloud.s3
 
+import dev.permalan.cloud.HttpRetry
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.Quota
@@ -295,64 +296,12 @@ class S3Backend(
         closeBody: (T) -> Unit = {},
         retryOnServerError: Boolean = true,
         makeRequest: () -> HttpRequest,
-    ): HttpResponse<T> {
-        var throttleAttempts = 0
-        var transportRetries = 0
-        var backoffMillis = DEFAULT_BACKOFF_MILLIS
-        while (true) {
-            val response = try {
-                http.send(makeRequest(), bodyHandler)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw IOException("S3 $method interrupted", e)
-            } catch (e: IOException) {
-                // Transport failure before any response was received.
-                transportRetries++
-                if (transportRetries >= MAX_ATTEMPTS) {
-                    PermaLan.LOG.warn("S3 {} {} I/O error after {} attempts", method, key, MAX_ATTEMPTS)
-                    throw IOException("S3 $method $key failed with an I/O error after $MAX_ATTEMPTS attempts", e)
-                }
-                PermaLan.LOG.warn("S3 {} {} I/O error (retrying {}/{})", method, key, transportRetries + 1, MAX_ATTEMPTS)
-                sleeper(backoffMillis)
-                backoffMillis = minOf(backoffMillis * 2, MAX_BACKOFF_MILLIS)
-                continue
-            }
-            val status = response.statusCode()
-            when {
-                status == 429 || status == 503 -> {
-                    throttleAttempts++
-                    closeBody(response.body())
-                    if (throttleAttempts >= MAX_ATTEMPTS) {
-                        PermaLan.LOG.warn("S3 {} {} -> HTTP {} after {} attempts", method, key, status, MAX_ATTEMPTS)
-                        throw IOException("S3 $method $key failed with HTTP $status after $MAX_ATTEMPTS attempts")
-                    }
-                    PermaLan.LOG.warn("S3 {} {} -> HTTP {} (retrying {}/{})", method, key, status, throttleAttempts + 1, MAX_ATTEMPTS)
-                    val delayMillis = retryAfterMillis(response) ?: backoffMillis
-                    sleeper(delayMillis)
-                    backoffMillis = minOf(backoffMillis * 2, MAX_BACKOFF_MILLIS)
-                }
-                retryOnServerError && (status == 500 || status == 502 || status == 504) -> {
-                    transportRetries++
-                    closeBody(response.body())
-                    if (transportRetries >= MAX_ATTEMPTS) {
-                        PermaLan.LOG.warn("S3 {} {} -> HTTP {} after {} attempts", method, key, status, MAX_ATTEMPTS)
-                        throw IOException("S3 $method $key failed with HTTP $status after $MAX_ATTEMPTS attempts")
-                    }
-                    PermaLan.LOG.warn("S3 {} {} -> HTTP {} (retrying {}/{})", method, key, status, transportRetries + 1, MAX_ATTEMPTS)
-                    sleeper(backoffMillis)
-                    backoffMillis = minOf(backoffMillis * 2, MAX_BACKOFF_MILLIS)
-                }
-                else -> return response
-            }
-        }
-    }
-
-    private fun retryAfterMillis(response: HttpResponse<*>): Long? {
-        val header = response.headers().firstValue("Retry-After").orElse(null) ?: return null
-        val seconds = header.trim().toLongOrNull() ?: return null
-        if (seconds < 0) return 0L
-        return minOf(seconds * 1000L, MAX_BACKOFF_MILLIS)
-    }
+    ): HttpResponse<T> = HttpRetry.send(
+        what = "S3 $method $key",
+        sleeper = sleeper,
+        retryOnServerError = retryOnServerError,
+        closeBody = closeBody,
+    ) { http.send(makeRequest(), bodyHandler) }
 
     // ---------------------------------------------------------------- ETag / HEAD helpers
 
@@ -477,9 +426,6 @@ class S3Backend(
         childElements(parent).firstOrNull { localName(it) == name }?.textContent
 
     private companion object {
-        const val MAX_ATTEMPTS = 5
-        const val DEFAULT_BACKOFF_MILLIS = 2_000L
-        const val MAX_BACKOFF_MILLIS = 30_000L
         const val UNSIGNED_PAYLOAD = "UNSIGNED-PAYLOAD"
         const val EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         val WHITESPACE = Regex("\\s+")

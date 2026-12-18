@@ -1,5 +1,6 @@
 package dev.permalan.cloud.dropbox
 
+import dev.permalan.cloud.HttpRetry
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.permalan.cloud.CasResult
@@ -111,68 +112,50 @@ class DropboxBackend(
         retryOnServerError: Boolean = true,
         makeRequest: (token: String) -> HttpRequest,
     ): HttpResponse<T> {
-        var refreshedOn401 = false
-        var throttleAttempts = 0
-        var transportRetries = 0
-        var backoffMillis = DEFAULT_BACKOFF_MILLIS
-        while (true) {
-            val token = accessToken()
-            val response = try {
-                http.send(makeRequest(token), bodyHandler)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw IOException("Dropbox request interrupted", e)
-            } catch (e: IOException) {
-                // Transport failure before a response was received (connection reset, timeout, ...).
-                // Safe to retry for every call, including the conditional CAS upload (writeIfMatch
-                // with an expected rev): the request never completed, so nothing was committed and
-                // the CAS guard still protects the retry. Conditional writes are NOT retried on
-                // server 5xx, though — see writeIfMatch.
-                transportRetries++
-                if (transportRetries >= MAX_ATTEMPTS) {
-                    throw IOException("Dropbox request failed with an I/O error after $MAX_ATTEMPTS attempts", e)
-                }
-                sleeper(backoffMillis)
-                backoffMillis = minOf(backoffMillis * 2, MAX_BACKOFF_MILLIS)
-                continue
-            }
-            recordSkew(response)
-            val status = response.statusCode()
-            when {
-                status == 401 && !refreshedOn401 -> {
-                    refreshedOn401 = true
-                    closeBody(response.body())
-                    invalidateToken(token)
-                }
-                status == 429 || status == 503 -> {
-                    throttleAttempts++
-                    closeBody(response.body())
-                    if (throttleAttempts >= MAX_ATTEMPTS) {
-                        throw IOException("Dropbox request failed with HTTP $status after $MAX_ATTEMPTS attempts")
-                    }
-                    val delayMillis = retryAfterMillis(response) ?: backoffMillis
-                    sleeper(delayMillis)
-                    backoffMillis = minOf(backoffMillis * 2, MAX_BACKOFF_MILLIS)
-                }
-                retryOnServerError && (status == 500 || status == 502 || status == 504) -> {
-                    transportRetries++
-                    closeBody(response.body())
-                    if (transportRetries >= MAX_ATTEMPTS) {
-                        throw IOException("Dropbox request failed with HTTP $status after $MAX_ATTEMPTS attempts")
-                    }
-                    sleeper(backoffMillis)
-                    backoffMillis = minOf(backoffMillis * 2, MAX_BACKOFF_MILLIS)
-                }
-                else -> return response
-            }
+        // Conditional writes (writeIfMatch with an expected rev) pass retryOnServerError = false:
+        // a 5xx may come after the write was committed. Transport errors are always retried.
+        return try {
+            sendWithRetry(bodyHandler, closeBody, retryOnServerError, makeRequest)
+        } catch (e: TokenRefreshFailed) {
+            throw e.cause
         }
     }
 
-    private fun retryAfterMillis(response: HttpResponse<*>): Long? {
-        val header = response.headers().firstValue("Retry-After").orElse(null) ?: return null
-        val seconds = header.trim().toLongOrNull() ?: return null
-        if (seconds < 0) return 0L
-        return minOf(seconds * 1000L, MAX_BACKOFF_MILLIS)
+    /** Carries a token-refresh failure past [HttpRetry], which would otherwise retry it as a transport error. */
+    private class TokenRefreshFailed(override val cause: IOException) : RuntimeException(cause)
+
+    private fun <T> sendWithRetry(
+        bodyHandler: HttpResponse.BodyHandler<T>,
+        closeBody: (T) -> Unit,
+        retryOnServerError: Boolean,
+        makeRequest: (token: String) -> HttpRequest,
+    ): HttpResponse<T> {
+        var refreshedOn401 = false
+        var token = ""
+        return HttpRetry.send(
+            what = "Dropbox request",
+            sleeper = sleeper,
+            retryOnServerError = retryOnServerError,
+            closeBody = closeBody,
+            onResponse = { response ->
+                recordSkew(response)
+                if (response.statusCode() == 401 && !refreshedOn401) {
+                    refreshedOn401 = true
+                    closeBody(response.body())
+                    invalidateToken(token)
+                    true
+                } else {
+                    false
+                }
+            },
+        ) {
+            token = try {
+                accessToken()
+            } catch (e: IOException) {
+                throw TokenRefreshFailed(e)
+            }
+            http.send(makeRequest(token), bodyHandler)
+        }
     }
 
     private fun jsonPost(url: String, body: String, token: String): HttpRequest =
@@ -556,9 +539,6 @@ class DropboxBackend(
     }
 
     private companion object {
-        const val MAX_ATTEMPTS = 5
-        const val DEFAULT_BACKOFF_MILLIS = 2_000L
-        const val MAX_BACKOFF_MILLIS = 30_000L
         const val REFRESH_EARLY_MILLIS = 60_000L
     }
 }

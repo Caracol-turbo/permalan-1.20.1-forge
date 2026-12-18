@@ -48,18 +48,14 @@ class SkinStore(
     fun png(sha256: String): ByteArray? {
         if (!SHA256_PATTERN.matches(sha256)) return null
         val path = skinPath(sha256)
-        synchronized(lock) {
-            val blobs = ensureListing()
-            var size = blobs[path]
-            if (size == null) {
-                // Maybe uploaded by another host after our listing was cached: refresh once.
-                val fresh = refreshListing()
-                size = fresh[path]
-                if (size == null) return null
-            }
-            if (size > SkinValidator.MAX_BYTES) return null
-            return backend.readRange(path, 0, size.toInt())
-        }
+        // Only the cached listing needs the lock; the download itself runs outside it, so one slow
+        // skin no longer holds up every other player's skin.
+        val size = synchronized(lock) {
+            // Maybe uploaded by another host after our listing was cached: refresh once.
+            ensureListing()[path] ?: refreshListing()[path]
+        } ?: return null
+        if (size > SkinValidator.MAX_BYTES) return null
+        return backend.readRange(path, 0, size.toInt())
     }
 
     private fun ensureBlobUploaded(sha256: String, png: ByteArray) {

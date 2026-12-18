@@ -115,24 +115,42 @@ object WorldSettingsApplier {
             PermaLan.LOG.warn("Failed to apply the world MOTD: {}", e.message)
         }
         val hash = settings.iconHash ?: return
-        try {
-            val resolved = resolveCloud(server)
-            if (resolved == null) {
-                PermaLan.LOG.warn("Could not resolve the cloud storage for the world icon")
-                return
-            }
-            val (backend, cloudId) = resolved
-            val gameDir = Minecraft.getInstance().gameDirectory.toPath()
-            val bytes = ServerAppearance.iconFor(backend, cloudId, hash, gameDir)
-            if (bytes == null) {
-                PermaLan.LOG.warn("World icon {} is not available; keeping the current server icon", hash)
-                return
-            }
-            (server as MinecraftServerStatusIconAccessor).setStatusIcon(ServerStatus.Favicon(bytes))
+        val resolved = try {
+            resolveCloud(server)
         } catch (e: Exception) {
             PermaLan.LOG.warn("Failed to apply the world icon: {}", e.message)
+            return
         }
+        if (resolved == null) {
+            PermaLan.LOG.warn("Could not resolve the cloud storage for the world icon")
+            return
+        }
+        val (backend, cloudId) = resolved
+        val gameDir = Minecraft.getInstance().gameDirectory.toPath()
+        latestIconHash = hash
+        // The icon may have to be downloaded (a new host after a handoff has no cached copy), so it
+        // is fetched off the server thread and set back on it. A newer settings change wins.
+        Thread({
+            try {
+                val bytes = ServerAppearance.iconFor(backend, cloudId, hash, gameDir)
+                if (bytes == null) {
+                    PermaLan.LOG.warn("World icon {} is not available; keeping the current server icon", hash)
+                    return@Thread
+                }
+                server.execute {
+                    if (latestIconHash == hash) {
+                        (server as MinecraftServerStatusIconAccessor).setStatusIcon(ServerStatus.Favicon(bytes))
+                    }
+                }
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Failed to apply the world icon: {}", e.message)
+            }
+        }, "PermaLAN-world-icon").apply { isDaemon = true }.start()
     }
+
+    /** The icon most recently asked for; an older download that finishes late is dropped. */
+    @Volatile
+    private var latestIconHash: String? = null
 
     /** Turns only valid '&x' formatting codes into '§x'; any other '&' stays as text. */
     private fun legacyMotd(line: String): String = LEGACY_CODE.replace(line) { "§" + it.groupValues[1] }
