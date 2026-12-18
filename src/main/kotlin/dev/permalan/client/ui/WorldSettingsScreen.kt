@@ -656,8 +656,8 @@ class WorldSettingsScreen(
     private fun startIconPickDialog() {
         if (saving || iconBusy) return
         //? if >=26.3 {
-        /*// 26.3 no longer ships a native file dialog: the image is dropped onto the window instead.
-        updateStatus(Component.translatable("permalan.settings.appearance.drop_hint"), COLOR_INFO)
+        /*// 26.3 dropped tinyfd; SDL3's own dialog replaces it. Dropping an image onto the window also works.
+        openSdlIconDialog()
         *///?} else {
         val dialogTitle = Component.translatable("permalan.settings.appearance.choose_icon_title").getString()
         val filterDesc = Component.translatable("permalan.settings.appearance.images_filter").getString()
@@ -675,6 +675,44 @@ class WorldSettingsScreen(
         }
         //?}
     }
+
+    //? if >=26.3 {
+    /*// Opens SDL3's native "open file" dialog. It must start on the main thread; SDL may call back
+    // on another thread, so the result is handed to the main thread before it is used. The filter
+    // strings and the callback must outlive the dialog, so they are freed after the callback.
+    private fun openSdlIconDialog() {
+        val mc = Minecraft.getInstance()
+        val filterDesc = Component.translatable("permalan.settings.appearance.images_filter").getString()
+        val name = org.lwjgl.system.MemoryUtil.memUTF8(filterDesc)
+        val pattern = org.lwjgl.system.MemoryUtil.memUTF8("png;jpg;jpeg")
+        val filters = org.lwjgl.sdl.SDL_DialogFileFilter.calloc(1)
+        filters[0].name(name).pattern(pattern)
+        var callback: org.lwjgl.sdl.SDL_DialogFileCallback? = null
+        callback = org.lwjgl.sdl.SDL_DialogFileCallback.create { _, fileList, _ ->
+            // fileList == 0: the dialog failed; first entry == 0: the user cancelled.
+            val failed = fileList == 0L
+            val first = if (failed) 0L else org.lwjgl.system.MemoryUtil.memGetAddress(fileList)
+            val chosen = if (first == 0L) null else org.lwjgl.system.MemoryUtil.memUTF8(first)
+            val toFree = callback
+            mc.execute {
+                filters.free()
+                org.lwjgl.system.MemoryUtil.memFree(name)
+                org.lwjgl.system.MemoryUtil.memFree(pattern)
+                toFree?.free()
+                iconBusy = false
+                if (mc.currentScreen !== this) return@execute
+                when {
+                    failed -> updateStatus(Component.translatable("permalan.settings.appearance.drop_hint"), COLOR_INFO)
+                    chosen.isNullOrBlank() -> updateStatus(null, COLOR_INFO)
+                    else -> runIconJob { Path.of(chosen) }
+                }
+            }
+        }
+        iconBusy = true
+        updateStatus(Component.translatable("permalan.settings.appearance.choosing"), COLOR_INFO)
+        org.lwjgl.sdl.SDLDialog.SDL_ShowOpenFileDialog(callback, 0L, mc.window.handle(), filters, null as CharSequence?, false)
+    }
+    *///?}
 
     /** An image dropped onto the window becomes the server-list icon. */
     override fun onFilesDrop(paths: List<Path>) {
