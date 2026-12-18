@@ -27,7 +27,7 @@ class LeaseJsonTest {
                 handoffTo = Holder("id-b", "Bob"),
                 transports = listOf(
                     Transport("upnp", "1.2.3.4:5000"),
-                    Transport("e4mc", "https://example.invalid/tunnel"),
+                    Transport("future-type", "https://example.invalid/tunnel"),
                     Transport("lan", "192.168.1.5:25565"),
                 ),
                 heartbeatMillis = 1_234_567_890_123L,

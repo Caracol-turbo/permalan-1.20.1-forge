@@ -10,7 +10,6 @@ import dev.permalan.client.setup.SetupIntroScreen
 import dev.permalan.client.ui.StatusScreen
 import dev.permalan.config.PermaLanStore
 import dev.permalan.mixin.MinecraftServerAccessor
-import dev.permalan.transport.E4mcWatcher
 import dev.permalan.world.WorldSettingsStore
 import net.minecraft.core.UUIDUtil
 import net.minecraft.client.Minecraft
@@ -361,7 +360,6 @@ object PermaLanClient {
     @JvmStatic
     fun onServerStopped(server: IntegratedServer) {
         lanPorts.clear()
-        E4mcWatcher.clear()
         dev.permalan.world.PermaLanIdentity.deactivate()
         if (ActiveJoin.current()?.role == ActiveJoin.ROLE_HOST) {
             ActiveJoin.clear()

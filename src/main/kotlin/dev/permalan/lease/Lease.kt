@@ -5,7 +5,7 @@ import dev.permalan.util.Json
 
 data class Holder(val id: String, val name: String)
 
-data class Transport(val type: String, val addr: String)      // e.g. "p2p", "e4mc", "upnp", "lan"
+data class Transport(val type: String, val addr: String)      // e.g. "p2p", "upnp", "lan"
 
 enum class LeaseState { HOSTING, STARTING, HANDOFF, IDLE }
 

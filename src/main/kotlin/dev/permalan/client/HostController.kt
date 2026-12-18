@@ -5,11 +5,9 @@ import dev.permalan.compat.chatMessage
 import dev.permalan.compat.overlayMessage
 import dev.permalan.compat.leaveWorld
 import dev.permalan.compat.isOwner
-import dev.permalan.compat.openUrlClick
 import dev.permalan.compat.copyClick
 import dev.permalan.compat.showTextHover
 import dev.permalan.compat.mcVersionName
-import dev.permalan.compat.toastSink
 import dev.permalan.PermaLan
 import dev.permalan.client.ui.CloudIndicator
 import dev.permalan.client.ui.LeaseLostScreen
@@ -29,7 +27,6 @@ import dev.permalan.transport.HostTransports
 import net.minecraft.ChatFormatting
 import net.minecraft.SharedConstants
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.components.toasts.SystemToast
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
@@ -69,8 +66,6 @@ data class StatusSnapshot(
 
 object HostController {
     private const val LEASE_LOST_KICK_DELAY_MILLIS = 3_000L
-    private const val E4MC_PAGE_URL = "https://modrinth.com/mod/e4mc"
-    private const val E4MC_NUDGE_MIN_INTERVAL_MILLIS = 120_000L
     private val lock = Any()
     private val ignoringOwnSave = ThreadLocal.withInitial { false }
 
@@ -100,9 +95,6 @@ object HostController {
 
     @Volatile
     private var syncing: Boolean = false
-
-    @Volatile
-    private var lastE4mcNudgeMillis: Long = 0L
 
     /** What [startFor] builds before it claims the hosting slot. */
     private class HostStart(
@@ -231,7 +223,6 @@ object HostController {
             lastGeneration = null
             lastError = null
             syncing = false
-            lastE4mcNudgeMillis = 0L
         }
         return true
     }
@@ -251,7 +242,6 @@ object HostController {
                 if (stillSame) {
                     val keyFile = mc.gameDirectory.toPath().resolve("permalan").resolve("p2p-key")
                     val p2pHost = P2pHost(backend, cloudId, port, keyFile, useUpnp = true)
-                    p2pHost.onGuestP2pFailed = { guestName -> onGuestP2pFailed(session, guestName) }
                     val p2pTransport = try {
                         p2pHost.start()
                     } catch (e: Exception) {
@@ -370,10 +360,6 @@ object HostController {
     }
 
     /**
-     * A guest reported that P2P failed. If this host publishes no e4mc transport, tell the host
-     * (chat + toast) to install e4mc, at most once every 2 minutes per hosting session.
-     */
-    /**
      * Moves world [cloudId] to the main cloud chosen in the Clouds screen, if a move is pending.
      * Holds the world's lease in the old cloud while copying (heartbeating it), leaves `moved.json`
      * there for old invites, rebinds the world, then points [striped] at the new cloud. On any
@@ -433,42 +419,6 @@ object HostController {
             // The old cloud's lease is released either way: the session takes it again (old cloud)
             // or takes a fresh one in the new cloud.
             runCatching { lease.release() }
-        }
-    }
-
-    private fun onGuestP2pFailed(session: HostSession, guestName: String) {
-        val hasE4mc = synchronized(lock) {
-            if (currentSession !== session) return
-            currentTransports?.current().orEmpty().any { it.type == "e4mc" }
-        }
-        if (hasE4mc) return
-        val now = System.currentTimeMillis()
-        val allowed = synchronized(lock) {
-            if (lastE4mcNudgeMillis != 0L && now - lastE4mcNudgeMillis < E4MC_NUDGE_MIN_INTERVAL_MILLIS) {
-                false
-            } else {
-                lastE4mcNudgeMillis = now
-                true
-            }
-        }
-        if (!allowed) return
-        val mc = Minecraft.getInstance()
-        mc.execute {
-            if (mc.player == null) return@execute
-            val link = Component.translatable("permalan.e4mc.open_page").withStyle { style ->
-                style
-                    .withUnderlined(true)
-                    .withClickEvent(openUrlClick(E4MC_PAGE_URL))
-            }
-            mc.chatMessage(
-                Component.translatable("permalan.e4mc.host_needs_e4mc", guestName).append(" ").append(link),
-            )
-            SystemToast.add(
-                mc.toastSink,
-                SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
-                Component.translatable("permalan.e4mc.toast_title"),
-                Component.translatable("permalan.e4mc.toast_body"),
-            )
         }
     }
 
@@ -866,12 +816,12 @@ object HostController {
 
     private fun classifyVia(remote: java.net.SocketAddress?): String {
         if (remote !is InetSocketAddress) {
-            return "e4mc/túnel"
+            return "túnel"
         }
         val addr: InetAddress = remote.address ?: return "Internet"
         if (addr.isLoopbackAddress) {
-            // Our own P2P bridge also reaches the server over loopback: tell it apart from e4mc.
-            return if (dev.permalan.p2p.P2pBridgePorts.contains(remote.port)) P2P_VIA else "e4mc/túnel"
+            // Our own P2P bridge also reaches the server over loopback: tell it apart from other tunnels.
+            return if (dev.permalan.p2p.P2pBridgePorts.contains(remote.port)) P2P_VIA else "túnel"
         }
         if (addr is Inet4Address && isTailscaleIpv4(addr)) {
             return "Tailscale"

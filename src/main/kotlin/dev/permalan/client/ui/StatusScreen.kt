@@ -371,7 +371,6 @@ class StatusScreen(
         "p2p" -> "P2P"
         "upnp" -> "UPnP"
         "tailscale" -> "Tailscale"
-        "e4mc" -> "e4mc"
         else -> type.uppercase(Locale.ROOT)
     }
 

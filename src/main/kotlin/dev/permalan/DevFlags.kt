@@ -4,7 +4,7 @@ package dev.permalan
  * Java system properties (`-Dname=value` in the launcher's JVM arguments) for testing and for
  * unusual networks. None is needed for normal play; each one is logged when it takes effect.
  *
- * - `permalan.transports=e4mc,p2p`: a joining guest only tries these transport types.
+ * - `permalan.transports=upnp,p2p`: a joining guest only tries these transport types.
  * - `permalan.host.transports=p2p`: a host only publishes these transport types.
  * - `permalan.uploadIntervalSeconds=60`: periodic world upload every N seconds (min 30),
  *   instead of the world setting (5, 10 or 15 minutes).

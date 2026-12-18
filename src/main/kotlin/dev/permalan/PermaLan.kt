@@ -10,8 +10,6 @@ object PermaLan {
 
     val CLIENT_ONLY_MODS = setOf(
         // Network/performance mods that are optional on each side (never required by the world).
-        "krypton",
-        "e4mc", "e4mc_minecraft",
         "sodium", "iris", "embeddium", "oculus", "rubidium", "modmenu",
         "xaerominimap", "xaerominimapfair", "xaeroworldmap", "journeymap",
         "betterf3", "entityculling", "immediatelyfast", "lambdynlights",

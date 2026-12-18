@@ -6,6 +6,8 @@
 
 > Un mundo de un jugador que sigue en marcha con tus amigos: lo aloja quien esté jugando y se guarda en tu propia nube.
 
+> Nota: la integración/compatibilidad con e4mc se ha eliminado a petición de su autora.
+
 **English:** [README.md](README.md)
 
 ## Por qué
@@ -40,7 +42,7 @@ Montar un servidor de Minecraft para unos amigos suele implicar alquilar un host
 - 🔗 **Códigos de invitación en lugar de IPs.** El anfitrión comparte un código que empieza por `permalan1:`. Los amigos lo pegan en **Multijugador → Conexión directa** o **Añadir servidor**. Los mundos permanentes salen de la lista de un jugador y aparecen en la lista de servidores.
 - 📦 **Subidas incrementales.** Solo se suben los chunks que han cambiado, de forma periódica (cada 5, 10 o 15 minutos, ajuste del mundo) y al salir. Los archivos de caché LOD de Distant Horizons no se suben.
 - 🧮 **Varias nubes por mundo.** Añade más cuentas de nube a un mundo para sumar su espacio libre, o mueve el mundo entero a otra nube; las invitaciones antiguas lo siguen.
-- 🛰️ **Conexiones que llegan.** Primero la directa (LAN o UPnP), después P2P con perforación UDP y, si no se abre ninguna ruta directa, un relay cifrado de extremo a extremo (que sigue intentando volver a la directa). También se usa e4mc si el anfitrión lo tiene instalado.
+- 🛰️ **Conexiones que llegan.** Primero la directa (LAN o UPnP), después P2P con perforación UDP y, si no se abre ninguna ruta directa, un relay cifrado de extremo a extremo (que sigue intentando volver a la directa).
 - 🪪 **Identidades estables.** Cada jugador conserva una identidad por mundo: los datos del anfitrión nunca pasan al siguiente anfitrión y las cuentas offline o piratas conservan su inventario.
 - 🔐 **Contraseñas de jugador opcionales.** Por mundo, desactivadas de serie y recomendadas cuando el mundo permite cuentas no premium.
 - 🎨 **Skins y cabezas de jugador.** Las skins se sincronizan entre jugadores y la lista Tab muestra la cabeza de cada jugador.
@@ -109,14 +111,11 @@ Un invitado prueba estas rutas en orden y usa la primera que funcione:
 |---|---|---|
 | 1 | **Directa** | Misma red local (LAN) o un puerto abierto en el router del anfitrión (UPnP); se prueban las dos a la vez |
 | 2 | **P2P** | Perforación UDP (UDP hole punching); la petición de unión va cifrada por el relay del anfitrión, por ntfy o por la carpeta de la nube. Si no se abre ninguna ruta directa, la partida va por un relay de iroh (cifrada de extremo a extremo, más lenta) y sigue intentando pasar a una ruta directa |
-| 3 | **e4mc** | Solo si el anfitrión tiene instalado el mod e4mc |
 
 ## Notas de compatibilidad
 
 - **Comprobación de mods.** Antes de que se una un invitado, su lista de mods se compara con la del mundo.
-- **Mods que fallan juntos.** PermaLAN avisa en la pantalla de título de conflictos conocidos: **e4mc + Krypton** y **e4mc + Custom LAN**.
 - **Mods que no necesitas.** También avisa de otros mods que abren el mundo a otros jugadores — **Custom LAN**, **LAN World Plug-n-Play**, **World Host** y **Essential** — porque con PermaLAN sobran.
-- **e4mc** es opcional: solo se usa como alternativa cuando lo tiene instalado el anfitrión.
 - **Distant Horizons.** Los archivos de caché LOD no se suben a la nube.
 - **Mods de menú** que sustituyen las pantallas de Un jugador/Multijugador (p. ej. **Dreams Menu**) funcionan: los mundos permanentes no salen en Un jugador, las invitaciones siguen ocultas y la conexión pasa por PermaLAN.
 
@@ -126,7 +125,7 @@ Para pruebas y redes poco habituales, PermaLAN lee estas propiedades del sistema
 
 | Propiedad (ejemplo) | Efecto |
 |---|---|
-| `-Dpermalan.transports=e4mc,p2p` | Un invitado que se une solo prueba estos tipos de transporte. |
+| `-Dpermalan.transports=upnp,p2p` | Un invitado que se une solo prueba estos tipos de transporte. |
 | `-Dpermalan.host.transports=p2p` | Un anfitrión solo publica estos tipos de transporte. |
 | `-Dpermalan.uploadIntervalSeconds=60` | Subida periódica cada N segundos (mínimo 30). |
 | `-Dpermalan.ntfy.base=https://ntfy.example.org` | Usa tu propio servidor ntfy para la señalización P2P. |
