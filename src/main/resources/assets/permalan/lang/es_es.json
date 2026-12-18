@@ -580,5 +580,16 @@
   "permalan.clouds.add.title": "Añadir una nube",
   "permalan.clouds.add.connected": "Nubes ya conectadas en este PC:",
   "permalan.clouds.add.use": "Usar %s (%s)",
-  "permalan.clouds.add.new": "O conecta una nueva:"
+  "permalan.clouds.add.new": "O conecta una nueva:",
+  "permalan.clouds.move": "Mover el mundo…",
+  "permalan.clouds.move.tooltip": "Mueve este mundo a otra nube principal. Se mueve la próxima vez que abras el mundo; las invitaciones antiguas siguen funcionando.",
+  "permalan.clouds.move.title": "Mover el mundo a…",
+  "permalan.clouds.move.confirm.title": "¿Mover este mundo a %s?",
+  "permalan.clouds.move.confirm.body": "Se mueve la próxima vez que abras el mundo en LAN, antes de que puedan entrar tus amigos. La nube antigua conserva una copia y redirige las invitaciones antiguas a la nueva.",
+  "permalan.clouds.move.scheduled": "El mundo se moverá a %s la próxima vez que lo abras.",
+  "permalan.clouds.move.started": "Moviendo el mundo a %s… tus amigos podrán entrar cuando termine.",
+  "permalan.clouds.move.progress": "Moviendo el mundo: %s/%s archivos",
+  "permalan.clouds.move.done": "Mundo movido a %s. Las invitaciones antiguas siguen funcionando.",
+  "permalan.clouds.move.busy": "El mundo no se puede mover ahora: %s lo está hospedando. Se intentará la próxima vez.",
+  "permalan.clouds.move.failed": "No se pudo mover el mundo (sigue en su nube antigua; se intentará la próxima vez): %s"
 }

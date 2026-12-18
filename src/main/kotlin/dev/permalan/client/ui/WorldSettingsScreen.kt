@@ -516,6 +516,7 @@ class WorldSettingsScreen(
                 CloudsScreen(
                     parent = this,
                     striped = stripedBackend,
+                    cloudId = id,
                     // The setup wizards only use the level id to bind an account; here they never do.
                     levelId = "",
                     mainAccountId = dev.permalan.client.PermaLanClient.store.accountForCloud(id),

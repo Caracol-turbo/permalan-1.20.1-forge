@@ -292,6 +292,9 @@ object HostController {
         Thread({
             var started = false
             try {
+                // A move to another main cloud runs first, before anything holds an etag of the old one.
+                (backend as? dev.permalan.cloud.StripedBackend)?.let { runPendingMove(mc, it, cloudId, levelId) }
+
                 // Apply the world settings BEFORE session.start() publishes the routes: until then the
                 // integrated server is in online mode, and a guest arriving in that window with a
                 // non-premium account is dropped at login (offline-mode worlds).
@@ -364,6 +367,60 @@ object HostController {
      * A guest reported that P2P failed. If this host publishes no e4mc transport, tell the host
      * (chat + toast) to install e4mc, at most once every 2 minutes per hosting session.
      */
+    /**
+     * Moves world [cloudId] to the main cloud chosen in the Clouds screen, if a move is pending.
+     * Holds the world's lease in the old cloud while copying (heartbeating it), leaves `moved.json`
+     * there for old invites, rebinds the world, then points [striped] at the new cloud. On any
+     * failure the world keeps its old cloud, the move stays pending and the player is told.
+     */
+    private fun runPendingMove(mc: Minecraft, striped: dev.permalan.cloud.StripedBackend, cloudId: String, levelId: String) {
+        val store = PermaLanClient.store
+        val targetId = store.pendingMove(cloudId) ?: return
+        val target = store.account(targetId)
+        if (target == null) {
+            store.setPendingMove(cloudId, null)
+            return
+        }
+        val old = striped.mainBackend()
+        val newMain = Backends.create(target)
+        val self = Holder(mc.user.profileId.toString(), mc.user.name)
+        val lease = dev.permalan.lease.LeaseManager(old, "worlds/$cloudId/lease.json", self)
+        when (val r = lease.claimForStart(PermaLan.modsHash(), mcVersionName())) {
+            is dev.permalan.lease.AcquireResult.Acquired -> Unit
+            is dev.permalan.lease.AcquireResult.HeldBy -> {
+                showChat(Component.translatable("permalan.clouds.move.busy", r.lease.holder?.name ?: "?"))
+                return
+            }
+            else -> {
+                showChat(Component.translatable("permalan.clouds.move.failed", "lease"))
+                return
+            }
+        }
+        val heartbeat = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "PermaLAN-move-lease").apply { isDaemon = true }
+        }
+        try {
+            heartbeat.scheduleAtFixedRate({ runCatching { lease.heartbeat() } }, 20, 20, java.util.concurrent.TimeUnit.SECONDS)
+            showChat(Component.translatable("permalan.clouds.move.started", target.label))
+            val moved = dev.permalan.cloud.MovedTo(target.provider, target.appKey, target.refreshToken, target.label, System.currentTimeMillis())
+            dev.permalan.cloud.WorldMover.move(old, newMain, cloudId, moved) { done, total ->
+                if (total > 0) showOverlay(Component.translatable("permalan.clouds.move.progress", done, total))
+            }
+            store.bindRemote(levelId, target.id, cloudId)
+            store.setPendingMove(cloudId, null)
+            striped.redirectTo(newMain)
+            showChat(Component.translatable("permalan.clouds.move.done", target.label))
+        } catch (e: Exception) {
+            PermaLan.LOG.error("Moving world {} to another cloud failed", cloudId, e)
+            showChat(Component.translatable("permalan.clouds.move.failed", e.message ?: e.javaClass.simpleName))
+        } finally {
+            heartbeat.shutdownNow()
+            // The old cloud's lease is released either way: the session takes it again (old cloud)
+            // or takes a fresh one in the new cloud.
+            runCatching { lease.release() }
+        }
+    }
+
     private fun onGuestP2pFailed(session: HostSession, guestName: String) {
         val hasE4mc = synchronized(lock) {
             if (currentSession !== session) return

@@ -109,6 +109,31 @@ class PermaLanStore(private val baseDir: Path) {
         writeAtomic(guestWorldsFile, gson.toJson(current + (cloudId to accountId)))
     }
 
+    private val pendingMovesFile: Path = baseDir.resolve("pending-moves.json")
+
+    private fun pendingMoves(): Map<String, String> = try {
+        if (!Files.exists(pendingMovesFile)) emptyMap() else
+            Files.newBufferedReader(pendingMovesFile, StandardCharsets.UTF_8).use { reader ->
+                @Suppress("UNCHECKED_CAST")
+                (gson.fromJson(reader, Map::class.java) as? Map<String, String>).orEmpty()
+            }
+    } catch (e: Exception) {
+        PermaLan.LOG.warn("Failed to read {}", pendingMovesFile, e)
+        emptyMap()
+    }
+
+    /** The account world [cloudId] moves to the next time this PC hosts it; null when no move is pending. */
+    @Synchronized
+    fun pendingMove(cloudId: String): String? = pendingMoves()[cloudId]
+
+    /** Schedules (or with null cancels) moving world [cloudId] to the main cloud of [accountId]. */
+    @Synchronized
+    fun setPendingMove(cloudId: String, accountId: String?) {
+        val current = pendingMoves()
+        val next = if (accountId == null) current - cloudId else current + (cloudId to accountId)
+        if (next != current) writeAtomic(pendingMovesFile, gson.toJson(next))
+    }
+
     /** The saved account that reaches [cloudId]: a world this PC hosted, or one it joined with an invite. */
     @Synchronized
     fun accountForCloud(cloudId: String): String? =

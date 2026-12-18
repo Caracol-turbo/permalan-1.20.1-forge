@@ -26,6 +26,7 @@ import java.util.UUID
 class CloudsScreen(
     private val parent: Screen?,
     private val striped: StripedBackend,
+    private val cloudId: String,
     private val levelId: String,
     private val mainAccountId: String?,
     private val editable: Boolean,
@@ -40,6 +41,7 @@ class CloudsScreen(
 
     override fun init() {
         if (usage == null && !busy) refreshUsage()
+        pendingMove = pendingMoveText()
         val left = width / 2 - rowWidth / 2
         usage?.forEachIndexed { i, cloud ->
             if (cloud.isMain) return@forEachIndexed
@@ -49,16 +51,22 @@ class CloudsScreen(
             remove.active = editable && !busy && !cloud.draining
             addRenderableWidget(remove)
         }
-        val buttonWidth = (rowWidth - GAP) / 2
+        val buttonWidth = (rowWidth - 2 * GAP) / 3
         val bottomY = height - 28
         val add = Button.builder(Component.translatable("permalan.clouds.add")) {
-            Minecraft.getInstance().show(AddCloudScreen())
+            Minecraft.getInstance().show(PickCloudScreen("permalan.clouds.add.title") { addAccount(it) })
         }.bounds(left, bottomY, buttonWidth, UiStyle.BUTTON_HEIGHT).build()
         add.active = editable && !busy
         addRenderableWidget(add)
+        val move = Button.builder(Component.translatable("permalan.clouds.move")) {
+            Minecraft.getInstance().show(PickCloudScreen("permalan.clouds.move.title") { confirmMove(it) })
+        }.bounds(left + buttonWidth + GAP, bottomY, buttonWidth, UiStyle.BUTTON_HEIGHT).build()
+        move.active = editable && !busy
+        move.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("permalan.clouds.move.tooltip")))
+        addRenderableWidget(move)
         addRenderableWidget(
             Button.builder(Component.translatable("gui.done")) { onClose() }
-                .bounds(left + buttonWidth + GAP, bottomY, buttonWidth, UiStyle.BUTTON_HEIGHT)
+                .bounds(left + 2 * (buttonWidth + GAP), bottomY, buttonWidth, UiStyle.BUTTON_HEIGHT)
                 .build()
         )
     }
@@ -97,7 +105,8 @@ class CloudsScreen(
                 UiStyle.GOOD,
             )
         }
-        status?.let { guiGraphics.drawCenteredString(font, it, centerX, height - 44, statusColor) }
+        val shown = status ?: pendingMove
+        shown?.let { guiGraphics.drawCenteredString(font, it, centerX, height - 44, if (status != null) statusColor else UiStyle.AMBER) }
     }
 
     override fun onClose() {
@@ -142,6 +151,33 @@ class CloudsScreen(
             }
             if (error != null) showError("permalan.clouds.error.add", error)
         }
+    }
+
+    /** Schedules moving the world to [account]'s cloud; it happens the next time the world is opened. */
+    private fun confirmMove(account: CloudAccount) {
+        if (busy) return
+        val main = mainAccountId?.let { PermaLanClient.store.account(it) }
+        if (main != null && sameCloud(main, account)) {
+            setStatus(Component.translatable("permalan.clouds.error.is_main"), UiStyle.ERROR)
+            return
+        }
+        val mc = Minecraft.getInstance()
+        mc.show(
+            PermaLanConfirmScreen(
+                { confirmed ->
+                    mc.show(this)
+                    if (confirmed) {
+                        PermaLanClient.store.setPendingMove(cloudId, account.id)
+                        pendingMove = pendingMoveText()
+                        setStatus(Component.translatable("permalan.clouds.move.scheduled", account.label), UiStyle.SUCCESS)
+                    }
+                },
+                Component.translatable("permalan.clouds.move.confirm.title", account.label),
+                Component.translatable("permalan.clouds.move.confirm.body"),
+                Component.translatable("permalan.clouds.move"),
+                Component.translatable("gui.cancel"),
+            )
+        )
     }
 
     private fun confirmRemove(cloud: StripedBackend.CloudUsage) {
@@ -209,6 +245,15 @@ class CloudsScreen(
         statusColor = color
     }
 
+    /** "Moves to X next time" while a move is scheduled; read from disk when the screen opens, not per frame. */
+    private var pendingMove: Component? = null
+
+    private fun pendingMoveText(): Component? {
+        val store = PermaLanClient.store
+        val target = store.pendingMove(cloudId)?.let { store.account(it) } ?: return null
+        return Component.translatable("permalan.clouds.move.scheduled", target.label)
+    }
+
     private fun spaceText(cloud: StripedBackend.CloudUsage): Component {
         val q = cloud.quota ?: return Component.translatable("permalan.clouds.unreachable")
         return Component.translatable(
@@ -225,10 +270,14 @@ class CloudsScreen(
         a.provider == b.provider && a.appKey == b.appKey && a.refreshToken == b.refreshToken
 
     /**
-     * Picks the cloud to add: any connected account that is not the world's main cloud, or a new
-     * one through the setup wizard (connected without being bound to any world).
+     * Picks a cloud for [onPick] (add it as space, or move the world there): any connected account
+     * that is not the world's main cloud, or a new one through the setup wizard (connected without
+     * being bound to any world).
      */
-    private inner class AddCloudScreen : PermaLanScreen(Component.translatable("permalan.clouds.add.title")) {
+    private inner class PickCloudScreen(
+        titleKey: String,
+        private val onPick: (CloudAccount) -> Unit,
+    ) : PermaLanScreen(Component.translatable(titleKey)) {
         override fun init() {
             val store = PermaLanClient.store
             val main = mainAccountId?.let { store.account(it) }
@@ -240,7 +289,7 @@ class CloudsScreen(
                 addRenderableWidget(
                     Button.builder(Component.translatable("permalan.clouds.add.use", account.label, account.provider)) {
                         Minecraft.getInstance().show(this@CloudsScreen)
-                        addAccount(account)
+                        onPick(account)
                     }.bounds(left, y, w, UiStyle.BUTTON_HEIGHT).build()
                 )
                 y += UiStyle.BUTTON_HEIGHT + 4
@@ -249,7 +298,7 @@ class CloudsScreen(
             val third = (w - 2 * GAP) / 3
             val onConnected: (CloudAccount) -> Unit = { account ->
                 Minecraft.getInstance().show(this@CloudsScreen)
-                addAccount(account)
+                onPick(account)
             }
             val store2 = PermaLanClient.store
             addRenderableWidget(

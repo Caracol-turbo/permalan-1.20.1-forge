@@ -580,5 +580,16 @@
   "permalan.clouds.add.title": "Add a cloud",
   "permalan.clouds.add.connected": "Clouds already connected on this PC:",
   "permalan.clouds.add.use": "Use %s (%s)",
-  "permalan.clouds.add.new": "Or connect a new one:"
+  "permalan.clouds.add.new": "Or connect a new one:",
+  "permalan.clouds.move": "Move world…",
+  "permalan.clouds.move.tooltip": "Move this world to another main cloud. It moves the next time you open the world; old invites keep working.",
+  "permalan.clouds.move.title": "Move the world to…",
+  "permalan.clouds.move.confirm.title": "Move this world to %s?",
+  "permalan.clouds.move.confirm.body": "It moves the next time you open the world to LAN, before friends can join. The old cloud keeps a copy and sends old invites to the new one.",
+  "permalan.clouds.move.scheduled": "The world moves to %s the next time you open it.",
+  "permalan.clouds.move.started": "Moving the world to %s… friends can join when it finishes.",
+  "permalan.clouds.move.progress": "Moving the world: %s/%s files",
+  "permalan.clouds.move.done": "World moved to %s. Old invites still work.",
+  "permalan.clouds.move.busy": "The world can't move now: %s is hosting it. It will try again next time.",
+  "permalan.clouds.move.failed": "Moving the world failed (it stays in its old cloud; it will try again next time): %s"
 }
