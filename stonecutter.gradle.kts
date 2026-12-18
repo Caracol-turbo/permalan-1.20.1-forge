@@ -30,6 +30,11 @@ stonecutter parameters {
                 "mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) {",
                 "hovering: Boolean) { val mouseX = dev.permalan.compat.guiMouseX(); val mouseY = dev.permalan.compat.guiMouseY(); val partialTick = 1f; /*pl-entry*/",
             )
+            // 26.4 server commands only accept Minecraft's own argument wrappers
+            replace(
+                "import com.mojang.brigadier.arguments.StringArgumentType\n",
+                "import net.minecraft.commands.arguments.StringArgument as StringArgumentType\n",
+            )
             replace("mouseX, mouseY, partialTick)", "/*pl-call*/)")
             replace("mouseX, mouseY - TITLE_BAND, partialTick)", "/*pl-call-band*/)")
         }
