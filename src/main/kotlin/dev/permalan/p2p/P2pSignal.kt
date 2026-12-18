@@ -86,13 +86,13 @@ object P2pSignal {
         require(pubKeyRaw.size == Crypto.PUBLIC_KEY_SIZE) {
             "Host public key must be ${Crypto.PUBLIC_KEY_SIZE} bytes"
         }
-        val withRelay = relayUrl != null && relayId != null
+        val rid = if (relayUrl != null && relayId != null) encodeBase64(relayId) else null
         val offer = HostOffer(
             v = VERSION,
             pub = encodeBase64(pubKeyRaw),
             cands = candidates.map { SignalCandidate.from(it) },
-            relay = if (withRelay) relayUrl else null,
-            rid = if (withRelay) encodeBase64(relayId!!) else null,
+            relay = if (rid != null) relayUrl else null,
+            rid = rid,
         )
         return Transport(TRANSPORT_TYPE, gson.toJson(offer))
     }
