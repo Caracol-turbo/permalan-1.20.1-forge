@@ -14,7 +14,9 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(PlayerTabOverlay.class)
 public abstract class PlayerTabOverlayMixin {
     @ModifyExpressionValue(
-        //? if >=26.1 {
+        //? if >=26.4 {
+        /*method = "extractContents", // 26.4 moved the list drawing out of extractRenderState
+        *///?} else if >=26.1 {
         /*method = "extractRenderState",
         *///?} else
         method = "render",
