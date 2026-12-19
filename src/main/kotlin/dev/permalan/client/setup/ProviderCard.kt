@@ -113,12 +113,17 @@ class ProviderCard(
             g.drawString(font, timeWithSep, diffX - timeWidth, y + 5, timeColor, true)
             drawProsCons(g, font, x, y + 20, maxTextWidth, prosColor, consColor)
         } else {
-            // Narrow: keep the title on its own line and put the secondary label on the next one.
+            // Narrow: the title stays on its own line and the whole time/difficulty label
+            // ("~4 min · Medium") moves to the next line as one unit, never split across lines.
             g.drawString(font, font.ellipsize(title.string, maxTextWidth), x + PAD_X, y + 5, titleColor, true)
-            val diffX = x + width - PAD_X - diffWidth
-            val timeMax = (maxTextWidth - diffWidth - HEADER_GAP).coerceAtLeast(0)
-            g.drawString(font, font.ellipsize(timeWithSep.string, timeMax), x + PAD_X, y + 16, timeColor, true)
-            g.drawString(font, diffComp, diffX, y + 16, difficulty.color, true)
+            if (timeWidth + diffWidth <= maxTextWidth) {
+                g.drawString(font, timeWithSep, x + PAD_X, y + 16, timeColor, true)
+                g.drawString(font, diffComp, x + PAD_X + timeWidth, y + 16, difficulty.color, true)
+            } else {
+                // Even the secondary label alone is wider than the card: ellipsize it whole.
+                val whole = Component.empty().append(timeWithSep).append(diffComp)
+                g.drawString(font, font.ellipsize(whole.string, maxTextWidth), x + PAD_X, y + 16, timeColor, true)
+            }
             drawProsCons(g, font, x, y + 27, maxTextWidth, prosColor, consColor)
         }
     }

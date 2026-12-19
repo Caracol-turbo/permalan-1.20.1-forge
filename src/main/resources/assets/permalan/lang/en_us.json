@@ -612,5 +612,6 @@
   "permalan.update.short.notes": "What's new",
   "permalan.update.short.modrinth": "Modrinth",
   "permalan.update.short.ignore": "Ignore",
-  "permalan.update.more": "+%s more"
+  "permalan.update.more": "+%s more",
+  "permalan.update.check.forced_off": "Turned off for this launch by -Dhopline.updateCheck=false."
 }

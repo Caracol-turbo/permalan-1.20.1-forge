@@ -612,5 +612,6 @@
   "permalan.update.short.notes": "Novedades",
   "permalan.update.short.modrinth": "Modrinth",
   "permalan.update.short.ignore": "Ignorar",
-  "permalan.update.more": "+%s más"
+  "permalan.update.more": "+%s más",
+  "permalan.update.check.forced_off": "Desactivado en este arranque por -Dhopline.updateCheck=false."
 }

@@ -570,12 +570,20 @@ class WorldSettingsScreen(
         rows.add(listOf(Cell(cloudsBtn, 1)))
 
         // Update check: a PC-wide setting (stored in <gameDir>/hopline/update-check.json), not part of the world's settings.
+        val forcedOff = System.getProperty(UpdateChecker.ENABLED_PROPERTY) == "false"
         val checkUpdatesBtn = Button.builder(updateCheckLabel()) {
             UpdateChecker.setEnabled(!UpdateChecker.isEnabled())
             rebuildWidgets()
         }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
-        checkUpdatesBtn.setTooltip(Tooltip.create(Component.translatable("hopline.update.check.tooltip")))
-        checkUpdatesBtn.active = System.getProperty(UpdateChecker.ENABLED_PROPERTY) != "false" && !saving
+        // When the launch flag forces the check off, the greyed-out button says why.
+        checkUpdatesBtn.setTooltip(
+            Tooltip.create(
+                Component.translatable(
+                    if (forcedOff) "permalan.update.check.forced_off" else "hopline.update.check.tooltip",
+                ),
+            ),
+        )
+        checkUpdatesBtn.active = !forcedOff && !saving
         rows.add(listOf(Cell(checkUpdatesBtn, 1)))
 
         val checkUpdatesNote = DrawWidget(columnWidth, LINE_HEIGHT) { g, x, y, w, _ ->
