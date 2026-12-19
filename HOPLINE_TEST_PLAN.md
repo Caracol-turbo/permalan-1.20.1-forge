@@ -56,8 +56,8 @@ Sections 2 and 3 can be tested in parallel on different instances; section 4 nee
 - [ ] Join from PC C on the same LAN via the invite (Direct Connection): connects; transport in log is direct/LAN.
 - [ ] Join from PC B on a different network: connects; transport is UPnP or P2P/relay (check log line).
 - [ ] Host a network with UPnP disabled on the router, join from PC B: connects via P2P/relay.
-- [ ] Host with `-Dhopline.p2p.relayOnly=true`: join from PC B succeeds using relay only.
-- [ ] Host with `-Dhopline.transports=p2p`: LAN/UPnP paths are not used; PC B still connects.
+- [ ] Guest (PC B) with `-Dhopline.p2p.relayOnly=true`: the join succeeds using the relay only.
+- [ ] Guest (PC B) with `-Dhopline.transports=p2p`: LAN/UPnP paths are not tried; the guest still connects. (The host-side filter is `-Dhopline.host.transports=...`.)
 - [ ] Host restarts the world (same world folder): the same invite still works on the guest (room id stored in `<world>/hopline.json`).
 - [ ] Host restarts the world after moving to a different network: record whether the old invite still works (the room id is the same; transports differ).
 - [ ] Host has left the world / game closed: guest gets a clear "Could not reach..." message with a Back button (no raw stack trace, no hang).
