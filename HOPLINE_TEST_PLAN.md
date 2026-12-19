@@ -69,12 +69,13 @@ Sections 2 and 3 can be tested in parallel on different instances; section 4 nee
 - [ ] Two non-premium (offline) accounts: the guest joins a Hopline world with no "Invalid session" error (the invite screen's "Non-premium friends" toggle is ON by default).
 - [ ] Turn "Non-premium friends" OFF on the invite screen: a non-premium guest is refused with a clear message; a premium guest still joins. Turn it back ON.
 - [ ] The same non-premium guest leaves and rejoins: same inventory and position (stable identity; `<world>/hopline/identities.json` exists on the host).
+- [ ] Save and Quit, reopen the same world, press Invite friends: the toggle still reads "allowed" and a non-premium guest still joins (no "Invalid session").
 - [ ] A premium guest keeps their real UUID (their inventory from earlier vanilla LAN sessions in this world is kept).
 - [ ] Passwords: Hopline alone has no password toggle (off), so no password prompt appears. (Passwords are tested in section 3 through PermaLAN's world settings: a non-premium guest sets a password on first join, is asked for it on the next join, and a wrong one is refused with a clear message; guest keys live in `<gameDir>/hopline/keys`, an existing `<gameDir>/permalan/keys` is migrated.)
 - [ ] Skins: a premium guest shows their skin to the host and the host's skin to the guest; a non-premium guest gets an automatic skin for a premium name or can set one with `/skin`; skins persist after rejoin (`<world>/hopline/skins.json`).
 
 ### In-game
-- [ ] Host runs `/ping`: shows live ping for all connected players.
+- [ ] Host runs `/ping`: shows the host's own line ("host, playing on their own PC"); a guest running `/ping` sees their own latency.
 - [ ] Host runs `/ping <player>`: shows that player's ping.
 - [ ] Host runs `/ping all`: shows ping for everyone.
 - [ ] `/ping all` with exactly one player connected says "Ping of the connected player:" (singular), with two or more the plural header.
