@@ -258,6 +258,7 @@
   "permalan.settings.open": "Ajustes del mundo",
   "permalan.handoff.title": "El maestro se ha desconectado",
   "permalan.handoff.question": "Ya no hay servidor. ¿Quieres seguir jugando?",
+  "permalan.handoff.checking_host": "Se perdió la conexión con el anfitrión. Comprobando si sigue conectado…",
   "permalan.handoff.yes": "Sí, seguir",
   "permalan.handoff.no": "No, salir",
   "permalan.handoff.waiting_release": "Esperando a que el maestro termine de guardar…",

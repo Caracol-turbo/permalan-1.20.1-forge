@@ -8,6 +8,9 @@ import dev.permalan.lease.LeaseState
 import dev.permalan.lease.Transport
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -268,6 +271,49 @@ class HandoffElectionTest {
             assertEquals(HandoffOutcome.Cancelled, outcome)
             assertEquals(0, connects)
             assertTrue(statuses.none { it is HandoffStatus.Rejoining })
+        } finally {
+            clearOverrides()
+        }
+    }
+
+    @Test
+    fun `rejoinImmediately connects without waiting for the first rejoin delay`() {
+        val backend = LocalFolderBackend(tempDir, 10_000_000L) { leaseNow }
+        val cloudId = "cloud-rejoin-immediate"
+        writeHostingLease(backend, cloudId, listOf(Transport("lan", "192.168.1.5:25565")))
+        val connected = CountDownLatch(1)
+        val outcome = AtomicReference<HandoffOutcome?>(null)
+        HandoffElection.pollIntervalOverrideMs = 5L
+        HandoffElection.rejoinFirstDelayOverrideMs = 60_000L
+        HandoffElection.rejoinRetryOverrideMs = 5L
+        try {
+            val worker = Thread {
+                outcome.set(
+                    HandoffElection.run(
+                        backend = backend,
+                        cloudId = cloudId,
+                        self = self,
+                        oldHolderId = host.id,
+                        isCancelled = { false },
+                        onStatus = {},
+                        onBecomeHost = { false },
+                        onConnect = { _, _ ->
+                            connected.countDown()
+                            true
+                        },
+                        rejoinImmediately = true,
+                    ),
+                )
+            }
+            worker.isDaemon = true
+            worker.start()
+            assertTrue(
+                connected.await(2, TimeUnit.SECONDS),
+                "onConnect should run without waiting for the first rejoin delay",
+            )
+            worker.join(2_000L)
+            assertEquals(HandoffOutcome.HandedOff, outcome.get())
+            assertNull(backend.readSmall(HandoffElection.entryPath(cloudId, self.id)))
         } finally {
             clearOverrides()
         }

@@ -11,6 +11,9 @@ import dev.permalan.join.HandoffElection
 import dev.permalan.join.HandoffOutcome
 import dev.permalan.join.HandoffStatus
 import dev.permalan.lease.Holder
+import dev.permalan.lease.LeaseManager
+import dev.permalan.lease.LeaseState
+import dev.permalan.lease.LeaseStatus
 import dev.hopline.p2p.P2pClient
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -39,6 +42,9 @@ class HandoffScreen(
     @Volatile
     private var connectingP2pClient: P2pClient? = null
 
+    @Volatile
+    private var hostCheckStarted = false
+
     override fun shouldCloseOnEsc(): Boolean = false
 
     override fun init() {
@@ -48,6 +54,43 @@ class HandoffScreen(
 
         when (phase) {
             Phase.PROMPT -> {
+                if (!hostCheckStarted) {
+                    hostCheckStarted = true
+                    val mc = Minecraft.getInstance()
+                    status = Component.translatable("permalan.handoff.checking_host")
+                    val self = Holder(mc.user.profileId.toString(), activeJoin.selfName)
+                    Thread({
+                        try {
+                            val account = PermaLanClient.store.account(activeJoin.accountId)
+                            if (account == null) {
+                                restoreQuestionOnClient(mc)
+                                return@Thread
+                            }
+                            val backend = Backends.forWorld(account, activeJoin.cloudId)
+                            val leaseStatus = LeaseManager(
+                                backend,
+                                "worlds/${activeJoin.cloudId}/lease.json",
+                                self,
+                            ).status()
+                            val hostStillOnline = leaseStatus is LeaseStatus.Alive &&
+                                leaseStatus.lease.state == LeaseState.HOSTING &&
+                                leaseStatus.lease.holder?.id == activeJoin.hostId &&
+                                leaseStatus.lease.transports.isNotEmpty()
+                            mc.execute {
+                                if (phase == Phase.PROMPT) {
+                                    if (hostStillOnline) {
+                                        startElection(rejoinImmediately = true)
+                                    } else {
+                                        status = Component.translatable("permalan.handoff.question")
+                                    }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            PermaLan.LOG.warn("Host check failed: {}", e.javaClass.simpleName)
+                            restoreQuestionOnClient(mc)
+                        }
+                    }, "PermaLAN-HostCheck").apply { isDaemon = true }.start()
+                }
                 val totalWidth = BUTTON_WIDTH * 2 + BUTTON_GAP
                 val startX = centerX - totalWidth / 2
                 addRenderableWidget(
@@ -92,7 +135,7 @@ class HandoffScreen(
 
     private val statusLabel = CachedLabel()
 
-    private fun startElection() {
+    private fun startElection(rejoinImmediately: Boolean = false) {
         if (phase == Phase.RUNNING) return
         val mc = Minecraft.getInstance()
         val myAttempt = ++attemptId
@@ -184,6 +227,7 @@ class HandoffScreen(
                             },
                         )
                     },
+                    rejoinImmediately = rejoinImmediately,
                 )
                 if (outcome is HandoffOutcome.Failed && !hostFailureReported && !isCancelled(myAttempt)) {
                     failWithComponent(
@@ -206,6 +250,14 @@ class HandoffScreen(
         }, "PermaLAN-Handoff").apply { isDaemon = true }
         workerThread = thread
         thread.start()
+    }
+
+    private fun restoreQuestionOnClient(mc: Minecraft) {
+        mc.execute {
+            if (phase == Phase.PROMPT) {
+                status = Component.translatable("permalan.handoff.question")
+            }
+        }
     }
 
     private fun quitToTitle() {

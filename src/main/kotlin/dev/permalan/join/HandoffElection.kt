@@ -164,6 +164,7 @@ object HandoffElection {
         val onStatus: (HandoffStatus) -> Unit,
         val onBecomeHost: (head: String?) -> Boolean,
         val onConnect: (hostId: String?, decision: JoinDecision.Connect) -> Boolean,
+        val rejoinImmediately: Boolean,
     ) {
         var ownWritten = false
         var observedOldHolderId: String? = null
@@ -178,10 +179,11 @@ object HandoffElection {
         onStatus: (HandoffStatus) -> Unit,
         onBecomeHost: (head: String?) -> Boolean,
         onConnect: (hostId: String?, decision: JoinDecision.Connect) -> Boolean,
+        rejoinImmediately: Boolean = false,
     ): HandoffOutcome {
         val ownPath = entryPath(cloudId, self.id)
         val leaseManager = LeaseManager(backend, "worlds/$cloudId/lease.json", self)
-        val s = RunState(backend, cloudId, self, leaseManager, isCancelled, onStatus, onBecomeHost, onConnect)
+        val s = RunState(backend, cloudId, self, leaseManager, isCancelled, onStatus, onBecomeHost, onConnect, rejoinImmediately)
 
         try {
             registerOwnEntry(s, ownPath)?.let { return it }
@@ -237,7 +239,7 @@ object HandoffElection {
         s.onStatus(HandoffStatus.WaitingRelease(releasingHolderName))
         val releaseStartMs = System.currentTimeMillis()
         s.observedOldHolderId = oldHolderId
-        var nextRejoinMs = releaseStartMs + rejoinFirstDelayMs
+        var nextRejoinMs = releaseStartMs + (if (s.rejoinImmediately) 0L else rejoinFirstDelayMs)
         while (true) {
             if (s.isCancelled()) return HandoffOutcome.Cancelled
             val status = nextStatus ?: s.leaseManager.status()
