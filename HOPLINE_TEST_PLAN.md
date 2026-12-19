@@ -70,7 +70,7 @@ Sections 2 and 3 can be tested in parallel on different instances; section 4 nee
 - [ ] Turn "Non-premium friends" OFF on the invite screen: a non-premium guest is refused with a clear message; a premium guest still joins. Turn it back ON.
 - [ ] The same non-premium guest leaves and rejoins: same inventory and position (stable identity; `<world>/hopline/identities.json` exists on the host).
 - [ ] A premium guest keeps their real UUID (their inventory from earlier vanilla LAN sessions in this world is kept).
-- [ ] Passwords: with passwords enabled, a non-premium guest is asked to set a password on first join and to enter it on the next join; a wrong password is refused with a clear message. Keys are under `<gameDir>/hopline/keys` (an existing `<gameDir>/permalan/keys` is migrated).
+- [ ] Passwords: Hopline alone has no password toggle (off), so no password prompt appears. (Passwords are tested in section 3 through PermaLAN's world settings: a non-premium guest sets a password on first join, is asked for it on the next join, and a wrong one is refused with a clear message; guest keys live in `<gameDir>/hopline/keys`, an existing `<gameDir>/permalan/keys` is migrated.)
 - [ ] Skins: a premium guest shows their skin to the host and the host's skin to the guest; a non-premium guest gets an automatic skin for a premium name or can set one with `/skin`; skins persist after rejoin (`<world>/hopline/skins.json`).
 
 ### In-game
