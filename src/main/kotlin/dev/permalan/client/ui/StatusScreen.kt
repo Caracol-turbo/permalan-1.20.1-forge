@@ -1,7 +1,11 @@
 package dev.permalan.client.ui
 
+import dev.hopline.HookRegistration
 import dev.hopline.compat.show
 import dev.hopline.compat.copiedText
+import dev.hopline.compat.openLink
+import dev.hopline.compat.currentScreen
+import dev.hopline.update.UpdateChecker
 import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
 import dev.permalan.client.StatusSnapshot
@@ -37,8 +41,15 @@ class StatusScreen(
 
     private var copyButton: Button? = null
     private var debugButton: Button? = null
+    private var updateListener: HookRegistration? = null
 
     override fun init() {
+        // Rebuild when the background update check finishes or a version is ignored.
+        if (updateListener == null) {
+            updateListener = UpdateChecker.addListener {
+                if (Minecraft.getInstance().currentScreen === this) rebuildWidgets()
+            }
+        }
         refreshSnapshot()
         if (!freeSpaceRequested) {
             freeSpaceRequested = true
@@ -93,7 +104,41 @@ class StatusScreen(
                 onClose()
             }.bounds(startX + COPY_BTN_WIDTH + BTN_GAP + DEBUG_BTN_WIDTH + BTN_GAP, btnY, BACK_BTN_WIDTH, BUTTON_HEIGHT).build(),
         )
+
+        addNoticeButtons()
     }
+
+    /** One notice line and three buttons (What's new, Modrinth page, Ignore this version) per update. */
+    private fun addNoticeButtons() {
+        val notices = orderedUpdateNotices()
+        if (notices.isEmpty()) return
+        val panelW = minOf(MAX_PANEL_WIDTH, width - PANEL_MARGIN * 2).coerceAtLeast(200)
+        val panelLeft = width / 2 - panelW / 2
+        val innerWidth = panelW - PANEL_PAD * 2
+        val btnW = ((innerWidth - NOTICE_GAP * 2) / 3).coerceIn(40, NOTICE_BTN_MAX_WIDTH)
+        val startX = panelLeft + (panelW - (btnW * 3 + NOTICE_GAP * 2)) / 2
+        for ((index, update) in notices.withIndex()) {
+            val btnY = noticeTop(index) + font.lineHeight + 2
+            addRenderableWidget(
+                Button.builder(Component.translatable("hopline.update.notes")) {
+                    openLink(update.release.url)
+                }.bounds(startX, btnY, btnW, BUTTON_HEIGHT).build(),
+            )
+            addRenderableWidget(
+                Button.builder(Component.translatable("hopline.update.modrinth")) {
+                    openLink(update.modrinthUrl)
+                }.bounds(startX + btnW + NOTICE_GAP, btnY, btnW, BUTTON_HEIGHT).build(),
+            )
+            addRenderableWidget(
+                Button.builder(Component.translatable("hopline.update.ignore")) {
+                    UpdateChecker.dismiss(update.modId, update.release.version)
+                    rebuildWidgets()
+                }.bounds(startX + (btnW + NOTICE_GAP) * 2, btnY, btnW, BUTTON_HEIGHT).build(),
+            )
+        }
+    }
+
+    private fun noticeTop(index: Int): Int = PANEL_TOP + PANEL_PAD + index * NOTICE_BLOCK_HEIGHT
 
     override fun tick() {
         val now = System.currentTimeMillis()
@@ -112,7 +157,7 @@ class StatusScreen(
         val centerX = width / 2
         val panelW = minOf(MAX_PANEL_WIDTH, width - PANEL_MARGIN * 2).coerceAtLeast(200)
         val panelLeft = centerX - panelW / 2
-        val panelTop = 30
+        val panelTop = PANEL_TOP
         val panelBottom = height - 60
 
         guiGraphics.drawCenteredString(font, title.copy().append(" " + dev.permalan.PermaLan.modVersion()), centerX, 12, UiStyle.TEXT)
@@ -123,10 +168,24 @@ class StatusScreen(
         val innerWidth = panelW - PANEL_PAD * 2
         val lineHeight = font.lineHeight + 3
 
+        // Update notices sit at the top of the panel; the sections below start after them.
+        val notices = orderedUpdateNotices()
+        for ((index, update) in notices.withIndex()) {
+            guiGraphics.drawCenteredString(
+                font,
+                Component.literal(clipText(updateNoticeText(update).string, innerWidth)),
+                centerX,
+                noticeTop(index),
+                COLOR_NOTICE,
+            )
+        }
+        val startY = noticeTop(notices.size)
+
         val snap = snapshot
         if (!snap.hosting) {
             val msg = Component.translatable("permalan.status.not_hosting")
-            guiGraphics.drawCenteredString(font, msg, centerX, (panelTop + panelBottom - font.lineHeight) / 2, 0xFFAAAAAA.toInt())
+            val msgY = if (notices.isEmpty()) (panelTop + panelBottom - font.lineHeight) / 2 else startY + 2
+            guiGraphics.drawCenteredString(font, msg, centerX, msgY, 0xFFAAAAAA.toInt())
             return
         }
 
@@ -139,7 +198,6 @@ class StatusScreen(
         val errBlockHeight = if (errLines.isEmpty()) 0 else errLines.size * lineHeight + 4
         val errTop = panelBottom - PANEL_PAD - errBlockHeight
         val contentLimit = if (errLines.isEmpty()) panelBottom - PANEL_PAD else errTop - 2
-        val startY = panelTop + PANEL_PAD
 
         if (innerWidth >= TWO_COLUMN_MIN_INNER_WIDTH) {
             val colW = (innerWidth - COLUMN_GAP) / 2
@@ -172,6 +230,12 @@ class StatusScreen(
 
     override fun onClose() {
         Minecraft.getInstance().show(parent)
+    }
+
+    override fun removed() {
+        updateListener?.close()
+        updateListener = null
+        super.removed()
     }
 
     private fun refreshInviteAvailability() {
@@ -481,6 +545,12 @@ class StatusScreen(
         private const val MAX_PANEL_WIDTH = 480
         private const val PANEL_MARGIN = 8
         private const val PANEL_PAD = 8
+        private const val PANEL_TOP = 30
+        /** One update notice: text line + gap + button row (20) + spacing before the next block. */
+        private const val NOTICE_BLOCK_HEIGHT = 35
+        private const val NOTICE_GAP = 6
+        private const val NOTICE_BTN_MAX_WIDTH = 120
+        private const val COLOR_NOTICE = UiStyle.AMBER
         // 427 px scaled (854x480 at scale 2) gives 395 px inner width: two 189 px columns fit the
         // P2P section beside world/players; a single column would cut it below the fold.
         private const val TWO_COLUMN_MIN_INNER_WIDTH = 380

@@ -122,6 +122,9 @@ dev.hopline.skins.SkinService
 dev.hopline.skins.SkinSettings
 dev.hopline.transport.HostTransports
 dev.hopline.transport.Transport
+dev.hopline.update.UpdateChecker
+dev.hopline.update.UpdateChecker.Release
+dev.hopline.update.UpdateChecker.Update
 dev.hopline.util.Blake3
 dev.hopline.util.Hashing
 dev.hopline.util.toHex

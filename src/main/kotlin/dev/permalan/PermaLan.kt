@@ -66,6 +66,8 @@ object PermaLan {
     fun init(platform: String) {
         LOG.info("PermaLAN init on {}", platform)
         // Hopline (required, separate mod) runs the network side; PermaLAN adds permalan1: invites and permanent worlds.
+        // Update notices for PermaLAN come from Hopline's checker (one GitHub request a day, opt-out in World Settings).
+        dev.hopline.update.UpdateChecker.register("permalan", "PermaLAN", "Gnevoo/permalan", "permalan")
         dev.hopline.invite.InviteSchemes.register(dev.permalan.client.ServerListBridge)
         inviteHandledElsewhereRegistration = dev.hopline.HoplineHooks.registerInviteHandledElsewhere { server ->
             dev.permalan.client.PermaLanClient.isPermanentWorld(server)

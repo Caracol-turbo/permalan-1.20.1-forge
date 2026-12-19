@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.hopline.HookRegistration
 import dev.hopline.compat.buildTabBar
 import dev.hopline.compat.currentScreen
 import dev.hopline.compat.show
@@ -10,6 +11,7 @@ import dev.hopline.compat.translate
 import dev.hopline.compat.blitTexture
 import dev.hopline.compat.colored
 import dev.hopline.compat.cycleBuilder
+import dev.hopline.update.UpdateChecker
 import com.mojang.blaze3d.platform.NativeImage
 import dev.permalan.PermaLan
 import dev.permalan.cloud.StorageBackend
@@ -79,8 +81,15 @@ class WorldSettingsScreen(
     private var tabNavigationBar: TabNavigationBar? = null
     private var tabsList: List<Tab> = emptyList()
     private var selectedTabIndex: Int = 0
+    private var updateListener: HookRegistration? = null
 
     override fun init() {
+        // Rebuild when the background update check finishes or a version is ignored.
+        if (updateListener == null) {
+            updateListener = UpdateChecker.addListener {
+                if (Minecraft.getInstance().currentScreen === this) rebuildWidgets()
+            }
+        }
         if (!loadStarted) {
             loadStarted = true
             startAsyncLoad()
@@ -210,6 +219,23 @@ class WorldSettingsScreen(
             statusLabel.get(status, statusColor, labelWidth) {
                 dev.hopline.compat.multiLineLabel(font, labelWidth, 2, colored(status, statusColor))
             }.drawCentered(guiGraphics, centerX, height - FOOTER_HEIGHT + 1, LINE_HEIGHT)
+        } else {
+            // One line per available update, in the footer above the buttons: the tab pages are
+            // already full at small windows (854x480 at GUI scale 2). Full notices with buttons
+            // live in StatusScreen; a transient status message takes this slot while it is shown.
+            var noticeY = height - FOOTER_HEIGHT + 1
+            val maxWidth = (columnWidth()).coerceAtMost(width - 20)
+            for (update in orderedUpdateNotices()) {
+                if (noticeY + font.lineHeight > height - 26 - 2) break
+                guiGraphics.drawCenteredString(
+                    font,
+                    Component.literal(font.ellipsize(updateNoticeText(update).string, maxWidth)),
+                    centerX,
+                    noticeY,
+                    COLOR_NOTICE,
+                )
+                noticeY += LINE_HEIGHT
+            }
         }
     }
 
@@ -272,6 +298,8 @@ class WorldSettingsScreen(
         }
         previewFavicon = null
         faviconSource = null
+        updateListener?.close()
+        updateListener = null
         super.removed()
     }
 
@@ -541,8 +569,34 @@ class WorldSettingsScreen(
         cloudsBtn.active = striped != null && cloudId != null && !saving
         rows.add(listOf(Cell(cloudsBtn, 1)))
 
+        // Update check: a PC-wide setting (stored in <gameDir>/hopline/update-check.json), not part of the world's settings.
+        val checkUpdatesBtn = Button.builder(updateCheckLabel()) {
+            UpdateChecker.setEnabled(!UpdateChecker.isEnabled())
+            rebuildWidgets()
+        }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
+        checkUpdatesBtn.setTooltip(Tooltip.create(Component.translatable("hopline.update.check.tooltip")))
+        checkUpdatesBtn.active = System.getProperty(UpdateChecker.ENABLED_PROPERTY) != "false" && !saving
+        rows.add(listOf(Cell(checkUpdatesBtn, 1)))
+
+        val checkUpdatesNote = DrawWidget(columnWidth, LINE_HEIGHT) { g, x, y, w, _ ->
+            g.drawString(
+                font,
+                font.ellipsize(Component.translatable("permalan.update.check.global").string, w),
+                x,
+                y,
+                COLOR_MUTED,
+                false,
+            )
+        }
+        rows.add(listOf(Cell(checkUpdatesNote, 1)))
+
         return SettingsTab("permalan.settings.tab.cloud", 1, rows, topOffset)
     }
+
+    private fun updateCheckLabel(): Component =
+        Component.translatable("hopline.update.check").append(
+            Component.translatable(if (UpdateChecker.isEnabled()) "permalan.update.on" else "permalan.update.off"),
+        )
 
     private fun buildAppearanceTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val columns = 3
@@ -1146,5 +1200,6 @@ class WorldSettingsScreen(
         private const val COLOR_INFO = UiStyle.TEXT
         private const val COLOR_WARN = UiStyle.WARN
         private const val COLOR_ERROR = UiStyle.ERROR
+        private const val COLOR_NOTICE = UiStyle.AMBER
     }
 }
