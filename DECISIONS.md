@@ -71,9 +71,33 @@ already depends on. PermaLAN drops its copies and keeps only its own UI (passwor
 which maps every relative path to `worlds/<cloudId>/<path>` in the world's backends. Password keys move to
 `hopline/keys/<worldKey>.json`; Hopline's `KeyStore` migrates `permalan/keys` on first use.
 
-**Hooks.** `PermaLan.init` sets `PlayerHooks.authContext` (cloud id + cached `passwordsEnabled` of the permanent
-world, the same lookups the old `AuthHost` did) and `PlayerHooks.onPlayerJoined` (`GuestLink.onPlayerJoined`),
-each delegating to Hopline's previous value for plain Hopline worlds. `WorldSettingsApplier` applies online mode
+**Hooks.** `PermaLan.init` registers three Hopline hooks and keeps the returned `HookRegistration` handles
+for the game's lifetime: `registerAuthContext` (cloud id + cached `passwordsEnabled` of the permanent
+world, the same lookups the old `AuthHost` did; null for any other world, so Hopline's own provider answers),
+`registerPlayerJoined` (`GuestLink.onPlayerJoined`) and `registerInviteHandledElsewhere`
+(`PermaLanClient.isPermanentWorld`). `WorldSettingsApplier` applies online mode
 via `JoinPolicy.applyOnlineMode`; `HostController` and `SettingsSync` start and update Hopline's `SkinService`
 with `WorldSettings.toSkinSettings()`. `/skin` and the skin and password payloads are registered by Hopline's
 loaders only; PermaLAN keeps its `WorldInfoPayload`.
+
+## Hopline public API
+
+`hopline-api.txt` mirrors Hopline's PUBLIC_API.md: these are the only Hopline names PermaLAN may compile
+against or call, under Hopline's semantic versioning. `HoplineApiUsageTest` walks `src/main` and `src/test`
+and fails when PermaLAN mentions any other Hopline type, so an internal name that disappears in a Hopline
+release breaks the build here instead of at runtime. Hooks are registered, not assigned: `PermaLan.init`
+calls `HoplineHooks.registerInviteHandledElsewhere`, `PlayerHooks.registerAuthContext` and
+`PlayerHooks.registerPlayerJoined`, keeps the returned `HookRegistration` handles, and its auth provider
+returns null for worlds it does not handle so Hopline's own provider answers. PermaLAN also uses Hopline's
+`Blake3`, `Hashing`, `Json`, field readers `str`/`obj`/`arr`, `DevFlags.typeList` and version compat helpers
+instead of keeping copies; only PermaLAN's extra field readers (`long`, `bool`, lenient family), its
+`permalan.*` dev flags and its screen wrapper for Java mixins remain in `dev.permalan`.
+
+Shared vanilla targets were checked: `IntegratedServer.<init>` TAIL (both: PermaLAN activates its cloud identities; Hopline returns
+early when `inviteHandledElsewhere` says the world is PermaLAN's, and that check reads PermaLAN's binding store, not state set by
+PermaLAN's own hook, so order does not matter); `PauseScreen.init` TAIL (both add a button at the same place, but Hopline's
+"Invite friends" is hidden through `inviteHandledElsewhere` exactly when PermaLAN adds its status button); `PlayerList`
+(Hopline `placeNewPlayer` TAIL vs PermaLAN `loadPlayerData`/`load` ModifyExpressionValue: different points); `Minecraft`
+(`tick` TAIL in both, independent; PermaLAN `stop` HEAD, Hopline `disconnect`/`setScreen` HEAD: different methods);
+`MinecraftServer` (accessors only, with distinct names, plus PermaLAN's stop/save hooks). No behaviour depends on injection
+order, so no mixin `priority` is set; PermaLAN changes Hopline's behaviour only through Hopline hooks.
