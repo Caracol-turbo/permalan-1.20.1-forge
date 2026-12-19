@@ -32,6 +32,7 @@ Sections 2 and 3 can be tested in parallel on different instances; section 4 nee
 
 ### Load and entry points
 - [ ] Launch with only the Hopline jar: Mods list shows "Hopline 1.0.0"; game reaches title screen without errors.
+- [ ] `latest.log` has NO "Removed resource pack hopline from options because it is no longer compatible" line, and Options → Resource Packs does not mark Hopline's pack as incompatible.
 - [ ] Open a singleplayer world: pause menu shows the "Invite friends" button top-left.
 - [ ] Load into a multiplayer server (client side): pause menu shows NO "Invite friends" button.
 
@@ -47,6 +48,7 @@ Sections 2 and 3 can be tested in parallel on different instances; section 4 nee
 - [ ] Direct Connection: paste `<hop1 code>` into Server Address; field shows masked/stars; Show/Hide toggles it.
 - [ ] Paste `<hop1 code>` after leftover text in the field (e.g. select-all then paste): the field keeps only the invite code.
 - [ ] Add Server: paste `<hop1 code>`; the server entry name becomes the host's world name automatically.
+- [ ] Add Server: pressing Done (click, and separately the Enter key) only saves the entry and returns to the list; NO join starts (no "Join:" / "Connecting to" log lines). If a join still starts, copy the log line "Hopline: join requested for an invite entry from ..." or "ignored a join that arrived right after Add/Edit Server" into the report.
 - [ ] Add Server entry with `<hop1 code>`: server list shows the Hopline MOTD (world/room info), not "Can't connect to server".
 - [ ] Delete the server list entry: entry disappears; no crash, no stale state.
 
@@ -63,16 +65,27 @@ Sections 2 and 3 can be tested in parallel on different instances; section 4 nee
 - [ ] Guest presses Cancel while connecting through the relay (host on another network): same clean cancel; host sees the guest leave or no half-open guest.
 - [ ] Guest immediately joins again after a cancelled attempt: the second join succeeds without restarting the game.
 
+### Non-premium players, passwords and skins (Hopline alone)
+- [ ] Two non-premium (offline) accounts: the guest joins a Hopline world with no "Invalid session" error (the invite screen's "Non-premium friends" toggle is ON by default).
+- [ ] Turn "Non-premium friends" OFF on the invite screen: a non-premium guest is refused with a clear message; a premium guest still joins. Turn it back ON.
+- [ ] The same non-premium guest leaves and rejoins: same inventory and position (stable identity; `<world>/hopline/identities.json` exists on the host).
+- [ ] A premium guest keeps their real UUID (their inventory from earlier vanilla LAN sessions in this world is kept).
+- [ ] Passwords: with passwords enabled, a non-premium guest is asked to set a password on first join and to enter it on the next join; a wrong password is refused with a clear message. Keys are under `<gameDir>/hopline/keys` (an existing `<gameDir>/permalan/keys` is migrated).
+- [ ] Skins: a premium guest shows their skin to the host and the host's skin to the guest; a non-premium guest gets an automatic skin for a premium name or can set one with `/skin`; skins persist after rejoin (`<world>/hopline/skins.json`).
+
 ### In-game
 - [ ] Host runs `/ping`: shows live ping for all connected players.
 - [ ] Host runs `/ping <player>`: shows that player's ping.
 - [ ] Host runs `/ping all`: shows ping for everyone.
+- [ ] `/ping all` with exactly one player connected says "Ping of the connected player:" (singular), with two or more the plural header.
 - [ ] Guest runs `/ping`, `/ping <player>`, `/ping all`: same commands work for the guest.
 - [ ] (If Simple Voice Chat installed on both) Host and P2P guest can hear each other; voice flows through the P2P tunnel.
 - [ ] (If a conflicting LAN mod is installed, e.g. Essential/Open to LAN mod) Hopline shows a warning about conflicting LAN mods when opening to LAN; hosting still works (or the warning explains what to disable).
 - [ ] Guest leaves the world: log shows the tunnel closed (or a fresh reconnect from the same guest succeeds right after).
 - [ ] Host leaves the world while a guest is connected: the guest is disconnected with a clear message (not a freeze); tunnel on both sides closes.
 - [ ] Open the host's `latest.log`: no invite code, token or IP printed in plain text (invite codes only appear masked/starred).
+- [ ] Specifically: the guest's leave/kick line during login looks like `Name (/100.64.x.x:port) lost connection` (masked) or has no address; LAN guests show `lan`; no full public or Tailscale address anywhere in the host log.
+- [ ] Relay choice from Europe: the log line `Relay latency: euc1 N ms, use1 N ms, ...` is present and the chosen home relay is euc1 (EU) unless another relay is clearly faster (more than max(15 ms, 15 %)). Report the line.
 - [ ] Open the guest's `latest.log`: same check — no code, token or IP in plain text.
 
 ## 3. PermaLAN + Hopline (both jars installed)
@@ -83,6 +96,8 @@ Sections 2 and 3 can be tested in parallel on different instances; section 4 nee
 - [ ] Check the log: exactly one Hopline instance initializes (no doubled `[Hopline` init blocks).
 - [ ] Open a permanent world: pause menu shows NO Hopline "Invite friends" button; PermaLAN's status button is present in its place.
 - [ ] In the permanent world: PermaLAN features work as in 1.2.1 — hosting to cloud, lease/handoff, backups, world settings, password, skins.
+- [ ] Permanent world created with 1.2.1: identities, passwords and skins saved in the cloud (`worlds/<cloudId>/identities.json`, `skins.json`) still apply — a non-premium guest keeps their inventory and skin, and their saved password still works (no new password prompt).
+- [ ] PermaLAN world settings "online mode" / passwords / skins toggles still take effect (now applied through Hopline).
 - [ ] Open a non-permanent world: Hopline "Invite friends" button IS shown.
 - [ ] Use "Invite friends" on the non-permanent world: world opens to LAN, invite works end to end, and PermaLAN does NOT show its "make this world permanent?" prompt.
 - [ ] Open the same non-permanent world with vanilla's "Open to LAN" button instead: PermaLAN DOES show its permanent-world prompt as before.
