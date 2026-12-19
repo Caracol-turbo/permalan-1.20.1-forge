@@ -105,6 +105,9 @@ dev.hopline.p2p.SignalStore.Blob
 dev.hopline.p2p.NtfySignal
 dev.hopline.p2p.NtfySignal.Subscriber
 dev.hopline.p2p.relay.RelayMap
+dev.hopline.p2p.relay.RelayMap.PickReason
+dev.hopline.p2p.relay.RelayMap.RelayPick
+dev.hopline.p2p.relay.RelayMap.lastPick
 dev.hopline.players.AuthContext
 dev.hopline.players.HoplineIdentity
 dev.hopline.players.IdentitiesFile

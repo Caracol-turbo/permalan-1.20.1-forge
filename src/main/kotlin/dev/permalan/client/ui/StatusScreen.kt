@@ -570,7 +570,20 @@ class StatusScreen(
                 "connecting" -> "permalan.status.p2p.relay.connecting" to COLOR_WARN
                 else -> "permalan.status.p2p.relay.retrying" to COLOR_WARN
             }
-            Component.translatable(stateKey, regionName).string to color
+            val base = Component.translatable(stateKey, regionName).string
+            val pick = dev.hopline.p2p.relay.RelayMap.lastPick
+            val text = if (pick != null && sameRelayHost(relay.first, pick.url)) {
+                val reasonKey = when (pick.reason) {
+                    dev.hopline.p2p.relay.RelayMap.PickReason.PREFERRED -> "permalan.status.p2p.relay.reason.preferred"
+                    dev.hopline.p2p.relay.RelayMap.PickReason.FASTEST -> "permalan.status.p2p.relay.reason.fastest"
+                    dev.hopline.p2p.relay.RelayMap.PickReason.NO_REPLY -> "permalan.status.p2p.relay.reason.no_reply"
+                }
+                val latency = pick.latencyMs?.let { " · $it ms" } ?: ""
+                "$base$latency — ${Component.translatable(reasonKey).string}"
+            } else {
+                base
+            }
+            text to color
         }
         drawer.item("permalan.status.label.relay", relayText, relayColor)
 
@@ -642,6 +655,12 @@ class StatusScreen(
             // The body scrolls, so every player stays reachable instead of being hidden below the fold.
             drawer.plainLine(playerLine(p), COLOR_VALUE)
         }
+    }
+
+    private fun sameRelayHost(a: String, b: String): Boolean {
+        val hostA = runCatching { java.net.URI(a).host }.getOrNull() ?: return false
+        val hostB = runCatching { java.net.URI(b).host }.getOrNull() ?: return false
+        return hostA == hostB
     }
 
     private fun formatTransportType(type: String): String = when (type) {
