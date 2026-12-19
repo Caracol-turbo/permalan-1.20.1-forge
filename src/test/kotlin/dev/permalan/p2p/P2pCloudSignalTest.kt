@@ -1,5 +1,10 @@
-package dev.hopline.p2p
+package dev.permalan.p2p
 
+import dev.hopline.p2p.ClientRequest
+import dev.hopline.p2p.Crypto
+import dev.hopline.p2p.NtfySignal
+import dev.hopline.p2p.P2pSignal
+import dev.hopline.p2p.SignalCandidate
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
