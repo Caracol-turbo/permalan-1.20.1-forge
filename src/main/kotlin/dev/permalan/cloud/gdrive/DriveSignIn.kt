@@ -92,7 +92,7 @@ class DriveSignIn(
                 random.nextInt(portRange.first, portRange.last + 1)
             }
             val server = try {
-                HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
+                HttpServer.create(InetSocketAddress(LOOPBACK_V4, port), 0)
             } catch (e: IOException) {
                 // Port in use, or reserved by the OS (Windows WinError 10013): try another one.
                 lastError = e
@@ -171,6 +171,10 @@ class DriveSignIn(
         const val CALLBACK_PATH = "/permalan/drive"
         const val POLL_MILLIS = 200L
         const val BIND_ATTEMPTS = 25
+
+        // Explicit IPv4: NeoForge sets preferIPv6Addresses=system, so getLoopbackAddress() can be ::1
+        // while the broker redirects to 127.0.0.1.
+        val LOOPBACK_V4: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
 
         const val SUCCESS_PAGE =
             "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>PermaLAN</title></head>" +
