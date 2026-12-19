@@ -37,6 +37,10 @@ class HandoffScreen(
     private var status: Component = Component.translatable("permalan.handoff.question")
     private var statusColor: Int = COLOR_NORMAL
 
+    /** Heading drawn above the status: the title, or a more precise one while checking/reconnecting. */
+    @Volatile
+    private var heading: Component = title
+
     @Volatile
     private var workerThread: Thread? = null
 
@@ -59,6 +63,7 @@ class HandoffScreen(
                     hostCheckStarted = true
                     val mc = Minecraft.getInstance()
                     status = Component.translatable("permalan.handoff.checking_host")
+                    heading = Component.translatable("permalan.handoff.title_lost")
                     val self = Holder(mc.user.profileId.toString(), activeJoin.selfName)
                     Thread({
                         try {
@@ -84,6 +89,7 @@ class HandoffScreen(
                                         startElection(rejoinImmediately = true)
                                     } else {
                                         status = Component.translatable("permalan.handoff.question")
+                                        heading = title
                                     }
                                 }
                             }
@@ -129,7 +135,7 @@ class HandoffScreen(
         val centerY = height / 2
         val lineHeight = font.lineHeight + 2
 
-        guiGraphics.drawCenteredString(font, title, centerX, maxOf(20, centerY - 46), COLOR_NORMAL)
+        guiGraphics.drawCenteredString(font, heading, centerX, maxOf(20, centerY - 46), COLOR_NORMAL)
         statusLabel.get(status, statusColor, MAX_TEXT_WIDTH) {
             MultiLineLabel.create(font, colored(status, statusColor), MAX_TEXT_WIDTH)
         }.drawCentered(guiGraphics, centerX, centerY - 18, lineHeight)
@@ -142,7 +148,13 @@ class HandoffScreen(
         val mc = Minecraft.getInstance()
         val myAttempt = ++attemptId
         phase = Phase.RUNNING
-        status = Component.translatable("permalan.handoff.waiting_release")
+        if (rejoinImmediately) {
+            status = Component.translatable("permalan.handoff.rejoining")
+            heading = Component.translatable("permalan.handoff.title_reconnecting")
+        } else {
+            status = Component.translatable("permalan.handoff.waiting_release")
+            heading = title
+        }
         statusColor = COLOR_NORMAL
         rebuildWidgets()
 
@@ -165,18 +177,22 @@ class HandoffScreen(
                     isCancelled = { isCancelled(myAttempt) },
                     onStatus = { st ->
                         val comp = when (st) {
-                            is HandoffStatus.WaitingRelease ->
+                            is HandoffStatus.WaitingRelease -> {
+                                heading = title
                                 if (!st.hostName.isNullOrBlank()) {
                                     Component.translatable("permalan.handoff.waiting_release_named", st.hostName)
                                 } else {
                                     Component.translatable("permalan.handoff.waiting_release")
                                 }
-                            is HandoffStatus.Rejoining ->
+                            }
+                            is HandoffStatus.Rejoining -> {
+                                heading = Component.translatable("permalan.handoff.title_reconnecting")
                                 if (!st.hostName.isNullOrBlank()) {
                                     Component.translatable("permalan.handoff.rejoining_named", st.hostName)
                                 } else {
                                     Component.translatable("permalan.handoff.rejoining")
                                 }
+                            }
                             is HandoffStatus.Collecting -> Component.translatable("permalan.handoff.collecting")
                             is HandoffStatus.YouHost -> Component.translatable("permalan.handoff.you_host")
                             is HandoffStatus.WaitingHost -> Component.translatable("permalan.handoff.waiting_host", st.hostName)
@@ -258,6 +274,7 @@ class HandoffScreen(
         mc.execute {
             if (phase == Phase.PROMPT && mc.currentScreen === this@HandoffScreen) {
                 status = Component.translatable("permalan.handoff.question")
+                heading = title
             }
         }
     }

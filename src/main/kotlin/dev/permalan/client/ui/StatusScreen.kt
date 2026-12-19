@@ -513,7 +513,7 @@ class StatusScreen(
             y += font.lineHeight + 2
         }
 
-        fun item(labelKey: String, value: String, valueColor: Int = COLOR_VALUE) {
+        fun item(labelKey: String, value: String, valueColor: Int = COLOR_VALUE, hover: String? = null) {
             val g = gg
             if (g != null) {
                 val label = Component.translatable(labelKey).append(": ")
@@ -521,8 +521,8 @@ class StatusScreen(
                 g.drawString(font, clipText(label.string, itemWidth), itemX, y, COLOR_LABEL, false)
                 val clipped = clipText(value, (itemWidth - labelW).coerceAtLeast(0))
                 g.drawString(font, clipped, itemX + labelW, y, valueColor, false)
-                if (clipped != value && isRowHovered()) {
-                    onClippedHover(value)
+                if ((clipped != value || hover != null) && isRowHovered()) {
+                    onClippedHover(hover ?: value)
                 }
             }
             y += lineHeight
@@ -582,6 +582,7 @@ class StatusScreen(
         drawer.item("permalan.status.label.notifications", Component.translatable(ntfyKey).string, ntfyColor)
 
         val relay = P2pDiagnostics.relay
+        var relayHover: String? = null
         val (relayText, relayColor) = if (relay == null) {
             Component.translatable("permalan.status.p2p.relay.off").string to COLOR_GRAY
         } else {
@@ -600,14 +601,19 @@ class StatusScreen(
                     dev.hopline.p2p.relay.RelayMap.PickReason.FASTEST -> "permalan.status.p2p.relay.reason.fastest"
                     dev.hopline.p2p.relay.RelayMap.PickReason.NO_REPLY -> "permalan.status.p2p.relay.reason.no_reply"
                 }
+                val reason = Component.translatable(reasonKey).string
                 val latency = pick.latencyMs?.let { " · $it ms" } ?: ""
-                "$base$latency — ${Component.translatable(reasonKey).string}"
+                relayHover = "$base$latency — $reason"
+                // Short on the row (it is narrow): connected shows only region and latency; the reason is
+                // spelled out when it is not the usual one, and always in the hover text.
+                val head = if (relay.second == "connected") regionName else base
+                if (pick.reason == dev.hopline.p2p.relay.RelayMap.PickReason.PREFERRED) "$head$latency" else "$head$latency — $reason"
             } else {
                 base
             }
             text to color
         }
-        drawer.item("permalan.status.label.relay", relayText, relayColor)
+        drawer.item("permalan.status.label.relay", relayText, relayColor, relayHover)
 
         val (natKey, natColor) = when (P2pDiagnostics.natMapping) {
             "consistent" -> "permalan.status.p2p.nat_consistent" to COLOR_GOOD

@@ -236,7 +236,11 @@ object HandoffElection {
         var nextStatus: LeaseStatus? = s.leaseManager.status()
         val releasingHolderName = (nextStatus as? LeaseStatus.Alive)
             ?.lease?.holder?.name?.trim()?.takeIf { it.isNotEmpty() }
-        s.onStatus(HandoffStatus.WaitingRelease(releasingHolderName))
+        // A guest that was only dropped goes straight to rejoining; no "finish saving" step.
+        s.onStatus(
+            if (s.rejoinImmediately) HandoffStatus.Rejoining(releasingHolderName)
+            else HandoffStatus.WaitingRelease(releasingHolderName),
+        )
         val releaseStartMs = System.currentTimeMillis()
         s.observedOldHolderId = oldHolderId
         var nextRejoinMs = releaseStartMs + (if (s.rejoinImmediately) 0L else rejoinFirstDelayMs)
