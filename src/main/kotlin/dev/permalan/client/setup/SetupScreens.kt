@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.permalan.client.ui.UiStyle
 import dev.permalan.client.ui.ellipsize
 import dev.hopline.compat.setShown
 import dev.hopline.compat.openLink
@@ -214,20 +215,11 @@ class ProviderScreen(
             cy = addConnectedSection(accounts, worldsByAccount, left, headers, widgetItems, cy)
         }
 
-        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y -> googleDriveOneClickCard(left, y) }
-        cy += ProviderCard.HEIGHT + 4
-
-        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y -> googleDriveCard(left, y) }
-        cy += ProviderCard.HEIGHT + 4
-
-        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y -> dropboxCard(left, y) }
-        cy += ProviderCard.HEIGHT + 4
-
-        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y -> s3Card(left, y) }
-        cy += ProviderCard.HEIGHT + 4
-
-        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y -> oneDriveCard(left, y) }
-        cy += ProviderCard.HEIGHT + 4
+        cy = addCard(widgetItems, cy) { y -> googleDriveOneClickCard(left, y) }
+        cy = addCard(widgetItems, cy) { y -> googleDriveCard(left, y) }
+        cy = addCard(widgetItems, cy) { y -> dropboxCard(left, y) }
+        cy = addCard(widgetItems, cy) { y -> s3Card(left, y) }
+        cy = addCard(widgetItems, cy) { y -> oneDriveCard(left, y) }
 
         layoutScroll(cy, headers)
         placeScrollItems(widgetItems)
@@ -245,6 +237,13 @@ class ProviderScreen(
         titleY = 12
         subtitleY = titleY + 12
         return subtitleHeight
+    }
+
+    /** Adds a provider card whose height depends on its texts at this width; returns the next offset. */
+    private fun addCard(widgetItems: MutableList<ScrollItem>, top: Int, build: (Int) -> ProviderCard): Int {
+        val cardHeight = build(0).getHeight()
+        widgetItems += Triple(top, cardHeight) { y -> build(y) }
+        return top + cardHeight + 4
     }
 
     /** "Connected" header, one reuse card per saved account, then the "new" header. Returns the next offset. */
@@ -310,7 +309,7 @@ class ProviderScreen(
             it.setTooltip(Tooltip.create(Component.translatable("permalan.setup.provider2.reuse_tooltip")))
         }
 
-    private fun googleDriveOneClickCard(left: Int, y: Int): AbstractButton =
+    private fun googleDriveOneClickCard(left: Int, y: Int): ProviderCard =
         ProviderCard(
             left,
             y,
@@ -324,7 +323,7 @@ class ProviderScreen(
             Minecraft.getInstance().show(GoogleDriveOneClickScreen(this, levelId, store))
         }
 
-    private fun googleDriveCard(left: Int, y: Int): AbstractButton =
+    private fun googleDriveCard(left: Int, y: Int): ProviderCard =
         ProviderCard(
             left,
             y,
@@ -338,7 +337,7 @@ class ProviderScreen(
             Minecraft.getInstance().show(GoogleSetupScreen(this, levelId, store))
         }
 
-    private fun dropboxCard(left: Int, y: Int): AbstractButton =
+    private fun dropboxCard(left: Int, y: Int): ProviderCard =
         ProviderCard(
             left,
             y,
@@ -352,7 +351,7 @@ class ProviderScreen(
             Minecraft.getInstance().show(DropboxSetupScreen(this, levelId, store))
         }
 
-    private fun s3Card(left: Int, y: Int): AbstractButton =
+    private fun s3Card(left: Int, y: Int): ProviderCard =
         ProviderCard(
             left,
             y,
@@ -367,7 +366,7 @@ class ProviderScreen(
         }
 
     /** Not available yet: shown disabled with a "coming soon" tooltip. */
-    private fun oneDriveCard(left: Int, y: Int): AbstractButton {
+    private fun oneDriveCard(left: Int, y: Int): ProviderCard {
         val oneDrive = ProviderCard(
             left,
             y,
@@ -439,6 +438,25 @@ class ProviderScreen(
             }
         }
         guiGraphics.disableScissor()
+        if (maxScroll > 0) drawScrollbar(guiGraphics, left)
+    }
+
+    /** Visible scrollbar beside the column, with ▲/▼ hints while more content is out of view. */
+    private fun drawScrollbar(guiGraphics: GuiGraphics, left: Int) {
+        val trackX = minOf(left + COLUMN_WIDTH + 4, width - 6)
+        val trackHeight = scrollBottom - scrollTop
+        if (trackHeight <= 0) return
+        guiGraphics.fill(trackX, scrollTop, trackX + 4, scrollBottom, 0x60000000)
+        val thumbHeight = maxOf(12, trackHeight * viewHeight / contentHeight).coerceAtMost(trackHeight)
+        val thumbY = scrollTop + (trackHeight - thumbHeight) * scrollOffset / maxScroll
+        guiGraphics.fill(trackX, thumbY, trackX + 4, thumbY + thumbHeight, 0xFFC0C0C0.toInt())
+        val arrowX = minOf(trackX - 1, width - 8)
+        if (scrollOffset < maxScroll) {
+            guiGraphics.drawString(font, "▼", arrowX, scrollBottom - font.lineHeight, UiStyle.CAPTION, true)
+        }
+        if (scrollOffset > 0) {
+            guiGraphics.drawString(font, "▲", arrowX, scrollTop, UiStyle.CAPTION, true)
+        }
     }
 
     override fun onClose() {
