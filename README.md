@@ -10,7 +10,7 @@
 
 ### 🎬 Video tutorial (in Spanish, by Keizerr)
 
-<p align="center"><a href="https://youtu.be/TnOmbSLe_LA"><img src="https://img.youtube.com/vi/TnOmbSLe_LA/maxresdefault.jpg" width="560" alt="PermaLAN video tutorial"></a></p>
+<p align="center"><a href="https://youtu.be/aA5oSoUKj8o"><img src="https://img.youtube.com/vi/aA5oSoUKj8o/maxresdefault.jpg" width="560" alt="PermaLAN video tutorial"></a></p>
 
 ## Why
 

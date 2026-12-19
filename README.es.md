@@ -10,7 +10,7 @@
 
 ### 🎬 Vídeo tutorial (por Keizerr)
 
-<p align="center"><a href="https://youtu.be/TnOmbSLe_LA"><img src="https://img.youtube.com/vi/TnOmbSLe_LA/maxresdefault.jpg" width="560" alt="Vídeo tutorial de PermaLAN"></a></p>
+<p align="center"><a href="https://youtu.be/aA5oSoUKj8o"><img src="https://img.youtube.com/vi/aA5oSoUKj8o/maxresdefault.jpg" width="560" alt="Vídeo tutorial de PermaLAN"></a></p>
 
 ## Por qué
 
