@@ -1,14 +1,14 @@
 package dev.permalan.client
 
-import dev.permalan.compat.playerListOrNull
-import dev.permalan.compat.chatMessage
-import dev.permalan.compat.overlayMessage
-import dev.permalan.compat.leaveWorld
-import dev.permalan.compat.isOwner
-import dev.permalan.compat.copyClick
-import dev.permalan.compat.showTextHover
-import dev.permalan.compat.show
-import dev.permalan.compat.mcVersionName
+import dev.hopline.compat.playerListOrNull
+import dev.hopline.compat.chatMessage
+import dev.hopline.compat.overlayMessage
+import dev.hopline.compat.leaveWorld
+import dev.hopline.compat.isOwner
+import dev.hopline.compat.copyClick
+import dev.hopline.compat.showTextHover
+import dev.hopline.compat.show
+import dev.hopline.compat.mcVersionName
 import dev.permalan.PermaLan
 import dev.permalan.client.ui.CloudIndicator
 import dev.permalan.client.ui.DriveBrokerDownScreen

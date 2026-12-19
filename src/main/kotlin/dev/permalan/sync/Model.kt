@@ -1,7 +1,7 @@
 package dev.permalan.sync
 
 import com.google.gson.Gson
-import dev.permalan.util.Json
+import dev.hopline.util.Json
 
 /** Highest manifest `formatVersion` this build can materialize (2 = ItemRef.enc/contentHash). */
 const val SUPPORTED_FORMAT_VERSION = 2

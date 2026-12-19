@@ -7,8 +7,8 @@ import dev.permalan.client.setup.GoogleSetupScreen
 import dev.permalan.client.setup.S3SetupScreen
 import dev.permalan.cloud.StripedBackend
 import dev.permalan.cloud.VolumeSpec
-import dev.permalan.compat.currentScreen
-import dev.permalan.compat.show
+import dev.hopline.compat.currentScreen
+import dev.hopline.compat.show
 import dev.permalan.config.CloudAccount
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics

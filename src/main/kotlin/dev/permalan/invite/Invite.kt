@@ -1,7 +1,7 @@
 package dev.permalan.invite
 
 import com.google.gson.Gson
-import dev.permalan.util.Json
+import dev.hopline.util.Json
 import java.util.Base64
 import java.util.UUID
 

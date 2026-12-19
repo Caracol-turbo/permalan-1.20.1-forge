@@ -1,6 +1,6 @@
 package dev.permalan.client.ui
 
-import dev.permalan.compat.currentScreen
+import dev.hopline.compat.currentScreen
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend

@@ -1,9 +1,9 @@
 package dev.permalan.client.ui
 
-import dev.permalan.compat.show
-import dev.permalan.compat.scrollY
-import dev.permalan.compat.colored
-import dev.permalan.compat.drawCentered
+import dev.hopline.compat.show
+import dev.hopline.compat.scrollY
+import dev.hopline.compat.colored
+import dev.hopline.compat.drawCentered
 import dev.hopline.players.HoplineIdentity
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics

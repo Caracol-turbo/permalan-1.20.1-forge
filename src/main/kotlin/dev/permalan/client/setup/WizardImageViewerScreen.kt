@@ -1,8 +1,8 @@
 package dev.permalan.client.setup
 
 import dev.permalan.client.ui.UiStyle
-import dev.permalan.compat.show
-import dev.permalan.compat.blitTexture
+import dev.hopline.compat.show
+import dev.hopline.compat.blitTexture
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button

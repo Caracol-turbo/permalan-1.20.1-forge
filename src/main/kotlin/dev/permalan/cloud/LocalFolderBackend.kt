@@ -1,6 +1,6 @@
 package dev.permalan.cloud
 
-import dev.permalan.util.Hashing
+import dev.hopline.util.Hashing
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.AtomicMoveNotSupportedException

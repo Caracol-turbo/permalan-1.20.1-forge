@@ -2,6 +2,9 @@ package dev.permalan.util
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import dev.hopline.util.arr
+import dev.hopline.util.obj
+import dev.hopline.util.str
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

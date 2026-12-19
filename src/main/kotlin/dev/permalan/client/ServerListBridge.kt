@@ -1,9 +1,9 @@
 package dev.permalan.client
 
-import dev.permalan.compat.show
-import dev.permalan.compat.mcVersionName
-import dev.permalan.compat.mcProtocolVersion
-import dev.permalan.compat.toastSink
+import dev.hopline.compat.show
+import dev.hopline.compat.mcVersionName
+import dev.hopline.compat.mcProtocolVersion
+import dev.hopline.compat.toastSink
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageBackend
@@ -47,7 +47,7 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
         if (invite == null) {
             SystemToast.add(
                 Minecraft.getInstance().toastSink,
-                dev.permalan.compat.TOAST_PERIODIC,
+                dev.hopline.compat.TOAST_PERIODIC,
                 Component.translatable("permalan.serverlist.invalid_title"),
                 Component.translatable("permalan.serverlist.invalid"),
             )
@@ -181,7 +181,7 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
                             data.setIconBytes(null)
                         }
                     } else {
-                        val valid = finalIconBytes?.let { dev.permalan.compat.validServerIcon(it) }
+                        val valid = finalIconBytes?.let { dev.hopline.compat.validServerIcon(it) }
                         if (valid != null && !valid.contentEquals(data.iconBytes)) {
                             data.setIconBytes(valid)
                         }
@@ -190,7 +190,7 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
                 data.version = Component.literal(mcVersionName())
                 data.protocol = mcProtocolVersion()
                 data.ping = 0L
-                dev.permalan.compat.markPinged(data)
+                dev.hopline.compat.markPinged(data)
                 onCompleted?.run()
             }
         }
@@ -229,7 +229,7 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
             if (cloudId in present) continue
             val name = dev.permalan.client.setup.prettyWorldName(levelId)
             val invite = store.inviteFor(levelId, name) ?: continue
-            list.add(dev.permalan.compat.otherServerData(name, InviteCodec.encode(invite)), false)
+            list.add(dev.hopline.compat.otherServerData(name, InviteCodec.encode(invite)), false)
             present.add(cloudId)
             added++
         }

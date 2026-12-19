@@ -1,8 +1,8 @@
 package dev.permalan.client.setup
 
 import dev.permalan.client.ui.UiStyle
-import dev.permalan.compat.openLink
-import dev.permalan.compat.textFormatter
+import dev.hopline.compat.openLink
+import dev.hopline.compat.textFormatter
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.s3.S3Backend

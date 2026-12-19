@@ -1,7 +1,7 @@
 package dev.permalan.cloud.s3
 
-import dev.permalan.util.Hashing
-import dev.permalan.util.toHex
+import dev.hopline.util.Hashing
+import dev.hopline.util.toHex
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.nio.charset.StandardCharsets

@@ -7,7 +7,7 @@ import dev.permalan.cloud.StorageBackend
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseStatus
-import dev.permalan.util.Json
+import dev.hopline.util.Json
 import dev.permalan.world.WorldSettings
 import dev.permalan.world.WorldSettingsStore
 import java.security.SecureRandom

@@ -1,7 +1,7 @@
 package dev.permalan.cloud
 
 import com.google.gson.JsonParseException
-import dev.permalan.util.Json
+import dev.hopline.util.Json
 
 /**
  * One extra cloud ("volume") that holds part of a world's packs to add its free space.

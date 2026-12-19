@@ -2,9 +2,9 @@ package dev.permalan.client
 
 import dev.permalan.client.ui.UiStyle
 import dev.permalan.client.ui.CachedLabel
-import dev.permalan.compat.show
-import dev.permalan.compat.colored
-import dev.permalan.compat.drawCentered
+import dev.hopline.compat.show
+import dev.hopline.compat.colored
+import dev.hopline.compat.drawCentered
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
 import dev.permalan.join.HandoffElection

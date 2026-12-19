@@ -3,7 +3,7 @@ package dev.permalan.world
 import dev.permalan.PermaLan
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.util.AtomicFiles
-import dev.permalan.util.Hashing
+import dev.hopline.util.Hashing
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style

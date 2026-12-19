@@ -1,7 +1,7 @@
 package dev.permalan.client
 
-import dev.permalan.compat.hostServer
-import dev.permalan.compat.isOwner
+import dev.hopline.compat.hostServer
+import dev.hopline.compat.isOwner
 import dev.permalan.PermaLan
 import dev.permalan.join.WorldInfoPayload
 import net.minecraft.client.Minecraft
@@ -23,7 +23,7 @@ object GuestLink {
         val cloudId = HostController.settingsContext().cloudId ?: return
         val worldName = server.worldData.levelName.ifBlank { cloudId }
         val info = WorldInfoPayload(cloudId, worldName)
-        dev.permalan.compat.sendCustomPayload(player, WorldInfoPayload.ID, info, info::write)
+        dev.hopline.compat.sendCustomPayload(player, WorldInfoPayload.ID, info, info::write)
     }
 
     /** Guest side: register the session as a PermaLAN guest if it was not already. */

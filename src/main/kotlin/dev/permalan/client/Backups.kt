@@ -1,6 +1,6 @@
 package dev.permalan.client
 
-import dev.permalan.compat.show
+import dev.hopline.compat.show
 import dev.permalan.PermaLan
 import dev.permalan.backup.BackupStore
 import dev.permalan.client.ui.BackupsScreen

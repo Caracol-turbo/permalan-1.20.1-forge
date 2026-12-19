@@ -2,7 +2,7 @@ package dev.permalan.cloud
 
 import com.google.gson.JsonParseException
 import dev.permalan.PermaLan
-import dev.permalan.util.Json
+import dev.hopline.util.Json
 import java.io.IOException
 import java.nio.file.Files
 

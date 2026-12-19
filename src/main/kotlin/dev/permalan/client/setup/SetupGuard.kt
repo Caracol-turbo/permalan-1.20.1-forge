@@ -1,6 +1,6 @@
 package dev.permalan.client.setup
 
-import dev.permalan.compat.currentScreen
+import dev.hopline.compat.currentScreen
 import dev.permalan.PermaLan
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen

@@ -23,11 +23,11 @@ stonecutter parameters {
         string(current.parsed >= "26.4") {
             replace(
                 "mouseX: Int, mouseY: Int, partialTick: Float) {",
-                ") { val mouseX = dev.permalan.compat.guiMouseX(); val mouseY = dev.permalan.compat.guiMouseY(); val partialTick = 1f; /*pl-render*/",
+                ") { val mouseX = dev.hopline.compat.guiMouseX(); val mouseY = dev.hopline.compat.guiMouseY(); val partialTick = 1f; /*pl-render*/",
             )
             replace(
                 "mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) {",
-                "hovering: Boolean) { val mouseX = dev.permalan.compat.guiMouseX(); val mouseY = dev.permalan.compat.guiMouseY(); val partialTick = 1f; /*pl-entry*/",
+                "hovering: Boolean) { val mouseX = dev.hopline.compat.guiMouseX(); val mouseY = dev.hopline.compat.guiMouseY(); val partialTick = 1f; /*pl-entry*/",
             )
             // 26.4 server commands only accept Minecraft's own argument wrappers
             replace(

@@ -1,7 +1,7 @@
 package dev.permalan.client.ui
 
-import dev.permalan.compat.show
-import dev.permalan.compat.drawCentered
+import dev.hopline.compat.show
+import dev.hopline.compat.drawCentered
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button

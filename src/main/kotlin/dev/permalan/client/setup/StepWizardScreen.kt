@@ -1,12 +1,12 @@
 package dev.permalan.client.setup
 
 import dev.permalan.client.ui.UiStyle
-import dev.permalan.compat.show
-import dev.permalan.compat.colored
-import dev.permalan.compat.drawCentered
-import dev.permalan.compat.drawLeft
-import dev.permalan.compat.tooltip
-import dev.permalan.compat.blitTexture
+import dev.hopline.compat.show
+import dev.hopline.compat.colored
+import dev.hopline.compat.drawCentered
+import dev.hopline.compat.drawLeft
+import dev.hopline.compat.tooltip
+import dev.hopline.compat.blitTexture
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button

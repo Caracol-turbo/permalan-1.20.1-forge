@@ -1,7 +1,7 @@
 package dev.permalan.lease
 
 import com.google.gson.Gson
-import dev.permalan.util.Json
+import dev.hopline.util.Json
 
 data class Holder(val id: String, val name: String)
 

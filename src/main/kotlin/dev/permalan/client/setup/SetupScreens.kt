@@ -1,13 +1,13 @@
 package dev.permalan.client.setup
 
 import dev.permalan.client.ui.ellipsize
-import dev.permalan.compat.setShown
-import dev.permalan.compat.openLink
-import dev.permalan.compat.chatMessage
-import dev.permalan.compat.show
-import dev.permalan.compat.colored
-import dev.permalan.compat.drawCentered
-import dev.permalan.compat.drawLeft
+import dev.hopline.compat.setShown
+import dev.hopline.compat.openLink
+import dev.hopline.compat.chatMessage
+import dev.hopline.compat.show
+import dev.hopline.compat.colored
+import dev.hopline.compat.drawCentered
+import dev.hopline.compat.drawLeft
 import dev.permalan.client.HostController
 import dev.permalan.config.CloudAccount
 import dev.permalan.config.PermaLanStore
@@ -51,7 +51,7 @@ fun finish(levelId: String) {
         // (PermaLanClient.onLanOpened) records the port and starts hosting with transports/P2P.
         // Starting the session without a LAN port would publish a lease with no way to join.
         try {
-            dev.permalan.compat.publishLan(server, server.defaultGameType, false, net.minecraft.util.HttpUtil.getAvailablePort())
+            dev.hopline.compat.publishLan(server, server.defaultGameType, false, net.minecraft.util.HttpUtil.getAvailablePort())
         } catch (e: Exception) {
             dev.permalan.PermaLan.LOG.warn("Failed to open world '{}' to LAN after setup: {}", levelId, e.message)
             HostController.startFor(server, levelId)
@@ -485,7 +485,7 @@ class DropboxSetupScreen(
         Minecraft.getInstance().options.languageCode.lowercase(Locale.ROOT).startsWith("es")
 
     private fun dropboxImage(name: String, width: Int, height: Int, enHeight: Int = height): WizardImage = WizardImage(
-        texture = dev.permalan.compat.resourceId(
+        texture = dev.hopline.compat.resourceId(
             "permalan",
             if (spanishShots) "textures/gui/dropbox/$name.png" else "textures/gui/dropbox/en/$name.png",
         ),

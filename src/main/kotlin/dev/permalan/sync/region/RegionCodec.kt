@@ -1,6 +1,6 @@
 package dev.permalan.sync.region
 
-import dev.permalan.util.toHex
+import dev.hopline.util.toHex
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files

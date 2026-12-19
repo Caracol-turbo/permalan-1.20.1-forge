@@ -11,11 +11,11 @@ import dev.permalan.cloud.Quota
 import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.Versioned
-import dev.permalan.util.arr
+import dev.hopline.util.arr
 import dev.permalan.util.bool
 import dev.permalan.util.long
-import dev.permalan.util.obj
-import dev.permalan.util.str
+import dev.hopline.util.obj
+import dev.hopline.util.str
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.URI

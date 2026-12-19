@@ -1,7 +1,7 @@
 package dev.permalan.client.ui
 
-import dev.permalan.compat.show
-import dev.permalan.compat.copiedText
+import dev.hopline.compat.show
+import dev.hopline.compat.copiedText
 import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
 import dev.permalan.client.StatusSnapshot

@@ -1,7 +1,7 @@
 package dev.permalan
 
 import dev.hopline.HookRegistration
-import dev.permalan.util.Hashing
+import dev.hopline.util.Hashing
 import org.slf4j.LoggerFactory
 import java.util.function.Supplier
 

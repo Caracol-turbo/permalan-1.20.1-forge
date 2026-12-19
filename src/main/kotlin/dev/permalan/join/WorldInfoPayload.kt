@@ -26,7 +26,7 @@ data class WorldInfoPayload(val cloudId: String, val worldName: String)
 
     companion object {
         @JvmField
-        val ID = dev.permalan.compat.resourceId("permalan", "world_info")
+        val ID = dev.hopline.compat.resourceId("permalan", "world_info")
 
         @JvmStatic
         fun read(buf: FriendlyByteBuf) = WorldInfoPayload(buf.readUtf(), buf.readUtf())

@@ -5,7 +5,7 @@ import dev.hopline.skins.SkinSettings
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.util.AtomicFiles
-import dev.permalan.util.Json
+import dev.hopline.util.Json
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale

@@ -7,7 +7,7 @@ import dev.permalan.cloud.gdrive.DriveFailure
 import dev.permalan.cloud.gdrive.DriveProblems
 import dev.permalan.cloud.gdrive.DriveSignIn
 import dev.permalan.cloud.gdrive.DriveTokenSource
-import dev.permalan.compat.show
+import dev.hopline.compat.show
 import dev.permalan.config.CloudAccount
 import dev.permalan.config.PermaLanStore
 import net.minecraft.client.Minecraft
@@ -78,7 +78,7 @@ class GoogleDriveOneClickScreen(
 
         Thread({
             try {
-                val tokens = DriveSignIn(openBrowser = { url -> dev.permalan.compat.openLink(url) })
+                val tokens = DriveSignIn(openBrowser = { url -> dev.hopline.compat.openLink(url) })
                     .run(isCancelled = { cancelled })
                 val refreshToken = tokens.refreshToken
                     ?: throw DriveAuthException(DriveFailure.OTHER, "bad_response")

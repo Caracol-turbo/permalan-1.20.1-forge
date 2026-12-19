@@ -2,8 +2,8 @@ package dev.permalan.client.ui
 
 import dev.permalan.client.PermaLanClient
 import dev.permalan.cloud.gdrive.DriveBroker
-import dev.permalan.compat.drawCentered
-import dev.permalan.compat.show
+import dev.hopline.compat.drawCentered
+import dev.hopline.compat.show
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button

@@ -1,8 +1,8 @@
 package dev.permalan.client.ui
 
-import dev.permalan.compat.openFolder
-import dev.permalan.compat.show
-import dev.permalan.compat.scrollY
+import dev.hopline.compat.openFolder
+import dev.hopline.compat.show
+import dev.hopline.compat.scrollY
 import dev.permalan.PermaLan
 import dev.permalan.backup.BackupEntry
 import dev.permalan.backup.BackupKind

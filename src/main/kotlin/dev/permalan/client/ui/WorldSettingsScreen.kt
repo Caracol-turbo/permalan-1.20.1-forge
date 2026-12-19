@@ -1,15 +1,15 @@
 package dev.permalan.client.ui
 
-import dev.permalan.compat.buildTabBar
-import dev.permalan.compat.currentScreen
-import dev.permalan.compat.show
-import dev.permalan.compat.drawCentered
-import dev.permalan.compat.pushPose
-import dev.permalan.compat.popPose
-import dev.permalan.compat.translate
-import dev.permalan.compat.blitTexture
-import dev.permalan.compat.colored
-import dev.permalan.compat.cycleBuilder
+import dev.hopline.compat.buildTabBar
+import dev.hopline.compat.currentScreen
+import dev.hopline.compat.show
+import dev.hopline.compat.drawCentered
+import dev.hopline.compat.pushPose
+import dev.hopline.compat.popPose
+import dev.hopline.compat.translate
+import dev.hopline.compat.blitTexture
+import dev.hopline.compat.colored
+import dev.hopline.compat.cycleBuilder
 import com.mojang.blaze3d.platform.NativeImage
 import dev.permalan.PermaLan
 import dev.permalan.cloud.StorageBackend
@@ -208,7 +208,7 @@ class WorldSettingsScreen(
         if (status != null) {
             val labelWidth = columnWidth()
             statusLabel.get(status, statusColor, labelWidth) {
-                dev.permalan.compat.multiLineLabel(font, labelWidth, 2, colored(status, statusColor))
+                dev.hopline.compat.multiLineLabel(font, labelWidth, 2, colored(status, statusColor))
             }.drawCentered(guiGraphics, centerX, height - FOOTER_HEIGHT + 1, LINE_HEIGHT)
         }
     }
@@ -304,7 +304,7 @@ class WorldSettingsScreen(
         val warning = DrawWidget(columnWidth, WARNING_HEIGHT) { g, x, y, w, _ ->
             if (!draft.onlineMode) {
                 warningLabel.get(onlineModeWarning, COLOR_WARN, w) {
-                    dev.permalan.compat.multiLineLabel(font, w, 2, colored(onlineModeWarning, COLOR_WARN))
+                    dev.hopline.compat.multiLineLabel(font, w, 2, colored(onlineModeWarning, COLOR_WARN))
                 }.drawCentered(g, x + w / 2, y, LINE_HEIGHT)
             }
         }

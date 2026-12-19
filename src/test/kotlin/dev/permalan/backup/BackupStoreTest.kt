@@ -1,7 +1,7 @@
 package dev.permalan.backup
 
-import dev.permalan.compat.compoundOrEmpty
-import dev.permalan.compat.stringOr
+import dev.hopline.compat.compoundOrEmpty
+import dev.hopline.compat.stringOr
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -42,11 +42,11 @@ class BackupStoreTest {
         val data = CompoundTag()
         data.putString("LevelName", levelName)
         root.put("Data", data)
-        dev.permalan.compat.writeNbtFile(root, worldDir.resolve("level.dat"))
+        dev.hopline.compat.writeNbtFile(root, worldDir.resolve("level.dat"))
     }
 
     private fun readLevelName(worldDir: Path): String {
-        val root = dev.permalan.compat.readNbtFile(worldDir.resolve("level.dat"))
+        val root = dev.hopline.compat.readNbtFile(worldDir.resolve("level.dat"))
         return root.compoundOrEmpty("Data").stringOr("LevelName", "")
     }
 

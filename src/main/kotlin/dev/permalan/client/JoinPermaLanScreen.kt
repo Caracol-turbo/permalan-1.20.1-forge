@@ -1,13 +1,13 @@
 package dev.permalan.client
 
-import dev.permalan.compat.openLocalWorld
+import dev.hopline.compat.openLocalWorld
 import dev.permalan.client.ui.UiStyle
 import dev.permalan.client.ui.DriveBrokerDownScreen
-import dev.permalan.compat.setShown
-import dev.permalan.compat.show
-import dev.permalan.compat.colored
-import dev.permalan.compat.drawCentered
-import dev.permalan.compat.textFormatter
+import dev.hopline.compat.setShown
+import dev.hopline.compat.show
+import dev.hopline.compat.colored
+import dev.hopline.compat.drawCentered
+import dev.hopline.compat.textFormatter
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
 import dev.permalan.cloud.gdrive.DriveFailure
@@ -449,11 +449,11 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         }
         val mc = Minecraft.getInstance()
         val addr = ServerAddress.parseString(input)
-        dev.permalan.compat.connectToServer(
+        dev.hopline.compat.connectToServer(
             parent ?: this,
             mc,
             addr,
-            dev.permalan.compat.otherServerData("PermaLAN", input),
+            dev.hopline.compat.otherServerData("PermaLAN", input),
         )
     }
 

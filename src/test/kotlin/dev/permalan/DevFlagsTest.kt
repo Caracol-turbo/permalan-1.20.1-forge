@@ -32,21 +32,21 @@ class DevFlagsTest {
     @Test
     fun `typeList is null when the property is unset`() {
         withProperty(null) {
-            assertNull(DevFlags.typeList(prop))
+            assertNull(dev.hopline.DevFlags.typeList(prop))
         }
     }
 
     @Test
     fun `typeList trims and drops empty entries`() {
         withProperty(" upnp , p2p ,,") {
-            assertEquals(setOf("upnp", "p2p"), DevFlags.typeList(prop))
+            assertEquals(setOf("upnp", "p2p"), dev.hopline.DevFlags.typeList(prop))
         }
     }
 
     @Test
     fun `typeList is null when the property is empty`() {
         withProperty("") {
-            assertNull(DevFlags.typeList(prop))
+            assertNull(dev.hopline.DevFlags.typeList(prop))
         }
     }
 

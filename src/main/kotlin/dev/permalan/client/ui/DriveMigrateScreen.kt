@@ -2,10 +2,10 @@ package dev.permalan.client.ui
 
 import dev.permalan.client.PermaLanClient
 import dev.permalan.client.setup.GoogleSetupScreen
-import dev.permalan.compat.colored
-import dev.permalan.compat.drawCentered
-import dev.permalan.compat.drawLeft
-import dev.permalan.compat.show
+import dev.hopline.compat.colored
+import dev.hopline.compat.drawCentered
+import dev.hopline.compat.drawLeft
+import dev.hopline.compat.show
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button

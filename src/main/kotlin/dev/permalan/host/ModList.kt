@@ -1,7 +1,7 @@
 package dev.permalan.host
 
 import com.google.gson.Gson
-import dev.permalan.util.Json
+import dev.hopline.util.Json
 
 data class ModChange(val id: String, val cloudVersion: String, val localVersion: String)
 

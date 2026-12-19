@@ -1,7 +1,7 @@
 package dev.permalan.client.setup
 
 import dev.permalan.client.ui.UiStyle
-import dev.permalan.compat.openLink
+import dev.hopline.compat.openLink
 import com.google.gson.JsonParser
 import dev.permalan.cloud.gscript.GoogleScriptBackend
 import dev.permalan.config.PermaLanStore
@@ -103,7 +103,7 @@ class GoogleSetupScreen(
     private fun googleImage(name: String, width: Int, height: Int): WizardImage {
         val es = if (spanishShots) SPANISH_SIZES[name] else null
         return WizardImage(
-            texture = dev.permalan.compat.resourceId(
+            texture = dev.hopline.compat.resourceId(
                 "permalan",
                 if (es != null) "textures/gui/google/es/$name.png" else "textures/gui/google/$name.png",
             ),

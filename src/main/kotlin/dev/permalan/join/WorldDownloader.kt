@@ -1,7 +1,7 @@
 package dev.permalan.join
 
-import dev.permalan.compat.compoundOrEmpty
-import dev.permalan.compat.stringOr
+import dev.hopline.compat.compoundOrEmpty
+import dev.hopline.compat.stringOr
 import dev.permalan.PermaLan
 import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
@@ -12,7 +12,7 @@ import dev.permalan.sync.ManifestJson
 import dev.permalan.sync.PackCache
 import dev.permalan.sync.WorldMaterializer
 import dev.permalan.util.AtomicFiles
-import dev.permalan.util.Json
+import dev.hopline.util.Json
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -246,13 +246,13 @@ class WorldDownloader(
         try {
             val levelDat = oldDir.resolve("level.dat")
             if (!Files.isRegularFile(levelDat)) return
-            val root = dev.permalan.compat.readNbtFile(levelDat)
+            val root = dev.hopline.compat.readNbtFile(levelDat)
             val data = root.compoundOrEmpty("Data")
             val name = data.stringOr("LevelName", "")
             if (!name.endsWith(" (copia anterior)")) {
                 data.putString("LevelName", "$name (copia anterior)")
                 root.put("Data", data)
-                dev.permalan.compat.writeNbtFile(root, levelDat)
+                dev.hopline.compat.writeNbtFile(root, levelDat)
             }
         } catch (e: Throwable) {
             PermaLan.LOG.warn("Could not rename backup world display name: {}", e.toString())

@@ -1,11 +1,11 @@
 package dev.permalan.client
 
-import dev.permalan.compat.openLocalWorld
-import dev.permalan.compat.chatMessage
-import dev.permalan.compat.currentScreen
-import dev.permalan.compat.show
-import dev.permalan.compat.openFileClick
-import dev.permalan.compat.mcVersionName
+import dev.hopline.compat.openLocalWorld
+import dev.hopline.compat.chatMessage
+import dev.hopline.compat.currentScreen
+import dev.hopline.compat.show
+import dev.hopline.compat.openFileClick
+import dev.hopline.compat.mcVersionName
 import dev.permalan.PermaLan
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.config.PermaLanStore
@@ -22,7 +22,7 @@ import dev.permalan.client.ui.ModMismatchScreen
 import dev.permalan.client.ui.RemoveModsConfirmScreen
 import dev.permalan.join.WorldBackup
 import dev.permalan.join.UnsyncedGuard
-import dev.permalan.util.Json
+import dev.hopline.util.Json
 import net.minecraft.network.chat.ClickEvent
 import dev.hopline.p2p.P2pClient
 import dev.permalan.sync.UnsupportedWorldFormatException
@@ -104,7 +104,7 @@ object JoinFlow {
                 startGuestConnect(
                     mc = mc,
                     parentScreen = parentScreen,
-                    addr = dev.permalan.compat.serverAddress(route.host, route.port),
+                    addr = dev.hopline.compat.serverAddress(route.host, route.port),
                     worldName = worldName,
                     cloudId = cloudId,
                     accountId = accountId,
@@ -115,7 +115,7 @@ object JoinFlow {
                 return true
             }
             val localPort = route.port
-            val addr = dev.permalan.compat.serverAddress("127.0.0.1", localPort)
+            val addr = dev.hopline.compat.serverAddress("127.0.0.1", localPort)
             val serverLabel = worldName.ifBlank { "PermaLAN" }
             mc.execute {
                 if (isCancelled()) {
@@ -132,11 +132,11 @@ object JoinFlow {
                     role = ActiveJoin.ROLE_GUEST,
                     hostId = hostId,
                 )
-                dev.permalan.compat.connectToServer(
+                dev.hopline.compat.connectToServer(
                     parentScreen ?: net.minecraft.client.gui.screens.TitleScreen(),
                     mc,
                     addr,
-                    dev.permalan.compat.otherServerData(serverLabel, "127.0.0.1:$localPort"),
+                    dev.hopline.compat.otherServerData(serverLabel, "127.0.0.1:$localPort"),
                 )
             }
             return true
@@ -717,11 +717,11 @@ object JoinFlow {
                 role = ActiveJoin.ROLE_GUEST,
                 hostId = hostId,
             )
-            dev.permalan.compat.connectToServer(
+            dev.hopline.compat.connectToServer(
                 parentScreen ?: net.minecraft.client.gui.screens.TitleScreen(),
                 mc,
                 addr,
-                dev.permalan.compat.otherServerData(serverLabel, "${addr.host}:${addr.port}"),
+                dev.hopline.compat.otherServerData(serverLabel, "${addr.host}:${addr.port}"),
             )
         }
     }

@@ -10,7 +10,7 @@ import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.Versioned
 import dev.permalan.util.boolLenient
 import dev.permalan.util.longLenient
-import dev.permalan.util.obj
+import dev.hopline.util.obj
 import dev.permalan.util.strLenient
 import java.io.IOException
 import java.io.RandomAccessFile

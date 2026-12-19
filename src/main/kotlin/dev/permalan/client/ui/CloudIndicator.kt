@@ -1,9 +1,9 @@
 package dev.permalan.client.ui
 
-import dev.permalan.compat.currentScreen
-import dev.permalan.compat.hudHidden
-import dev.permalan.compat.overlayMessage
-import dev.permalan.compat.toastSink
+import dev.hopline.compat.currentScreen
+import dev.hopline.compat.hudHidden
+import dev.hopline.compat.overlayMessage
+import dev.hopline.compat.toastSink
 import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
 import net.minecraft.client.Minecraft
@@ -70,7 +70,7 @@ object CloudIndicator {
                 // The world is already closed (final upload): a toast in the menus.
                 net.minecraft.client.gui.components.toasts.SystemToast.add(
                     mc.toastSink,
-                    dev.permalan.compat.TOAST_PERIODIC,
+                    dev.hopline.compat.TOAST_PERIODIC,
                     Component.translatable("permalan.indicator.failed_toast_title"),
                     Component.translatable("permalan.indicator.failed_toast"),
                 )

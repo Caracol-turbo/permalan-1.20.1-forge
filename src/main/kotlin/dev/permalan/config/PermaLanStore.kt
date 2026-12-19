@@ -4,8 +4,8 @@ import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
 import dev.permalan.invite.Invite
 import dev.permalan.util.AtomicFiles
-import dev.permalan.util.Hashing
-import dev.permalan.util.toHex
+import dev.hopline.util.Hashing
+import dev.hopline.util.toHex
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path

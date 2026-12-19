@@ -1,6 +1,6 @@
 package dev.permalan.sync
 
-import dev.permalan.util.Hashing
+import dev.hopline.util.Hashing
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.Path

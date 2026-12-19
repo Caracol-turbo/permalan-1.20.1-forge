@@ -1,10 +1,10 @@
 package dev.permalan.client
 
-import dev.permalan.compat.publishLan
-import dev.permalan.compat.chatMessage
-import dev.permalan.compat.currentScreen
-import dev.permalan.compat.show
-import dev.permalan.compat.leaveWorld
+import dev.hopline.compat.publishLan
+import dev.hopline.compat.chatMessage
+import dev.hopline.compat.currentScreen
+import dev.hopline.compat.show
+import dev.hopline.compat.leaveWorld
 import dev.permalan.PermaLan
 import dev.permalan.client.setup.SetupIntroScreen
 import dev.permalan.client.ui.StatusScreen
@@ -15,7 +15,7 @@ import net.minecraft.core.UUIDUtil
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ConfirmScreen
 import net.minecraft.client.gui.screens.DisconnectedScreen
-import dev.permalan.compat.MessageScreen
+import dev.hopline.compat.MessageScreen
 import net.minecraft.client.gui.screens.TitleScreen
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
 import net.minecraft.client.server.IntegratedServer

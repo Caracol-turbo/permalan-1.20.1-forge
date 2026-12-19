@@ -1,10 +1,10 @@
 package dev.permalan.client.ui
 
-import dev.permalan.compat.currentScreen
-import dev.permalan.compat.show
-import dev.permalan.compat.scrollY
-import dev.permalan.compat.colored
-import dev.permalan.compat.drawCentered
+import dev.hopline.compat.currentScreen
+import dev.hopline.compat.show
+import dev.hopline.compat.scrollY
+import dev.hopline.compat.colored
+import dev.hopline.compat.drawCentered
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.world.WorldSettings
 import dev.permalan.world.WorldSettingsStore
