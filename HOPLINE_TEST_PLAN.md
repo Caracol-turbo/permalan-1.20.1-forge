@@ -1,0 +1,120 @@
+# Hopline 1.0.0 / PermaLAN 1.3.0 — In-Game Test Plan
+
+Never share real invite codes, tokens or IPs: this plan uses placeholders like `<hop1 code>` and `<permalan1 code>`.
+Sections 2 and 3 can be tested in parallel on different instances; section 4 needs a kept 1.2.1 jar.
+
+## 1. Setup
+
+### Jars
+- [ ] Build Hopline standalone: jar at `hopline/versions/<version>/build/libs/hopline-<v>.jar` (mod id `hopline`, version 1.0.0).
+- [ ] Build PermaLAN: jar at `mod/versions/<version>/build/libs/permalan-<v>.jar` (version 1.3.0).
+- [ ] Verify jar-in-jar for Fabric: open the PermaLAN jar as a zip; `META-INF/jars/` contains the hopline jar.
+- [ ] Verify jar-in-jar for NeoForge: open the PermaLAN jar as a zip; `META-INF/jarjar/` contains the hopline jar.
+
+### Machines
+- [ ] PC A: host. Two options across tests: (a) same-LAN machine, (b) a second network.
+- [ ] PC B: guest on a different network (home vs phone hotspot / other house).
+- [ ] PC C: guest on the same LAN as the host (can be a second instance on PC A if needed).
+
+### Minimum matrix (full pass)
+- [ ] 1.20.1 Fabric (needs Fabric API + Fabric Language Kotlin)
+- [ ] 1.21.1 Fabric (needs Fabric API + Fabric Language Kotlin)
+- [ ] 1.21.1 NeoForge (needs Kotlin for Forge)
+- [ ] 26.4.1 Fabric
+
+### Notes for setup
+- [ ] For each matrix row, confirm the required companion mods (Fabric API, Fabric Language Kotlin, or Kotlin for Forge) are installed before judging a Hopline failure as a Hopline bug.
+- [ ] Keep one fresh profile/install per combo so a broken `latest.log` from a previous combo is not reused.
+
+### Smoke test (load mod list + one LAN join only)
+- [ ] 1.21.11 Fabric, 1.21.11 NeoForge, 26.1.2 Fabric, 26.1.2 NeoForge, 26.2 Fabric, 26.2 NeoForge, 26.3 Fabric, 26.3 NeoForge
+
+## 2. Hopline alone (no PermaLAN installed)
+
+### Load and entry points
+- [ ] Launch with only the Hopline jar: Mods list shows "Hopline 1.0.0"; game reaches title screen without errors.
+- [ ] Open a singleplayer world: pause menu shows the "Invite friends" button top-left.
+- [ ] Load into a multiplayer server (client side): pause menu shows NO "Invite friends" button.
+
+### Invite screen
+- [ ] Press "Invite friends" (or run `/hopline invite` in a non-LAN world): the world opens to LAN automatically and the Invite friends screen appears.
+- [ ] Screen shows an invite code starting with `hop1:` (masked with stars by default) and status lines: "Same network", "Router UPnP", "Internet P2P-relay".
+- [ ] On a LAN-only network, the "Same network" line shows OK; "Internet P2P-relay" may show unavailable/not ready.
+- [ ] With UPnP working, "Router UPnP" line shows OK.
+- [ ] Click Copy: code goes to the clipboard; screen shows a copied indicator.
+- [ ] Show/Hide button toggles between stars and the real code on screen.
+
+### Pasting the invite (guest client)
+- [ ] Direct Connection: paste `<hop1 code>` into Server Address; field shows masked/stars; Show/Hide toggles it.
+- [ ] Paste `<hop1 code>` after leftover text in the field (e.g. select-all then paste): the field keeps only the invite code.
+- [ ] Add Server: paste `<hop1 code>`; the server entry name becomes the host's world name automatically.
+- [ ] Add Server entry with `<hop1 code>`: server list shows the Hopline MOTD (world/room info), not "Can't connect to server".
+- [ ] Delete the server list entry: entry disappears; no crash, no stale state.
+
+### Joining
+- [ ] Join from PC C on the same LAN via the invite (Direct Connection): connects; transport in log is direct/LAN.
+- [ ] Join from PC B on a different network: connects; transport is UPnP or P2P/relay (check log line).
+- [ ] Host a network with UPnP disabled on the router, join from PC B: connects via P2P/relay.
+- [ ] Host with `-Dhopline.p2p.relayOnly=true`: join from PC B succeeds using relay only.
+- [ ] Host with `-Dhopline.transports=p2p`: LAN/UPnP paths are not used; PC B still connects.
+- [ ] Host restarts the world (same world folder): the same invite still works on the guest (room id stored in `<world>/hopline.json`).
+- [ ] Host restarts the world after moving to a different network: record whether the old invite still works (the room id is the same; transports differ).
+- [ ] Host has left the world / game closed: guest gets a clear "Could not reach..." message with a Back button (no raw stack trace, no hang).
+- [ ] Guest presses Cancel/Back while "Connecting...": connection attempt stops cleanly; guest can start a new join immediately; host world unaffected.
+- [ ] Guest presses Cancel while connecting through the relay (host on another network): same clean cancel; host sees the guest leave or no half-open guest.
+- [ ] Guest immediately joins again after a cancelled attempt: the second join succeeds without restarting the game.
+
+### In-game
+- [ ] Host runs `/ping`: shows live ping for all connected players.
+- [ ] Host runs `/ping <player>`: shows that player's ping.
+- [ ] Host runs `/ping all`: shows ping for everyone.
+- [ ] Guest runs `/ping`, `/ping <player>`, `/ping all`: same commands work for the guest.
+- [ ] (If Simple Voice Chat installed on both) Host and P2P guest can hear each other; voice flows through the P2P tunnel.
+- [ ] (If a conflicting LAN mod is installed, e.g. Essential/Open to LAN mod) Hopline shows a warning about conflicting LAN mods when opening to LAN; hosting still works (or the warning explains what to disable).
+- [ ] Guest leaves the world: log shows the tunnel closed (or a fresh reconnect from the same guest succeeds right after).
+- [ ] Host leaves the world while a guest is connected: the guest is disconnected with a clear message (not a freeze); tunnel on both sides closes.
+- [ ] Open the host's `latest.log`: no invite code, token or IP printed in plain text (invite codes only appear masked/starred).
+- [ ] Open the guest's `latest.log`: same check — no code, token or IP in plain text.
+
+## 3. PermaLAN with bundled Hopline (only the PermaLAN jar installed)
+
+- [ ] Launch with only the PermaLAN 1.3.0 jar: Mods list shows both "PermaLAN 1.3.0" and "Hopline 1.0.0" (bundled).
+- [ ] Install Hopline standalone (same or newer version) together with PermaLAN: game loads without crash/duplicate; networking behaves normally (one Hopline in use).
+- [ ] Check the log when both are installed: exactly one Hopline instance initializes (no doubled `[Hopline` init blocks).
+- [ ] Open a permanent world: pause menu shows NO Hopline "Invite friends" button; PermaLAN's status button is present in its place.
+- [ ] In the permanent world: PermaLAN features work as in 1.2.1 — hosting to cloud, lease/handoff, backups, world settings, password, skins.
+- [ ] Open a non-permanent world: Hopline "Invite friends" button IS shown.
+- [ ] Use "Invite friends" on the non-permanent world: world opens to LAN, invite works end to end, and PermaLAN does NOT show its "make this world permanent?" prompt.
+- [ ] Open the same non-permanent world with vanilla's "Open to LAN" button instead: PermaLAN DOES show its permanent-world prompt as before.
+- [ ] Guest pastes a `<permalan1 code>` in Direct Connection: PermaLAN's join screen opens (not Hopline's).
+- [ ] Server list entry with `<permalan1 code>`: keeps its PermaLAN behavior and shows lease status in the entry.
+- [ ] In the same client, a `<hop1 code>` invite also works: Direct Connection / Add Server accept it and join the Hopline-hosted world.
+- [ ] `hop1:` invites work from the guest even while the host's world is permanent — only via Hopline's own path (button hidden on host), so instead: host runs `/hopline invite` in a permanent world and the guest joins with `<hop1 code>` (record result if this is unsupported).
+- [ ] In a non-permanent world, host runs `/hopline invite` twice in a row: the second invocation reuses the same code (no new room id) and does not duplicate the LAN open.
+- [ ] While hosting to guests via Hopline, open PermaLAN's world settings and change a setting: the change applies without dropping the active guests (record result).
+
+## 4. Backward compatibility with 1.2.1
+
+- [ ] A `<permalan1 code>` invite created by PermaLAN 1.2.1 joins a world hosted by PermaLAN 1.3.0 (host has bundled Hopline): join succeeds.
+- [ ] Existing cloud world on Dropbox: opened by a 1.2.1 host, joined by a 1.3.0 guest; sync works.
+- [ ] Same, reversed: 1.3.0 host, 1.2.1 guest: sync works (if the mod/version check refuses mixed versions, record the exact refusal message and which side shows it).
+- [ ] Existing cloud world on Google Drive Apps Script bridge: open + handoff between 1.2.1 and 1.3.0 works (record result).
+- [ ] Existing cloud world on S3/R2: open + handoff between 1.2.1 and 1.3.0 works (record result).
+- [ ] Lease/handoff from a 1.2.1 host to a 1.3.0 guest completes; the guest becomes host and the world keeps syncing.
+- [ ] Existing server list entries with `<permalan1 code>` after upgrading to 1.3.0: names and icons are kept, entries still work.
+- [ ] P2P join between a 1.2.1 client and a 1.3.0 client (signaling paths and ntfy topics unchanged): connection establishes; record which transports were used.
+- [ ] Join request via relay + ntfy between 1.2.1 and 1.3.0: the host receives the join request notification and can accept it (record result if notifications differ between versions).
+- [ ] Dev property rename: `-Dhopline.transports=...` / `-Dhopline.relays=...` / `-Dhopline.relay.token=...` are honored; the old `permalan.*` names have no effect (record if a fallback exists).
+
+## 5. What to collect on failure
+
+Redact codes, tokens and IPs before sharing any collected log.
+- [ ] `latest.log` lines starting with `[Hopline` and `[PermaLAN` (copy the last ~50 lines; redact any code/token/IP).
+- [ ] The transport used (direct LAN / UPnP / P2P relay) from the log's transport line.
+- [ ] Minecraft version and loader (e.g. 1.21.1 Fabric, 26.3 NeoForge).
+- [ ] Whether PermaLAN was installed standalone, bundled-only, or both, and the exact jar filenames used.
+- [ ] A screenshot of the invite screen status lines or the error message shown to the player.
+- [ ] For join failures: the guest side AND the host side logs (both sides often hold the missing half of the story).
+- [ ] For matrix rows where the smoke test failed: the exact step that failed first (mod load, invite screen, paste, join, or in-game feature).
+- [ ] The Hopline jar filename and PermaLAN jar filename in use, so the failure maps to an exact build.
+- [ ] Whether the failure is reproducible on a retry, or happened only once (helps separate relay flakiness from real bugs).

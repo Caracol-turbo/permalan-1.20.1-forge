@@ -16,6 +16,10 @@
 
 Running a Minecraft server for a few friends usually means renting a host, forwarding ports, or at least swapping IP addresses whenever someone's connection changes. PermaLAN turns a normal singleplayer/LAN world into a **permanent world** stored in your own cloud storage. Whoever is playing hosts it; when the host leaves, another online player takes over. There is no server to rent and no IP to exchange: friends join with a single invite code.
 
+## PermaLAN and Hopline
+
+Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](https://github.com/Gnevoo/hopline) (MIT © Gnevoo). Hopline is one-click play with friends while the host is online, with no accounts and no cloud: LAN, UPnP, P2P hole punching (KCP + encrypted SecureChannel), an iroh-compatible relay fallback, join requests via relay and ntfy, Simple Voice Chat over P2P, live `/ping`, conflicting-mod warnings, and `hop1:` invites handled in Direct Connection and the server list. Use **PermaLAN** when you want a world that stays online in your own cloud; use **Hopline** alone when you just want one-click play with friends. PermaLAN bundles Hopline inside its jar (jar-in-jar), so you still install one file; installing Hopline standalone next to PermaLAN is also fine (the loader keeps one copy).
+
 ## Screenshots
 
 <table>
@@ -128,15 +132,25 @@ For testing and unusual networks, PermaLAN reads these Java system properties (a
 
 | Property (example) | Effect |
 |---|---|
-| `-Dpermalan.transports=upnp,p2p` | A joining guest only tries these transport types. |
-| `-Dpermalan.host.transports=p2p` | A host only publishes these transport types. |
+| `-Dhopline.transports=upnp,p2p` | A joining guest only tries these transport types. |
+| `-Dhopline.host.transports=p2p` | A host only publishes these transport types. |
 | `-Dpermalan.uploadIntervalSeconds=60` | Periodic upload every N seconds (minimum 30). |
-| `-Dpermalan.ntfy.base=https://ntfy.example.org` | Use your own ntfy server for P2P signaling. |
-| `-Dpermalan.relays=https://relay.example.org` | Use your own [iroh relays](https://github.com/n0-computer/iroh/tree/main/iroh-relay) (comma-separated) instead of n0's public ones; `off` turns the relay off. |
-| `-Dpermalan.relay.token=...` | Access token for a relay that requires one. |
-| `-Dpermalan.p2p.relayOnly=true` | A joining player skips every direct path and plays through the relay (for testing). |
+| `-Dhopline.ntfy.base=https://ntfy.example.org` | Use your own ntfy server for P2P signaling. |
+| `-Dhopline.relays=https://relay.example.org` | Use your own [iroh relays](https://github.com/n0-computer/iroh/tree/main/iroh-relay) (comma-separated) instead of n0's public ones; `off` turns the relay off. |
+| `-Dhopline.relay.token=...` | Access token for a relay that requires one. |
+| `-Dhopline.p2p.relayOnly=true` | A joining player skips every direct path and plays through the relay (for testing). |
 
 ## Building from source
+
+Building PermaLAN needs Hopline in Maven (its version is pinned in `gradle/libs.versions.toml`). Clone Hopline next to PermaLAN and publish it to your local Maven with JDK 25:
+
+```sh
+git clone https://github.com/Gnevoo/hopline.git
+cd hopline
+./gradlew publishToMavenLocal
+```
+
+Then build PermaLAN:
 
 ```sh
 git clone https://github.com/Gnevoo/permalan.git
@@ -144,7 +158,7 @@ cd permalan
 ./gradlew build
 ```
 
-The jars for every supported Minecraft version end up in `build/libs/<version>/`.
+Alternatively, pass `-Phopline.repo=<maven url or path>` to PermaLAN's build instead of publishing Hopline to Maven Local. The jars for every supported Minecraft version end up in `build/libs/<version>/`.
 
 ## Security notes
 
@@ -166,9 +180,9 @@ Questions, bugs or ideas: open an [issue](https://github.com/Gnevoo/permalan/iss
 
 ## Acknowledgements
 
-- **[iroh](https://github.com/n0-computer/iroh)** by n0 (MIT/Apache-2.0): PermaLAN's relay client is a Kotlin reimplementation of the iroh relay protocol, and by default it uses n0's free public relays. Those relays are meant for hobby use and are rate-limited (around 1 Mbit/s per player), so PermaLAN only uses them when no direct path works. If you play a lot through them, consider [hosting your own relay](https://github.com/n0-computer/iroh/tree/main/iroh-relay).
-- **[BLAKE3](https://github.com/BLAKE3-team/BLAKE3)** (CC0/Apache-2.0): the relay handshake uses a small BLAKE3 implementation based on the reference one.
-- **[P2PClient](https://github.com/Tyuanfang/P2PClient)** (MIT): inspired the relay fallback design; no code was copied.
+- **[iroh](https://github.com/n0-computer/iroh)** by n0 (MIT/Apache-2.0, now in Hopline): PermaLAN's relay client is a Kotlin reimplementation of the iroh relay protocol, and by default it uses n0's free public relays. Those relays are meant for hobby use and are rate-limited (around 1 Mbit/s per player), so PermaLAN only uses them when no direct path works. If you play a lot through them, consider [hosting your own relay](https://github.com/n0-computer/iroh/tree/main/iroh-relay).
+- **[BLAKE3](https://github.com/BLAKE3-team/BLAKE3)** (CC0/Apache-2.0, now in Hopline): the relay handshake uses a small BLAKE3 implementation based on the reference one.
+- **[P2PClient](https://github.com/Tyuanfang/P2PClient)** (MIT, now in Hopline): inspired the relay fallback design; no code was copied.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full licenses.
 
