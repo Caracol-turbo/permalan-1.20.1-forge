@@ -253,6 +253,12 @@ class StatusScreen(
     private fun drawConnectionSection(drawer: ColumnDrawer, snap: StatusSnapshot) {
         drawer.sectionHeader(Component.translatable("permalan.status.section.connection").string)
 
+        if (snap.p2pStarting) {
+            // The host starts P2P in the background: its diagnostics are not populated yet.
+            drawer.item("permalan.status.label.state", Component.translatable("permalan.status.p2p.starting").string, COLOR_WARN)
+            return
+        }
+
         if (P2pDiagnostics.listening && snap.p2pPeers.isNotEmpty()) {
             drawer.item("permalan.status.label.state", Component.translatable("permalan.status.p2p.peers_connected", snap.p2pPeers.size).string, COLOR_GOOD)
         } else if (P2pDiagnostics.listening) {
@@ -475,7 +481,9 @@ class StatusScreen(
         private const val MAX_PANEL_WIDTH = 480
         private const val PANEL_MARGIN = 8
         private const val PANEL_PAD = 8
-        private const val TWO_COLUMN_MIN_INNER_WIDTH = 400
+        // 427 px scaled (854x480 at scale 2) gives 395 px inner width: two 189 px columns fit the
+        // P2P section beside world/players; a single column would cut it below the fold.
+        private const val TWO_COLUMN_MIN_INNER_WIDTH = 380
         private const val COLUMN_GAP = 16
         private const val ITEM_INDENT = 8
         private const val SECTION_GAP = 6

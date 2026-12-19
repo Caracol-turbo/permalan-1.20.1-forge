@@ -67,6 +67,7 @@ data class StatusSnapshot(
     val provider: String?,
     val lastError: String?,
     val p2pPeers: List<String> = emptyList(),
+    val p2pStarting: Boolean = false,
 )
 
 object HostController {
@@ -81,6 +82,7 @@ object HostController {
     private var currentTransports: HostTransports? = null
     private var currentP2pHost: P2pHost? = null
     private var currentP2pTransport: Transport? = null
+    private var currentP2pStarting: Boolean = false
     private var currentBackend: StorageBackend? = null
     private var currentCloudId: String? = null
     private var currentProvider: String? = null
@@ -220,6 +222,7 @@ object HostController {
             currentTransports = transports
             currentP2pHost = null
             currentP2pTransport = null
+            currentP2pStarting = false
             currentBackend = backend
             currentCloudId = cloudId
             currentProvider = account.label.ifBlank { account.provider }
@@ -240,8 +243,18 @@ object HostController {
         session: HostSession,
         transports: HostTransports?,
     ) {
-        if (port != null) {
-            Thread({
+        if (port == null) return
+        val claimed = synchronized(lock) {
+            if (currentSession !== session) {
+                false
+            } else {
+                currentP2pStarting = true
+                true
+            }
+        }
+        if (!claimed) return
+        Thread({
+            try {
                 val p2pStartNanos = System.nanoTime()
                 val stillSame = synchronized(lock) { currentSession === session }
                 if (stillSame) {
@@ -269,8 +282,10 @@ object HostController {
                         session.updateTransports(mergeP2pTransport(transports?.current() ?: emptyList(), p2pTransport))
                     }
                 }
-            }, "PermaLAN-P2PStart").apply { isDaemon = true }.start()
-        }
+            } finally {
+                synchronized(lock) { if (currentSession === session) currentP2pStarting = false }
+            }
+        }, "PermaLAN-P2PStart").apply { isDaemon = true }.start()
     }
 
     private fun startSessionAsync(
@@ -360,6 +375,7 @@ object HostController {
                             failedP2p = currentP2pHost
                             currentP2pHost = null
                             currentP2pTransport = null
+                            currentP2pStarting = false
                         }
                         false
                     }
@@ -492,6 +508,7 @@ object HostController {
             currentTransports = null
             currentP2pHost = null
             currentP2pTransport = null
+            currentP2pStarting = false
             currentBackend = null
             currentCloudId = null
             currentProvider = null
@@ -540,6 +557,7 @@ object HostController {
                 transports = mergeP2pTransport(currentTransports?.current() ?: emptyList(), currentP2pTransport),
                 provider = currentProvider,
                 p2pHost = currentP2pHost,
+                p2pStarting = currentP2pStarting,
             )
         }
         val session = state.session
@@ -564,6 +582,7 @@ object HostController {
             provider = if (hosting) state.provider else null,
             lastError = lastError,
             p2pPeers = p2pPeers,
+            p2pStarting = hosting && state.p2pStarting,
         )
     }
 
@@ -867,6 +886,7 @@ object HostController {
         val transports: List<Transport>,
         val provider: String?,
         val p2pHost: P2pHost?,
+        val p2pStarting: Boolean,
     )
 
     private fun mergeP2pTransport(list: List<Transport>, p2p: Transport?): List<Transport> {

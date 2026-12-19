@@ -180,6 +180,7 @@
   "permalan.status.p2p.state": "Estado: %s",
   "permalan.status.p2p.state_listening": "escuchando",
   "permalan.status.p2p.state_stopped": "parado",
+  "permalan.status.p2p.starting": "Iniciando…",
   "permalan.status.p2p.nat": "NAT: %s",
   "permalan.status.p2p.nat_consistent": "abierto/compatible",
   "permalan.status.p2p.nat_varies": "simétrico (difícil)",
