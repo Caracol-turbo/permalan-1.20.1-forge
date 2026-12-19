@@ -42,6 +42,9 @@ class StatusScreen(
     private var copyButton: Button? = null
     private var debugButton: Button? = null
     private var updateListener: HookRegistration? = null
+    private var scrollOffset: Int = 0
+    /** Index of the notice row shown first; with tight space only one row is shown and "+N more" cycles it. */
+    private var noticeStart: Int = 0
 
     override fun init() {
         // Rebuild when the background update check finishes or a version is ignored.
@@ -108,37 +111,95 @@ class StatusScreen(
         addNoticeButtons()
     }
 
-    /** One notice line and three buttons (What's new, Modrinth page, Ignore this version) per update. */
+    /** One notice row: text on the left, three small buttons on the right of the same row. */
     private fun addNoticeButtons() {
-        val notices = orderedUpdateNotices()
-        if (notices.isEmpty()) return
-        val panelW = minOf(MAX_PANEL_WIDTH, width - PANEL_MARGIN * 2).coerceAtLeast(200)
-        val panelLeft = width / 2 - panelW / 2
-        val innerWidth = panelW - PANEL_PAD * 2
-        val btnW = ((innerWidth - NOTICE_GAP * 2) / 3).coerceIn(40, NOTICE_BTN_MAX_WIDTH)
-        val startX = panelLeft + (panelW - (btnW * 3 + NOTICE_GAP * 2)) / 2
-        for ((index, update) in notices.withIndex()) {
-            val btnY = noticeTop(index) + font.lineHeight + 2
-            addRenderableWidget(
-                Button.builder(Component.translatable("hopline.update.notes")) {
-                    openLink(update.release.url)
-                }.bounds(startX, btnY, btnW, BUTTON_HEIGHT).build(),
-            )
-            addRenderableWidget(
-                Button.builder(Component.translatable("hopline.update.modrinth")) {
-                    openLink(update.modrinthUrl)
-                }.bounds(startX + btnW + NOTICE_GAP, btnY, btnW, BUTTON_HEIGHT).build(),
-            )
-            addRenderableWidget(
-                Button.builder(Component.translatable("hopline.update.ignore")) {
-                    UpdateChecker.dismiss(update.modId, update.release.version)
-                    rebuildWidgets()
-                }.bounds(startX + (btnW + NOTICE_GAP) * 2, btnY, btnW, BUTTON_HEIGHT).build(),
-            )
+        val lay = layout()
+        if (lay.visibleNotices.isEmpty()) return
+        val update = lay.visibleNotices[0]
+        val btnY = lay.panelTop + PANEL_PAD
+        var bx = noticeButtonsLeft(lay)
+        val actions = listOf<() -> Unit>(
+            { openLink(update.release.url) },
+            { openLink(update.modrinthUrl) },
+            {
+                UpdateChecker.dismiss(update.modId, update.release.version)
+                noticeStart = 0
+                rebuildWidgets()
+            },
+        )
+        for ((index, key) in NOTICE_BUTTON_KEYS.withIndex()) {
+            val btn = Button.builder(Component.translatable(key)) { actions[index]() }
+                .bounds(bx, btnY, lay.buttonWidths[index], NOTICE_BTN_HEIGHT)
+                .build()
+            btn.active = true
+            addRenderableWidget(btn)
+            bx += lay.buttonWidths[index] + NOTICE_BTN_GAP
         }
     }
 
-    private fun noticeTop(index: Int): Int = PANEL_TOP + PANEL_PAD + index * NOTICE_BLOCK_HEIGHT
+    private fun panelWidth(): Int = minOf(MAX_PANEL_WIDTH, width - PANEL_MARGIN * 2).coerceAtLeast(200)
+
+    private fun panelBottom(): Int = height - 60
+
+    private fun noticeButtonWidths(): List<Int> = NOTICE_BUTTON_KEYS.map { key ->
+        (font.width(Component.translatable(key)) + NOTICE_BTN_PAD).coerceAtLeast(NOTICE_BTN_MIN_WIDTH)
+    }
+
+    private fun noticeButtonsWidth(lay: PanelLayout): Int = lay.buttonWidths.sum() + NOTICE_BTN_GAP * 2
+
+    private fun noticeButtonsLeft(lay: PanelLayout): Int = lay.panelLeft + lay.panelW - PANEL_PAD - noticeButtonsWidth(lay)
+
+    /** Where the notice rows sit and how much of the panel the scrolling body gets. */
+    private class PanelLayout(
+        val panelLeft: Int,
+        val panelW: Int,
+        val innerWidth: Int,
+        val panelTop: Int,
+        val panelBottom: Int,
+        val notices: List<UpdateChecker.Update>,
+        val visibleNotices: List<UpdateChecker.Update>,
+        val rowCount: Int,
+        val tight: Boolean,
+        val buttonWidths: List<Int>,
+        val bodyTop: Int,
+        val bodyBottom: Int,
+    )
+
+    private fun layout(): PanelLayout {
+        val panelW = panelWidth()
+        val panelLeft = width / 2 - panelW / 2
+        val innerWidth = panelW - PANEL_PAD * 2
+        val notices = orderedUpdateNotices()
+        val widths = noticeButtonWidths()
+        val buttonsW = widths.sum() + NOTICE_BTN_GAP * 2
+        val moreW = if (notices.size > 1) font.width(updateNoticeMoreText(notices.size - 1)) else 0
+        val textW = if (notices.isEmpty()) {
+            0
+        } else {
+            val extra = if (notices.size > 1) moreW + NOTICE_TEXT_GAP else 0
+            innerWidth - buttonsW - NOTICE_TEXT_GAP - extra
+        }
+        val widestText = notices.maxOfOrNull { font.width(updateNoticeText(it)) } ?: 0
+        val tight = notices.size > 1 && textW < maxOf(MIN_NOTICE_TEXT_WIDTH, widestText)
+        val start = if (notices.isEmpty()) 0 else noticeStart % notices.size
+        val visible = if (notices.isEmpty()) emptyList() else if (tight) listOf(notices[start]) else notices
+        val rowCount = visible.size
+        val bodyTop = if (rowCount == 0) PANEL_TOP + PANEL_PAD else PANEL_TOP + PANEL_PAD + rowCount * NOTICE_ROW_HEIGHT + 2
+        return PanelLayout(
+            panelLeft = panelLeft,
+            panelW = panelW,
+            innerWidth = innerWidth,
+            panelTop = PANEL_TOP,
+            panelBottom = panelBottom(),
+            notices = notices,
+            visibleNotices = visible,
+            rowCount = rowCount,
+            tight = tight,
+            buttonWidths = widths,
+            bodyTop = bodyTop,
+            bodyBottom = panelBottom() - PANEL_PAD,
+        )
+    }
 
     override fun tick() {
         val now = System.currentTimeMillis()
@@ -151,65 +212,155 @@ class StatusScreen(
         }
     }
 
+    // The panel background is drawn before the widgets so the notice buttons are not covered by it
+    // (which made them look greyed out).
+    //? if >=1.20.5 {
+    override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
+    //?} else {
+    /*override fun renderBackground(guiGraphics: GuiGraphics) {
+        super.renderBackground(guiGraphics)
+    *///?}
+        val panelW = panelWidth()
+        val panelLeft = width / 2 - panelW / 2
+        val panelBottom = panelBottom()
+        guiGraphics.fill(panelLeft, PANEL_TOP, panelLeft + panelW, panelBottom, 0x60000000)
+        guiGraphics.renderOutline(panelLeft, PANEL_TOP, panelW, panelBottom - PANEL_TOP, 0x60FFFFFF)
+    }
+
+    //? if >=1.21.9 {
+    /*override fun mouseClicked(event: net.minecraft.client.input.MouseButtonEvent, doubleClick: Boolean): Boolean {
+        if (onClick(event.x(), event.y(), event.button())) return true
+        return super.mouseClicked(event, doubleClick)
+    }
+    *///?} else {
+    override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
+        if (onClick(mouseX, mouseY, button)) return true
+        return super.mouseClicked(mouseX, mouseY, button)
+    }
+    //?}
+
+    /** Click on the "+N more" text cycles which notice row is shown when both do not fit. */
+    private fun onClick(mouseX: Double, mouseY: Double, button: Int): Boolean {
+        if (button != 0) return false
+        val lay = layout()
+        if (!lay.tight || lay.notices.size <= 1) return false
+        val more = updateNoticeMoreText(lay.notices.size - 1)
+        val moreW = font.width(more)
+        val moreX = noticeButtonsLeft(lay) - NOTICE_TEXT_GAP - moreW
+        val rowTop = lay.panelTop + PANEL_PAD
+        if (mouseX >= moreX && mouseX < moreX + moreW && mouseY >= rowTop && mouseY < rowTop + NOTICE_BTN_HEIGHT) {
+            noticeStart = (noticeStart + 1) % lay.notices.size
+            rebuildWidgets()
+            return true
+        }
+        return false
+    }
+
+    //? if >=1.20.5 {
+    override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
+        if (maxScroll() <= 0) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
+    //?} else {
+    /*override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollY: Double): Boolean {
+        if (maxScroll() <= 0) return super.mouseScrolled(mouseX, mouseY, scrollY)
+    *///?}
+        if (scrollY == 0.0) return false
+        scrollOffset = (scrollOffset - (scrollY * SCROLL_STEP).toInt()).coerceIn(0, maxScroll())
+        return true
+    }
+
+    private fun errorLines(snap: StatusSnapshot): List<String> = buildList {
+        snap.lastError?.let { add(Component.translatable("permalan.status.error").append(": ").append(it).string) }
+        dev.permalan.client.ExitSync.lastExitError?.let {
+            add(Component.translatable("permalan.status.exit_error", it).string)
+        }
+    }
+
+    private fun errBlockHeight(errLines: List<String>, lineHeight: Int): Int =
+        if (errLines.isEmpty()) 0 else errLines.size * lineHeight + 4
+
+    /** Lays out the sections without drawing to know how tall the scrollable content is. */
+    private fun measureSections(lay: PanelLayout, snap: StatusSnapshot, lineHeight: Int): Int {
+        val x = lay.panelLeft + PANEL_PAD
+        val innerWidth = lay.innerWidth
+        if (innerWidth >= TWO_COLUMN_MIN_INNER_WIDTH) {
+            val colW = (innerWidth - COLUMN_GAP) / 2
+            val left = ColumnDrawer(null, x, colW, 0, lineHeight)
+            drawWorldSection(left, snap)
+            left.y += SECTION_GAP
+            drawPlayersSection(left, snap)
+            val right = ColumnDrawer(null, x + colW + COLUMN_GAP, colW, 0, lineHeight)
+            drawConnectionSection(right, snap)
+            return maxOf(left.y, right.y)
+        }
+        val single = ColumnDrawer(null, x, innerWidth, 0, lineHeight)
+        drawWorldSection(single, snap)
+        single.y += SECTION_GAP
+        drawPlayersSection(single, snap)
+        single.y += SECTION_GAP
+        drawConnectionSection(single, snap)
+        return single.y
+    }
+
+    private fun maxScroll(): Int {
+        val snap = snapshot
+        if (!snap.hosting) return 0
+        val lay = layout()
+        val lineHeight = font.lineHeight + 3
+        val viewHeight = (lay.bodyBottom - lay.bodyTop).coerceAtLeast(0)
+        val contentHeight = contentHeight(lay, snap, lineHeight)
+        return (contentHeight - viewHeight).coerceAtLeast(0)
+    }
+
+    private fun contentHeight(lay: PanelLayout, snap: StatusSnapshot, lineHeight: Int): Int {
+        val errLines = errorLines(snap)
+        val errHeight = errBlockHeight(errLines, lineHeight)
+        val sectionsHeight = measureSections(lay, snap, lineHeight)
+        return sectionsHeight + (if (errLines.isEmpty()) 0 else ERR_GAP) + errHeight
+    }
+
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
 
         val centerX = width / 2
-        val panelW = minOf(MAX_PANEL_WIDTH, width - PANEL_MARGIN * 2).coerceAtLeast(200)
-        val panelLeft = centerX - panelW / 2
-        val panelTop = PANEL_TOP
-        val panelBottom = height - 60
-
-        guiGraphics.drawCenteredString(font, title.copy().append(" " + dev.permalan.PermaLan.modVersion()), centerX, 12, UiStyle.TEXT)
-        guiGraphics.fill(panelLeft, panelTop, panelLeft + panelW, panelBottom, 0x60000000)
-        guiGraphics.renderOutline(panelLeft, panelTop, panelW, panelBottom - panelTop, 0x60FFFFFF)
-
-        val x = panelLeft + PANEL_PAD
-        val innerWidth = panelW - PANEL_PAD * 2
+        val lay = layout()
+        val x = lay.panelLeft + PANEL_PAD
+        val innerWidth = lay.innerWidth
         val lineHeight = font.lineHeight + 3
 
-        // Update notices sit at the top of the panel; the sections below start after them.
-        val notices = orderedUpdateNotices()
-        for ((index, update) in notices.withIndex()) {
-            guiGraphics.drawCenteredString(
-                font,
-                Component.literal(clipText(updateNoticeText(update).string, innerWidth)),
-                centerX,
-                noticeTop(index),
-                COLOR_NOTICE,
-            )
-        }
-        val startY = noticeTop(notices.size)
+        guiGraphics.drawCenteredString(font, title.copy().append(" " + dev.permalan.PermaLan.modVersion()), centerX, 12, UiStyle.TEXT)
+        drawNoticeRows(guiGraphics, lay)
 
         val snap = snapshot
         if (!snap.hosting) {
             val msg = Component.translatable("permalan.status.not_hosting")
-            val msgY = if (notices.isEmpty()) (panelTop + panelBottom - font.lineHeight) / 2 else startY + 2
+            val msgY = if (lay.notices.isEmpty()) (lay.panelTop + lay.panelBottom - font.lineHeight) / 2 else lay.bodyTop + 2
             guiGraphics.drawCenteredString(font, msg, centerX, msgY, 0xFFAAAAAA.toInt())
             return
         }
 
-        val errLines = buildList {
-            snap.lastError?.let { add(Component.translatable("permalan.status.error").append(": ").append(it).string) }
-            dev.permalan.client.ExitSync.lastExitError?.let {
-                add(Component.translatable("permalan.status.exit_error", it).string)
-            }
-        }
-        val errBlockHeight = if (errLines.isEmpty()) 0 else errLines.size * lineHeight + 4
-        val errTop = panelBottom - PANEL_PAD - errBlockHeight
-        val contentLimit = if (errLines.isEmpty()) panelBottom - PANEL_PAD else errTop - 2
+        val errLines = errorLines(snap)
+        val errBlockHeight = errBlockHeight(errLines, lineHeight)
+        val errGap = if (errLines.isEmpty()) 0 else ERR_GAP
+        val sectionsHeight = measureSections(lay, snap, lineHeight)
+        val contentHeight = sectionsHeight + errGap + errBlockHeight
+        val viewHeight = (lay.bodyBottom - lay.bodyTop).coerceAtLeast(0)
+        val maxScroll = (contentHeight - viewHeight).coerceAtLeast(0)
+        scrollOffset = scrollOffset.coerceIn(0, maxScroll)
+        val top = lay.bodyTop - scrollOffset
 
+        guiGraphics.enableScissor(lay.panelLeft + 1, lay.bodyTop, lay.panelLeft + lay.panelW - 1, lay.bodyBottom + 1)
         if (innerWidth >= TWO_COLUMN_MIN_INNER_WIDTH) {
             val colW = (innerWidth - COLUMN_GAP) / 2
-            val left = ColumnDrawer(guiGraphics, x, colW, contentLimit, lineHeight, startY)
+            val left = ColumnDrawer(guiGraphics, x, colW, top, lineHeight)
             drawWorldSection(left, snap)
             left.y += SECTION_GAP
             drawPlayersSection(left, snap)
 
-            val right = ColumnDrawer(guiGraphics, x + colW + COLUMN_GAP, colW, contentLimit, lineHeight, startY)
+            val right = ColumnDrawer(guiGraphics, x + colW + COLUMN_GAP, colW, top, lineHeight)
             drawConnectionSection(right, snap)
         } else {
-            val single = ColumnDrawer(guiGraphics, x, innerWidth, contentLimit, lineHeight, startY)
+            val single = ColumnDrawer(guiGraphics, x, innerWidth, top, lineHeight)
             // Players first: the connection details are the part that may not fit.
             drawWorldSection(single, snap)
             single.y += SECTION_GAP
@@ -219,12 +370,72 @@ class StatusScreen(
         }
 
         if (errLines.isNotEmpty()) {
+            val errTop = top + sectionsHeight + errGap
             guiGraphics.fill(x, errTop, x + innerWidth, errTop + errBlockHeight, 0x50FF5555)
             var errY = errTop + 2
             for (line in errLines) {
                 guiGraphics.drawString(font, clipText(line, innerWidth), x, errY, COLOR_BAD, false)
                 errY += lineHeight
             }
+        }
+        guiGraphics.disableScissor()
+
+        if (maxScroll > 0) drawScrollbar(guiGraphics, lay, viewHeight, contentHeight, maxScroll)
+    }
+
+    /** Pinned notice rows: ellipsized text on the left, three small buttons on the right. */
+    private fun drawNoticeRows(guiGraphics: GuiGraphics, lay: PanelLayout) {
+        if (lay.visibleNotices.isEmpty()) return
+        val x = lay.panelLeft + PANEL_PAD
+        val rowTop = lay.panelTop + PANEL_PAD
+        val textOffset = (NOTICE_BTN_HEIGHT - font.lineHeight) / 2
+        val textBudget: Int
+        if (lay.tight) {
+            val more = updateNoticeMoreText(lay.notices.size - 1)
+            val moreW = font.width(more)
+            val moreX = noticeButtonsLeft(lay) - NOTICE_TEXT_GAP - moreW
+            textBudget = (moreX - NOTICE_TEXT_GAP - x).coerceAtLeast(0)
+            guiGraphics.drawString(
+                font,
+                clipText(updateNoticeText(lay.visibleNotices[0]).string, textBudget),
+                x,
+                rowTop + textOffset,
+                COLOR_NOTICE,
+                false,
+            )
+            guiGraphics.drawString(font, more, moreX, rowTop + textOffset, COLOR_NOTICE, false)
+        } else {
+            textBudget = (noticeButtonsLeft(lay) - NOTICE_TEXT_GAP - x).coerceAtLeast(0)
+            for ((index, update) in lay.notices.withIndex()) {
+                guiGraphics.drawString(
+                    font,
+                    clipText(updateNoticeText(update).string, textBudget),
+                    x,
+                    rowTop + index * NOTICE_ROW_HEIGHT + textOffset,
+                    COLOR_NOTICE,
+                    false,
+                )
+            }
+        }
+    }
+
+    /** Thin scrollbar in the right padding of the panel while the body is taller than its viewport. */
+    private fun drawScrollbar(guiGraphics: GuiGraphics, lay: PanelLayout, viewHeight: Int, contentHeight: Int, maxScroll: Int) {
+        val trackX = lay.panelLeft + lay.panelW - PANEL_PAD + 2
+        val top = lay.bodyTop
+        val bottom = lay.bodyBottom
+        val trackHeight = bottom - top
+        if (trackHeight <= 0 || contentHeight <= 0) return
+        guiGraphics.fill(trackX, top, trackX + SCROLLBAR_WIDTH, bottom, 0x60000000)
+        val thumbHeight = maxOf(12, trackHeight * viewHeight / contentHeight).coerceAtMost(trackHeight)
+        val thumbY = top + (trackHeight - thumbHeight) * scrollOffset / maxScroll
+        guiGraphics.fill(trackX, thumbY, trackX + SCROLLBAR_WIDTH, thumbY + thumbHeight, 0xFFC0C0C0.toInt())
+        val arrowX = trackX - 1
+        if (scrollOffset < maxScroll) {
+            guiGraphics.drawString(font, "▼", arrowX, bottom - font.lineHeight, UiStyle.CAPTION, true)
+        }
+        if (scrollOffset > 0) {
+            guiGraphics.drawString(font, "▲", arrowX, top, UiStyle.CAPTION, true)
         }
     }
 
@@ -259,39 +470,42 @@ class StatusScreen(
     }
 
     private inner class ColumnDrawer(
-        private val gg: GuiGraphics,
+        /** Null while measuring only: nothing is drawn and only the y advance is kept. */
+        private val gg: GuiGraphics?,
         private val x: Int,
         private val width: Int,
-        val limit: Int,
-        val lineHeight: Int,
         var y: Int,
+        val lineHeight: Int,
     ) {
         private val itemX: Int get() = x + ITEM_INDENT
         private val itemWidth: Int get() = (width - ITEM_INDENT).coerceAtLeast(1)
 
-        fun fits(): Boolean = y + lineHeight <= limit
-
         fun sectionHeader(text: String) {
-            if (!fits()) return
-            gg.drawString(font, clipText(text, width), x, y, COLOR_HEADER, false)
+            val g = gg
+            if (g != null) {
+                g.drawString(font, clipText(text, width), x, y, COLOR_HEADER, false)
+            }
             y += font.lineHeight + 2
         }
 
         fun item(labelKey: String, value: String, valueColor: Int = COLOR_VALUE) {
-            if (!fits()) return
-            val label = Component.translatable(labelKey).append(": ")
-            val labelW = font.width(label)
-            gg.drawString(font, clipText(label.string, itemWidth), itemX, y, COLOR_LABEL, false)
-            val clipped = clipText(value, (itemWidth - labelW).coerceAtLeast(0))
-            gg.drawString(font, clipped, itemX + labelW, y, valueColor, false)
+            val g = gg
+            if (g != null) {
+                val label = Component.translatable(labelKey).append(": ")
+                val labelW = font.width(label)
+                g.drawString(font, clipText(label.string, itemWidth), itemX, y, COLOR_LABEL, false)
+                val clipped = clipText(value, (itemWidth - labelW).coerceAtLeast(0))
+                g.drawString(font, clipped, itemX + labelW, y, valueColor, false)
+            }
             y += lineHeight
         }
 
-        fun plainLine(text: String, color: Int): Boolean {
-            if (!fits()) return false
-            gg.drawString(font, clipText(text, itemWidth), itemX, y, color, false)
+        fun plainLine(text: String, color: Int) {
+            val g = gg
+            if (g != null) {
+                g.drawString(font, clipText(text, itemWidth), itemX, y, color, false)
+            }
             y += lineHeight
-            return true
         }
     }
 
@@ -424,14 +638,8 @@ class StatusScreen(
             drawer.plainLine(Component.translatable("permalan.status.no_players").string, COLOR_DIM)
             return
         }
-        for ((idx, p) in snap.players.withIndex()) {
-            val remaining = snap.players.size - idx
-            if (!drawer.fits()) break
-            if (remaining > 1 && drawer.y + 2 * drawer.lineHeight > drawer.limit) {
-                // Not enough room for the rest: say how many are hidden instead of dropping them silently.
-                drawer.plainLine("… (+$remaining)", COLOR_DIM)
-                break
-            }
+        for (p in snap.players) {
+            // The body scrolls, so every player stays reachable instead of being hidden below the fold.
             drawer.plainLine(playerLine(p), COLOR_VALUE)
         }
     }
@@ -546,10 +754,23 @@ class StatusScreen(
         private const val PANEL_MARGIN = 8
         private const val PANEL_PAD = 8
         private const val PANEL_TOP = 30
-        /** One update notice: text line + gap + button row (20) + spacing before the next block. */
-        private const val NOTICE_BLOCK_HEIGHT = 35
-        private const val NOTICE_GAP = 6
-        private const val NOTICE_BTN_MAX_WIDTH = 120
+        /** One pinned notice row: a 20 px button row plus a 2 px gap before the next block. */
+        private const val NOTICE_ROW_HEIGHT = 22
+        /** UiStyle.BUTTON_HEIGHT is the only existing helper, so notice buttons keep the standard 20 px height. */
+        private const val NOTICE_BTN_HEIGHT = 20
+        private const val NOTICE_BTN_GAP = 4
+        private const val NOTICE_BTN_PAD = 12
+        private const val NOTICE_BTN_MIN_WIDTH = 40
+        private const val NOTICE_TEXT_GAP = 6
+        private const val MIN_NOTICE_TEXT_WIDTH = 140
+        private const val ERR_GAP = 4
+        private const val SCROLL_STEP = 24.0
+        private const val SCROLLBAR_WIDTH = 3
+        private val NOTICE_BUTTON_KEYS = listOf(
+            "permalan.update.short.notes",
+            "permalan.update.short.modrinth",
+            "permalan.update.short.ignore",
+        )
         private const val COLOR_NOTICE = UiStyle.AMBER
         // 427 px scaled (854x480 at scale 2) gives 395 px inner width: two 189 px columns fit the
         // P2P section beside world/players; a single column would cut it below the fold.

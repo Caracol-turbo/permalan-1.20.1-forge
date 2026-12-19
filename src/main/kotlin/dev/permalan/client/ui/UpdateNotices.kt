@@ -16,3 +16,7 @@ internal fun orderedUpdateNotices(): List<UpdateChecker.Update> {
 /** "Update available: PermaLAN 9.9.9 (you have 1.3.0)". */
 internal fun updateNoticeText(update: UpdateChecker.Update): Component =
     Component.translatable("permalan.update.available", update.displayName, update.release.version, update.installed)
+
+/** "+1 more": how many further notices exist when only one compact row fits. */
+internal fun updateNoticeMoreText(extra: Int): Component =
+    Component.translatable("permalan.update.more", extra)

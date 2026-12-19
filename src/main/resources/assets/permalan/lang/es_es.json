@@ -608,5 +608,9 @@
   "permalan.update.available": "Hay una actualización: %s %s (tienes %s)",
   "permalan.update.on": ": Activado",
   "permalan.update.off": ": Desactivado",
-  "permalan.update.check.global": "Se aplica a todos los mundos y a los demás mods creados con Hopline."
+  "permalan.update.check.global": "Se aplica a todos los mundos y a los demás mods creados con Hopline.",
+  "permalan.update.short.notes": "Novedades",
+  "permalan.update.short.modrinth": "Modrinth",
+  "permalan.update.short.ignore": "Ignorar",
+  "permalan.update.more": "+%s más"
 }
