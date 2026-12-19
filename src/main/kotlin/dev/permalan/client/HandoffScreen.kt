@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.hopline.compat.currentScreen
 import dev.permalan.client.ui.UiStyle
 import dev.permalan.client.ui.CachedLabel
 import dev.hopline.compat.show
@@ -77,7 +78,8 @@ class HandoffScreen(
                                 leaseStatus.lease.holder?.id == activeJoin.hostId &&
                                 leaseStatus.lease.transports.isNotEmpty()
                             mc.execute {
-                                if (phase == Phase.PROMPT) {
+                                // Only while this prompt is still on screen (not after No / quit to title).
+                                if (phase == Phase.PROMPT && mc.currentScreen === this@HandoffScreen) {
                                     if (hostStillOnline) {
                                         startElection(rejoinImmediately = true)
                                     } else {
@@ -254,7 +256,7 @@ class HandoffScreen(
 
     private fun restoreQuestionOnClient(mc: Minecraft) {
         mc.execute {
-            if (phase == Phase.PROMPT) {
+            if (phase == Phase.PROMPT && mc.currentScreen === this@HandoffScreen) {
                 status = Component.translatable("permalan.handoff.question")
             }
         }
