@@ -167,3 +167,27 @@ Use a Google account with free space; a second player on another PC for the frie
       (no copy, same `PermaLAN` folder). The new invite (provider Apps Script) works for a friend; the old
       `gdrive` invite no longer does.
 - [ ] **1.2.1 clients:** a 1.2.1 player pasting a `gdrive` invite gets "not a valid invite" (expected).
+
+## 7. Update check
+
+Serve a fake release JSON locally so no real GitHub call is made:
+
+```sh
+mkdir -p /tmp/fake/repos/Gnevoo/permalan/releases /tmp/fake/repos/Gnevoo/hopline/releases
+echo '{"tag_name":"v9.9.9","html_url":"https://github.com/Gnevoo/permalan/releases","name":"PermaLAN 9.9.9","draft":false,"prerelease":false}' > /tmp/fake/repos/Gnevoo/permalan/releases/latest
+echo '{"tag_name":"v9.9.9","html_url":"https://github.com/Gnevoo/hopline/releases","name":"Hopline 9.9.9","draft":false,"prerelease":false}' > /tmp/fake/repos/Gnevoo/hopline/releases/latest
+python3 -m http.server 8765 --directory /tmp/fake
+```
+
+Delete `<gameDir>/hopline/update-check.json` first, then launch the game with `-Dhopline.updateCheck.apiBase=http://127.0.0.1:8765`.
+
+- [ ] **Notice:** StatusScreen shows "Update available: PermaLAN 9.9.9 (you have 1.3.0)" first and "Update available: Hopline 9.9.9 (you have <version>)" second, each with What's new, Modrinth page and Ignore this version; readable at 854x480, GUI scale 2.
+- [ ] **World settings:** WorldSettingsScreen shows the one-line notice(s) in the footer above the buttons, and a listener refresh works if the screen is already open when the check finishes.
+- [ ] **Hopline invite screen:** the Hopline notice appears at the top of Hopline's invite screen.
+- [ ] **What's new:** opens the browser at the release URL (`https://github.com/Gnevoo/permalan/releases` and Hopline's).
+- [ ] **Modrinth page:** opens `https://modrinth.com/mod/permalan` (or `hopline`) in the browser.
+- [ ] **Ignore this version:** hides that update at once; after a game restart it is still hidden (the version is in `dismissed` in `update-check.json`). A different newer version would show again.
+- [ ] **24 h cache:** a second launch within 24 h makes no request to the fake server (its log shows none) and logs "Hopline: update check skipped (cached)"; the notice still appears.
+- [ ] **System property off:** launch with `-Dhopline.updateCheck=false` → no request (server log shows none), no notice, log line "Hopline: update check skipped (disabled)".
+- [ ] **Settings switch off:** World Settings → Cloud → "Check for updates: On" → click it → becomes "Check for updates: Off" (note: applies to all worlds); relaunch → still off, no request, no notice, log line "Hopline: update check skipped (disabled)". Turning it back on runs the check on the next launch.
+- [ ] **Offline / server down:** stop the fake server (or use `http://127.0.0.1:1`) → no notice, exactly one INFO line "Hopline: update check skipped (offline-or-failed)", no error or stack trace in `latest.log`.

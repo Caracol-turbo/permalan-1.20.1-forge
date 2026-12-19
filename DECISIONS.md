@@ -101,3 +101,20 @@ PermaLAN's own hook, so order does not matter); `PauseScreen.init` TAIL (both ad
 (`tick` TAIL in both, independent; PermaLAN `stop` HEAD, Hopline `disconnect`/`setScreen` HEAD: different methods);
 `MinecraftServer` (accessors only, with distinct names, plus PermaLAN's stop/save hooks). No behaviour depends on injection
 order, so no mixin `priority` is set; PermaLAN changes Hopline's behaviour only through Hopline hooks.
+
+## Update check
+
+**Why reuse Hopline's checker.** PermaLAN registers `permalan` → `Gnevoo/permalan` (Modrinth slug `permalan`) with
+`dev.hopline.update.UpdateChecker` in `PermaLan.init`; Hopline registers itself. Both notices, the 24 h cache in
+`<gameDir>/hopline/update-check.json`, the ignored versions, the single opt-out (`-Dhopline.updateCheck=false` or
+the "Check for updates" toggle) and the users' privacy expectations then come from one implementation in Hopline, and
+PermaLAN needs no HTTP code or extra privacy surface of its own. One launch makes at most one batch of requests
+(`GET https://api.github.com/repos/<owner>/name/releases/latest`, `User-Agent: Hopline/<version>`, 5 s timeout);
+disabled, cached or offline launches make none and log one INFO line.
+
+**Where the notice lives.** StatusScreen shows the full notice at the top of its panel (one line per update,
+PermaLAN first, then Hopline) with What's new (release page), Modrinth page and Ignore this version (dismissed in the
+checker, so it stays hidden after a restart). WorldSettingsScreen is already full at 854x480 (GUI scale 2), so there
+the notice is one line per update in the footer (replaced while a transient status message is shown), and the
+persistent toggle sits at the bottom of the Cloud tab with a note that it applies to all worlds. Both screens and
+Hopline's invite screen rebuild from an `UpdateChecker` listener while open and close it in `removed()`.

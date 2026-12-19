@@ -167,6 +167,7 @@ Alternatively, pass `-Phopline.repo=<maven url or path>` to PermaLAN's build ins
 - **An invite is a key.** It gives read, write and delete access to the world's folder in the cloud — not to other files, but to the whole world. Share it only with trusted people.
 - **Consider a dedicated cloud account.** Ideally, use a cloud account made just for this.
 - **No server of ours, no telemetry.** PermaLAN only talks to your cloud, to public STUN servers, to a public iroh relay (which only sees encrypted traffic) and, optionally, to ntfy.sh (with an encrypted payload). Details in the [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
+- **Update check.** Once a day, PermaLAN (through Hopline's update checker) asks GitHub Releases whether a newer PermaLAN or Hopline exists, and shows a notice with a What's new, Modrinth page and Ignore this version button if so. Only that request is sent: no account, world, invite or usage data. Turn it off in World Settings (Cloud tab, applies to all worlds) or launch with `-Dhopline.updateCheck=false`.
 
 ## How PermaLAN was made
 

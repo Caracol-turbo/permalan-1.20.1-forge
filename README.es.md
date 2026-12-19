@@ -167,6 +167,7 @@ Como alternativa, pasa `-Phopline.repo=<url o ruta de Maven>` al build de PermaL
 - **Una invitación es una llave.** Da acceso de lectura, escritura y borrado a la carpeta del mundo en la nube; no a otros archivos, pero sí a todo el mundo. Compártela solo con gente de confianza.
 - **Mejor una cuenta en la nube solo para esto.** Lo ideal es usar una cuenta de nube creada únicamente para PermaLAN.
 - **Sin servidor nuestro y sin telemetría.** PermaLAN solo habla con tu nube, con servidores STUN públicos, con un relay público de iroh (que solo ve tráfico cifrado) y, de forma opcional, con ntfy.sh (con el contenido cifrado). Detalles en la [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
+- **Comprobación de actualizaciones.** Una vez al día, PermaLAN (a través del comprobador de Hopline) pregunta a GitHub Releases si existe una versión más nueva de PermaLAN o de Hopline, y si la hay muestra un aviso con los botones Ver novedades, Página de Modrinth e Ignorar esta versión. Solo se envía esa petición: ninguna cuenta, mundo, invitación ni dato de uso. Desactívala en los ajustes del mundo (pestaña Nube, se aplica a todos los mundos) o inicia con `-Dhopline.updateCheck=false`.
 
 ## Cómo se ha hecho PermaLAN
 
