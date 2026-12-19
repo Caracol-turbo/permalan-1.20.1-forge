@@ -118,3 +118,36 @@ Redact codes, tokens and IPs before sharing any collected log.
 - [ ] For matrix rows where the smoke test failed: the exact step that failed first (mod load, invite screen, paste, join, or in-game feature).
 - [ ] The Hopline jar filename and PermaLAN jar filename in use, so the failure maps to an exact build.
 - [ ] Whether the failure is reproducible on a retry, or happened only once (helps separate relay flakiness from real bugs).
+
+## 6. PermaLAN 1.3.0: Google Drive (one click)
+
+Use a Google account with free space; a second player on another PC for the friend checks.
+
+- [ ] **Wizard order:** open a singleplayer world → `/permalan enable` (or Open to LAN → make permanent). The
+      first provider card is "Google Drive (recommended, one click)", the second "Google Drive (advanced,
+      Apps Script, no server)". Texts correct in English and Spanish.
+- [ ] **Sign-in:** choose the one-click card → "Sign in with Google" → the browser opens Google's consent
+      for PermaLAN with access only to files it creates → allow → the browser shows "Google Drive connected"
+      and the game continues to Done. A folder `PermaLAN` appears in My Drive root with `worlds/<id>/`.
+- [ ] **Cancel / deny:** start again and press Cancel in game → back without an account; deny consent in the
+      browser → message "Sign-in was cancelled or permission not granted".
+- [ ] **Host:** the world uploads, the status screen shows Google Drive, hosting works, `latest.log` has no
+      token, verifier or handoff id (search for `ya29.` and `1//`).
+- [ ] **Friend joins:** copy the `permalan1:` invite → friend pastes it in Direct Connection → joins (direct
+      or P2P). Handoff: host leaves → friend becomes host → original host rejoins as guest.
+- [ ] **Concurrent takeover:** host quits; two friends open the world within a second of each other → only
+      one hosts, the other joins it (or sees the lease-lost screen and rejoins). No world corruption.
+- [ ] **Big world:** a world with packs > 5 MB uploads (resumable upload) and downloads on the friend's PC.
+- [ ] **Restart:** close the game, reopen, open the world from Multiplayer → it refreshes the token silently.
+- [ ] **Broker down:** start the game with `-Dpermalan.drive.broker=http://127.0.0.1:1` (after the access
+      token expired, ~1 h, or on a fresh launch) → opening/joining the world shows "PermaLAN's Google Drive
+      sign-in service is not responding" with Try again / Switch to Apps Script (guide) / Back; the server list
+      MOTD says the service is not responding; `latest.log` has a WARN line. Try again keeps the screen while
+      down; relaunch without the flag → Try again works.
+- [ ] **Revoked access:** remove PermaLAN in myaccount.google.com → Security → Third-party access → opening
+      the world says Google Drive access was removed (sign in again), not "service down".
+- [ ] **Migration:** with the broker flag still set, choose "Switch to Apps Script (guide)" → follow the steps
+      with the SAME Google account → after connecting, the world opens through the script with all its data
+      (no copy, same `PermaLAN` folder). The new invite (provider Apps Script) works for a friend; the old
+      `gdrive` invite no longer does.
+- [ ] **1.2.1 clients:** a 1.2.1 player pasting a `gdrive` invite gets "not a valid invite" (expected).

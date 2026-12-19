@@ -11,3 +11,48 @@ PermaLAN-specific points:
 - **Mod check:** `hopline` is ignored by the host/guest mod check (client-side, bundled).
 - **Loom stays on 1.19:** 1.20 changes mixin remapping and needs in-game testing first.
 - **Kotlin:** unchanged (user decision).
+
+## Google Drive (one click), 1.3.0
+
+**What it is.** A `gdrive` backend that talks to the Drive v3 REST API directly with the `drive.file`
+scope. Tokens come from PermaLAN's sign-in broker (`permalan-drive`, Heroku): the mod does PKCE, receives
+the handoff on a `127.0.0.1` port (random high port, retried: Windows reserves ranges) and claims the
+tokens with the verifier; refreshes go through the broker too. The OAuth client id/secret live only in the
+broker. `-Dpermalan.drive.broker=<url>` overrides the broker (tests, outages). The refresh token is stored
+like the other backends' secrets (local config) and never logged.
+
+**Account and invite.** Account = (`gdrive`, appKey = Drive id of the `PermaLAN` root folder, refresh
+token). The `permalan1:` invite format is unchanged; it carries that folder id and the token. Clients older
+than 1.3.0 reject `gdrive` invites (unknown provider), which is the right outcome.
+
+**Friends and `drive.file`.** Google's docs say `drive.file` covers files the app created and files the
+user opens/selects with the app (Picker); they do not say a plain Drive share grants another user's app
+instance access, nor whether picking a folder covers its children. PermaLAN does not need either: like
+Dropbox and the Apps Script bridge today, the invite carries the host's own grant, so every friend acts as
+the host's PermaLAN app and sees exactly the files it created. No Picker step, no re-sharing. Trade-off (same
+as the other backends): revoking a friend means revoking PermaLAN's access in the host's Google account
+and inviting the others again. Per-friend grants (Picker served by the broker) are a follow-up if wanted.
+
+**Compare-and-set without conditional writes.** Drive v3 has no ETags/If-Match (v2's are undocumented).
+`writeIfMatch` checks the file `version`, writes with a random nonce in `appProperties`, waits a settle
+delay (2 s) and re-reads: of two writers that read the same version, only one still sees its nonce.
+Create-if-absent creates, waits and keeps the oldest same-name file. This narrows the race to writes whose
+latency exceeds the settle delay; the lease heartbeat already detects a lost lease (LeaseLostScreen), which
+covers that residual case. Cost: ~2 s per lease write. Follow-up if Google adds preconditions: use them.
+
+**Broker down.** Broker failures are classified: `invalid_grant` / expired handoff → "sign in again";
+DNS/refused/timeout/5xx/403 unknown_client/bad `/health` → "service down"; 429 → "rate limited". When a
+world cannot be opened or joined because the service is down, PermaLAN logs it and shows a screen with
+Retry and a migration guide (and the server list shows it in the MOTD).
+
+**Migration to the Apps Script bridge.** The bridge runs as the user with full Drive access, so it sees the
+files PermaLAN's app created (`drive.file` limits the app's token, not the files). Both use the same layout
+(`PermaLAN` folder in My Drive root, path segments as folders) and the bridge starts its own version
+counters at "0" for existing files, so migrating is: deploy the script with the same Google account, then
+PermaLAN re-binds the world to the script account keeping its cloud id. Nothing is copied. Caveat: if the
+Drive also holds an older `PermaLAN` folder made by a script, rename it first (the guide says so). Old
+invites stop working (they name the `gdrive` backend and need the broker): the host shares the new invite;
+nobody re-shares folders.
+
+**Not verified here.** No real Google calls were made (CI uses fake servers). The in-game test plan lists the
+live checks: sign-in, hosting, a friend joining, concurrent lease takeover, broker down, migration.
