@@ -316,15 +316,6 @@ object PermaLanClient {
         }
     }
 
-    /**
-     * Clears skins received from a remote PermaLAN host once the client leaves that world.
-     * Call this wherever the client disconnects (pause-screen disconnect button, server kick, quit).
-     */
-    @JvmStatic
-    fun onClientDisconnect() {
-        // Hopline clears its own skin cache on disconnect; nothing PermaLAN-specific is left to clean up here.
-    }
-
     @JvmStatic
     fun allowStopNow() {
         allowingStop = true

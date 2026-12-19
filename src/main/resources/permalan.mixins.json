@@ -10,8 +10,6 @@
     "LevelStorageSourceMixin",
     "SelectWorldScreenMixin",
     "PlayerTabOverlayMixin",
-    "ClientDisconnectMixin",
-    "DisconnectedScreenAccessor",
     "GuiMixin",
     "IntegratedServerMixin",
     "MinecraftClientTickMixin",
