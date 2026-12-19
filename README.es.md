@@ -20,6 +20,8 @@ Montar un servidor de Minecraft para unos amigos suele implicar alquilar un host
 
 Desde la 1.3.0, la parte de red de PermaLAN vive en su propio mod: [Hopline](https://github.com/Gnevoo/hopline) (MIT © Gnevoo). Hopline es jugar con tus amigos con un clic mientras el anfitrión está conectado, sin cuentas ni nube: LAN, UPnP, perforación P2P (KCP + SecureChannel cifrado), relay compatible con iroh como respaldo, peticiones de unión por relay y ntfy, Simple Voice Chat por P2P, `/ping` en vivo, avisos de mods en conflicto e invitaciones `hop1:` gestionadas en Conexión directa y la lista de servidores. Usa **PermaLAN** si quieres un mundo que siga conectado en tu propia nube; usa **Hopline** solo si te basta jugar con un clic con tus amigos. PermaLAN necesita Hopline instalado a su lado, igual que Fabric Language Kotlin / Kotlin for Forge: instala PermaLAN + Hopline (+ el mod de Kotlin de tu cargador). Sin Hopline, el cargador muestra su pantalla de dependencia que falta.
 
+**Actualizar a la 1.3.0:** instala Hopline junto a PermaLAN. Todos los del grupo deberían actualizar a la 1.3.0. Las versiones anteriores no pueden usar el nuevo relay de EE. UU.
+
 ## Capturas
 
 <table>
