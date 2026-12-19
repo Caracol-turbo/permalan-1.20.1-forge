@@ -8,6 +8,10 @@
 
 **English:** [README.md](README.md)
 
+### 🎬 Vídeo tutorial (por Keizerr)
+
+<p align="center"><a href="https://youtu.be/TnOmbSLe_LA"><img src="https://img.youtube.com/vi/TnOmbSLe_LA/maxresdefault.jpg" width="560" alt="Vídeo tutorial de PermaLAN"></a></p>
+
 ## Por qué
 
 Montar un servidor de Minecraft para unos amigos suele implicar alquilar un host, abrir puertos o, como mínimo, intercambiar direcciones IP cada vez que cambia la conexión de alguien. PermaLAN convierte un mundo normal de un jugador o de LAN en un **mundo permanente** guardado en tu propia nube. Lo aloja quien esté jugando y, cuando el anfitrión se va, otro jugador conectado toma el relevo. No hay servidor que alquilar ni IPs que intercambiar: tus amigos se unen con un único código de invitación.

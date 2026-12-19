@@ -8,6 +8,10 @@
 
 **Español:** [README.es.md](README.es.md)
 
+### 🎬 Video tutorial (in Spanish, by Keizerr)
+
+<p align="center"><a href="https://youtu.be/TnOmbSLe_LA"><img src="https://img.youtube.com/vi/TnOmbSLe_LA/maxresdefault.jpg" width="560" alt="PermaLAN video tutorial"></a></p>
+
 ## Why
 
 Running a Minecraft server for a few friends usually means renting a host, forwarding ports, or at least swapping IP addresses whenever someone's connection changes. PermaLAN turns a normal singleplayer/LAN world into a **permanent world** stored in your own cloud storage. Whoever is playing hosts it; when the host leaves, another online player takes over. There is no server to rent and no IP to exchange: friends join with a single invite code.
