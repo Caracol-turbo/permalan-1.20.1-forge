@@ -37,6 +37,25 @@ class InviteCodecTest {
     }
 
     @Test
+    fun `round trip gdrive invite and require its refresh token`() {
+        val gdrive = Invite(
+            provider = "gdrive",
+            appKey = "1AbCdEfGhIjKlMnOpQrStUvWxYz-root-folder",
+            refreshToken = "1//refresh-tok-gdrive",
+            cloudId = validUuid,
+            name = "Drive World",
+        )
+        val encoded = InviteCodec.encode(gdrive)
+        assertTrue(encoded.startsWith(InviteCodec.PREFIX))
+        assertEquals(gdrive, InviteCodec.decode(encoded))
+
+        val blankToken = Invite("gdrive", "root-folder", "   ", validUuid, "Drive World")
+        assertNull(InviteCodec.decode(InviteCodec.encode(blankToken)))
+        val missingToken = Invite("gdrive", "root-folder", "", validUuid, "Drive World")
+        assertNull(InviteCodec.decode(InviteCodec.encode(missingToken)))
+    }
+
+    @Test
     fun `whitespace and newlines around token are tolerated`() {
         val invite = Invite("dropbox", "key", "tok", validUuid, "My World")
         val encoded = InviteCodec.encode(invite)

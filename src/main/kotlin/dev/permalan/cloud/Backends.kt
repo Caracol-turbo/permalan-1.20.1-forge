@@ -1,6 +1,8 @@
 package dev.permalan.cloud
 
 import dev.permalan.cloud.dropbox.DropboxBackend
+import dev.permalan.cloud.gdrive.DriveBackend
+import dev.permalan.cloud.gdrive.DriveTokenSource
 import dev.permalan.cloud.gscript.GoogleScriptBackend
 import dev.permalan.cloud.s3.S3Backend
 import dev.permalan.cloud.s3.S3Config
@@ -18,6 +20,7 @@ object Backends {
         cache.computeIfAbsent("${account.provider}\u0000${account.appKey}\u0000${account.refreshToken}") {
             when (account.provider) {
                 "dropbox" -> DropboxBackend(account.appKey, account.refreshToken)
+                "gdrive" -> DriveBackend(account.appKey, DriveTokenSource(account.refreshToken))
                 "gscript" -> GoogleScriptBackend(account.appKey)
                 "s3" -> S3Backend(S3Config.parse(account.appKey, account.refreshToken))
                 else -> throw IllegalArgumentException("Unknown cloud provider: ${account.provider}")
