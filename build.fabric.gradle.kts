@@ -82,6 +82,25 @@ tasks {
     }
 
     processResources {
+        // Minecraft's pack format differs per version; pack.mcmeta gets this JSON fragment (see stonecutter.properties.toml).
+        fun packTuple(value: String): List<Int> = value.split('.').map(String::toInt)
+        fun packCompare(a: List<Int>, b: List<Int>): Int {
+            for (i in 0 until maxOf(a.size, b.size)) {
+                val diff = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
+                if (diff != 0) return diff
+            }
+            return 0
+        }
+        val packResource = sc.properties["mod.pack_resource"].toString()
+        val packResourceTuple = packTuple(packResource)
+        val packDataTuple = packTuple(sc.properties["mod.pack_data"].toString())
+        val (packLower, packUpper) = if (packCompare(packResourceTuple, packDataTuple) <= 0) packResourceTuple to packDataTuple
+            else packDataTuple to packResourceTuple
+        val packFields = if (sc.current.parsed >= "1.21.9") {
+            "\"min_format\": [${packLower.joinToString(", ")}], \"max_format\": [${packUpper.joinToString(", ")}]"
+        } else {
+            "\"pack_format\": $packResource, \"supported_formats\": [${packLower.joinToString(", ")}, ${packUpper.joinToString(", ")}]"
+        }
         val props = mapOf(
             "mod_id" to sc.properties["mod.id"],
             "mod_name" to sc.properties["mod.name"],
@@ -92,6 +111,7 @@ tasks {
             "minecraft_version" to sc.properties["mod.mc_compat"],
             "java_version" to requiredJava.majorVersion,
             "mixin_java" to "JAVA_${requiredJava.majorVersion}",
+            "pack_fields" to packFields,
         )
         inputs.properties(props)
         filesMatching(listOf("fabric.mod.json", "*.mixins.json", "pack.mcmeta")) { expand(props) }

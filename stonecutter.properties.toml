@@ -16,6 +16,8 @@ publish.curseforge = "1882632"
 
 ["1.20.1"]
 mod.mc_releases = ["1.20", "1.20.1"]
+mod.pack_resource = "15"
+mod.pack_data = "15"
 
 [fabric."1.20.1"]
 mod.mc_compat = ">=1.20 <=1.20.1"
@@ -25,6 +27,8 @@ deps.flk = "1.14.4+kotlin.2.5.0"
 ["1.21.1"]
 # Minecraft releases this jar is listed for on Modrinth/CurseForge
 mod.mc_releases = ["1.21", "1.21.1"]
+mod.pack_resource = "34"
+mod.pack_data = "48"
 
 [fabric."1.21.1"]
 mod.mc_compat = ">=1.21 <=1.21.1"
@@ -38,6 +42,8 @@ deps.kff = "5.13.0"
 
 ["1.21.11"]
 mod.mc_releases = ["1.21.11"]
+mod.pack_resource = "75.0"
+mod.pack_data = "94.1"
 
 [fabric."1.21.11"]
 mod.mc_compat = "1.21.11"
@@ -51,6 +57,8 @@ deps.kff = "6.6.0"
 
 ["26.1.2"]
 mod.mc_releases = ["26.1.2"]
+mod.pack_resource = "84.0"
+mod.pack_data = "101.1"
 
 [fabric."26.1.2"]
 mod.mc_compat = "26.1.2"
@@ -64,6 +72,8 @@ deps.kff = "6.6.0"
 
 ["26.2"]
 mod.mc_releases = ["26.2"]
+mod.pack_resource = "88.0"
+mod.pack_data = "107.1"
 
 [fabric."26.2"]
 mod.mc_compat = "26.2"
@@ -77,6 +87,8 @@ deps.kff = "6.6.0"
 
 ["26.3"]
 mod.mc_releases = ["26.3"]
+mod.pack_resource = "97.1"
+mod.pack_data = "121.0"
 
 [fabric."26.3"]
 mod.mc_compat = "26.3"
@@ -90,6 +102,8 @@ deps.kff = "6.6.0"
 
 ["26.4.1"]
 mod.mc_releases = ["26.4.1"]
+mod.pack_resource = "104.0"
+mod.pack_data = "129.0"
 
 [fabric."26.4.1"]
 mod.mc_compat = "26.4.1"
