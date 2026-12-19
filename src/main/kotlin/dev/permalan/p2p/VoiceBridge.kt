@@ -40,7 +40,7 @@ object VoiceChat {
         return testHostPort ?: gamePort
     }
 
-    internal val LOOPBACK: InetAddress = InetAddress.getLoopbackAddress()
+    internal val LOOPBACK: InetAddress = Loopback.V4
 }
 
 /** Host side: one local socket per guest session, between the session and the voice server. */

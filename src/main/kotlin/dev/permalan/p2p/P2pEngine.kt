@@ -847,7 +847,7 @@ class P2pEngine {
         val t = Thread({
             try {
                 if (connectPort != null) {
-                    socket.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), connectPort), TCP_CONNECT_TIMEOUT_MS)
+                    socket.connect(InetSocketAddress(Loopback.V4, connectPort), TCP_CONNECT_TIMEOUT_MS)
                     P2pBridgePorts.add(socket.localPort)
                     if (stream.socketClosed || stream.closing) {
                         closeQuietly(socket)

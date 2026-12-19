@@ -423,7 +423,7 @@ class P2pClient(
         val eng = session.eng
         val sessionId = session.sessionId
         val ss = try {
-            ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+            ServerSocket(0, 50, Loopback.V4)
         } catch (e: Exception) {
             PermaLan.LOG.warn("Failed to bind P2P local TCP proxy: {}", e.message)
             close()
