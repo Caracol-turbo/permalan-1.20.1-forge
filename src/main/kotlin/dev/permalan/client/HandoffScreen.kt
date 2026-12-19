@@ -11,7 +11,7 @@ import dev.permalan.join.HandoffElection
 import dev.permalan.join.HandoffOutcome
 import dev.permalan.join.HandoffStatus
 import dev.permalan.lease.Holder
-import dev.permalan.p2p.P2pClient
+import dev.hopline.p2p.P2pClient
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button

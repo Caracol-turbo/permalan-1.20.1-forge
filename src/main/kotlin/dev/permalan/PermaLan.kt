@@ -10,7 +10,7 @@ object PermaLan {
 
     val CLIENT_ONLY_MODS = setOf(
         // Network/performance mods that are optional on each side (never required by the world).
-        "krypton",
+        "krypton", "hopline",
         "sodium", "iris", "embeddium", "oculus", "rubidium", "modmenu",
         "xaerominimap", "xaerominimapfair", "xaeroworldmap", "journeymap",
         "betterf3", "entityculling", "immediatelyfast", "lambdynlights",
@@ -59,6 +59,9 @@ object PermaLan {
 
     fun init(platform: String) {
         LOG.info("PermaLAN init on {}", platform)
+        // Hopline (bundled) runs the network side; PermaLAN adds permalan1: invites and permanent worlds.
+        dev.hopline.invite.InviteSchemes.register(dev.permalan.client.ServerListBridge)
+        dev.hopline.HoplineHooks.inviteHandledElsewhere = { server -> dev.permalan.client.PermaLanClient.isPermanentWorld(server) }
     }
 
     fun modsHash(): String {

@@ -27,7 +27,6 @@ public class PermaLanNeoForge {
         NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> {
             SkinCommand.INSTANCE.register(event.getDispatcher());
-            dev.permalan.commands.PingCommand.INSTANCE.register(event.getDispatcher());
         });
     }
 

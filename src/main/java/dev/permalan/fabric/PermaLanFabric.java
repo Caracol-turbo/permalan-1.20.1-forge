@@ -34,7 +34,6 @@ public class PermaLanFabric implements ClientModInitializer {
         PermaLanFabricAuth.register();
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             SkinCommand.INSTANCE.register(dispatcher);
-            dev.permalan.commands.PingCommand.INSTANCE.register(dispatcher);
         });
         //? if >=1.20.5 {
         PayloadTypeRegistry.playS2C().register(SkinPayload.TYPE, SkinPayload.STREAM_CODEC);

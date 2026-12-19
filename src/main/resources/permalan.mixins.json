@@ -5,24 +5,16 @@
   "compatibilityLevel": "${mixin_java}",
   "mixins": [
     "MinecraftServerStatusIconAccessor",
-    "PongMixin",
     "ServerLoginRemapMixin"
   ],
   "client": [
-    "ConnectScreenMixin",
     "LevelStorageSourceMixin",
-    "ServerAddressMixin",
-    "ServerListMixin",
     "SelectWorldScreenMixin",
-    "EditBoxMixin",
     "PlayerTabOverlayMixin",
     "ClientDisconnectMixin",
-    "DirectJoinServerScreenMixin",
     "DisconnectedScreenAccessor",
-    "EditServerScreenMixin",
     "GuiMixin",
     "IntegratedServerMixin",
-    "JoinMultiplayerScreenMixin",
     "MinecraftClientTickMixin",
     "MinecraftServerAccessor",
     "MinecraftServerStopMixin",
@@ -34,7 +26,6 @@
     "PlayerListMixin",
     "PrimaryLevelDataAccessor",
     "ServerSaveMixin",
-    "ServerStatusPingerMixin",
     "WorldOpenFlowsMixin",
     "WorldSelectionListMixin"
   ],

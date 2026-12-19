@@ -19,11 +19,11 @@ import dev.permalan.invite.InviteCodec
 import dev.permalan.lease.Holder
 import dev.permalan.lease.Transport
 import dev.permalan.mixin.MinecraftServerAccessor
-import dev.permalan.p2p.P2pHost
-import dev.permalan.p2p.P2pSessionStats
+import dev.hopline.p2p.P2pHost
+import dev.hopline.p2p.P2pSessionStats
 import dev.permalan.skins.SkinService
 import dev.permalan.sync.StagingMirror
-import dev.permalan.transport.HostTransports
+import dev.hopline.transport.HostTransports
 import net.minecraft.ChatFormatting
 import net.minecraft.SharedConstants
 import net.minecraft.client.Minecraft
@@ -241,7 +241,7 @@ object HostController {
                 val stillSame = synchronized(lock) { currentSession === session }
                 if (stillSame) {
                     val keyFile = mc.gameDirectory.toPath().resolve("permalan").resolve("p2p-key")
-                    val p2pHost = P2pHost(backend, cloudId, port, keyFile, useUpnp = true)
+                    val p2pHost = P2pHost(dev.permalan.cloud.StorageSignalStore(backend), cloudId, port, keyFile, useUpnp = true)
                     val p2pTransport = try {
                         p2pHost.start()
                     } catch (e: Exception) {
@@ -821,7 +821,7 @@ object HostController {
         val addr: InetAddress = remote.address ?: return "Internet"
         if (addr.isLoopbackAddress) {
             // Our own P2P bridge also reaches the server over loopback: tell it apart from other tunnels.
-            return if (dev.permalan.p2p.P2pBridgePorts.contains(remote.port)) P2P_VIA else "túnel"
+            return if (dev.hopline.p2p.P2pBridgePorts.contains(remote.port)) P2P_VIA else "túnel"
         }
         if (addr is Inet4Address && isTailscaleIpv4(addr)) {
             return "Tailscale"

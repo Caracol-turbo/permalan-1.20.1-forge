@@ -4,7 +4,7 @@ import dev.permalan.lease.Lease
 import dev.permalan.lease.LeaseState
 import dev.permalan.lease.LeaseStatus
 import dev.permalan.lease.Transport
-import dev.permalan.p2p.P2pSignal
+import dev.hopline.p2p.P2pSignal
 
 sealed class JoinDecision {
     data class Connect(val holderName: String, val transports: List<Transport>) : JoinDecision() // ordered best first

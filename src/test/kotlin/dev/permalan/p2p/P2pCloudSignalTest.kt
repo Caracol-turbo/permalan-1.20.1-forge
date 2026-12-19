@@ -1,4 +1,4 @@
-package dev.permalan.p2p
+package dev.hopline.p2p
 
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals

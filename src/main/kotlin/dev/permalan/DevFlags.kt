@@ -4,8 +4,7 @@ package dev.permalan
  * Java system properties (`-Dname=value` in the launcher's JVM arguments) for testing and for
  * unusual networks. None is needed for normal play; each one is logged when it takes effect.
  *
- * - `permalan.transports=upnp,p2p`: a joining guest only tries these transport types.
- * - `permalan.host.transports=p2p`: a host only publishes these transport types.
+ * - Transport restrictions are Hopline's: `hopline.transports`, `hopline.host.transports`.
  * - `permalan.uploadIntervalSeconds=60`: periodic world upload every N seconds (min 30),
  *   instead of the world setting (5, 10 or 15 minutes).
  * - `permalan.ntfy.base=https://ntfy.example.org`: own ntfy server for P2P signaling.
@@ -13,8 +12,6 @@ package dev.permalan
  *   (manifest formatVersion 2). Off by default: readers support it, writers only with this flag.
  */
 object DevFlags {
-    const val GUEST_TRANSPORTS = "permalan.transports"
-    const val HOST_TRANSPORTS = "permalan.host.transports"
     const val UPLOAD_INTERVAL_SECONDS = "permalan.uploadIntervalSeconds"
     const val COMPRESS_LOOSE = "permalan.compressLooseFiles"
 

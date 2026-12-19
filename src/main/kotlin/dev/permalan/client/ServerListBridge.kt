@@ -1,8 +1,6 @@
 package dev.permalan.client
 
-import dev.permalan.compat.cursorToEnd
 import dev.permalan.compat.show
-import dev.permalan.compat.textFormatter
 import dev.permalan.compat.mcVersionName
 import dev.permalan.compat.mcProtocolVersion
 import dev.permalan.compat.toastSink
@@ -17,7 +15,6 @@ import dev.permalan.world.ServerAppearance
 import dev.permalan.world.WorldSettings
 import dev.permalan.world.WorldSettingsStore
 import net.minecraft.ChatFormatting
-import net.minecraft.SharedConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.toasts.SystemToast
 import net.minecraft.client.gui.screens.Screen
@@ -27,28 +24,24 @@ import net.minecraft.network.chat.Component
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
-object ServerListBridge {
-    private const val INVITE_VISIBLE_PREFIX = 10
-    private const val PARTIAL_INVITE_MIN_LENGTH = 48
+object ServerListBridge : dev.hopline.invite.InviteScheme {
     private const val SETTINGS_CACHE_MILLIS = 60_000L
 
     private data class CachedWorldSettings(val settings: WorldSettings, val atMillis: Long)
     private val SETTINGS_CACHE = ConcurrentHashMap<String, CachedWorldSettings>()
 
-    /** When true, invite fields show the full invite instead of masking its secret part. */
-    @JvmStatic
-    @Volatile
-    var revealInvites: Boolean = false
-
     private val PING_EXECUTOR = Executors.newFixedThreadPool(2) { runnable ->
         Thread(runnable, "PermaLAN-ServerList-Ping").apply { isDaemon = true }
     }
 
+    override val prefix: String = InviteCodec.PREFIX
+
+    override fun nameOf(text: String): String? = InviteCodec.decode(text)?.name?.ifBlank { "PermaLAN" }
+
     @JvmStatic
     fun isPermaLan(ip: String?): Boolean = ip?.trim()?.startsWith(InviteCodec.PREFIX) == true
 
-    @JvmStatic
-    fun join(parent: Screen, data: ServerData) {
+    override fun join(parent: Screen, data: ServerData) {
         val invite = InviteCodec.decode(data.ip)
         if (invite == null) {
             SystemToast.add(
@@ -75,9 +68,7 @@ object ServerListBridge {
         return fresh
     }
 
-    @JvmStatic
-    @JvmOverloads
-    fun ping(data: ServerData, onCompleted: Runnable? = null) {
+    override fun ping(data: ServerData, onCompleted: Runnable?) {
         val ip = data.ip
         PING_EXECUTOR.execute {
             var longStatus: Component = Component.translatable("permalan.serverlist.motd.error")
@@ -198,24 +189,6 @@ object ServerListBridge {
         }
     }
 
-    @JvmStatic
-    fun addToList(mc: Minecraft, inviteText: String, parent: net.minecraft.client.gui.screens.Screen? = null): Component {
-        val invite = InviteCodec.decode(inviteText)
-            ?: return Component.translatable("permalan.serverlist.invalid")
-        val trimmed = inviteText.trim()
-        // Reuse the open Multiplayer screen's list so the new entry shows up when going back to it.
-        val list = (parent as? net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen)?.servers
-            ?: ServerList(mc).also { it.load() }
-        for (i in 0 until list.size()) {
-            if (list.get(i).ip == trimmed) {
-                return Component.translatable("permalan.serverlist.already", invite.name)
-            }
-        }
-        list.add(dev.permalan.compat.otherServerData(invite.name, trimmed), false)
-        list.save()
-        return Component.translatable("permalan.serverlist.added", invite.name)
-    }
-
     /**
      * A permanent world lives in the server list, not in Singleplayer: true when [levelId] is bound to a
      * cloud world whose account still exists (so a server entry can always be built for it).
@@ -258,12 +231,23 @@ object ServerListBridge {
     }
 
     /** A PermaLAN entry the player deleted: remember it, so it is not added back on the next screen open. */
-    @JvmStatic
-    fun onEntryRemoved(data: ServerData) {
+    override fun onEntryRemoved(data: ServerData) {
         if (!isPermaLan(data.ip)) return
         val invite = InviteCodec.decode(data.ip) ?: return
         runCatching { PermaLanClient.store.setHiddenFromServerList(invite.cloudId, true) }
             .onFailure { PermaLan.LOG.warn("Could not remember the removed server entry: {}", it.message) }
+    }
+
+    /** Adding an invite again brings back a world the player had removed from the list. */
+    override fun onEntryAdded(data: ServerData) {
+        InviteCodec.decode(data.ip)?.let { invite ->
+            runCatching { PermaLanClient.store.setHiddenFromServerList(invite.cloudId, false) }
+        }
+    }
+
+    /** Permanent worlds are listed in Multiplayer instead of Singleplayer. */
+    override fun onServerListOpened(list: ServerList) {
+        ensurePermanentEntries(list)
     }
 
     /** Adds the server entry for a world that has just become permanent (outside the Multiplayer screen). */
@@ -273,88 +257,5 @@ object ServerListBridge {
     } catch (e: Exception) {
         PermaLan.LOG.warn("Could not add permanent worlds to the server list: {}", e.message)
         0
-    }
-
-    /** Prepares a vanilla server-address box for invites (long, masked) and returns its Show/Hide button. */
-    @JvmStatic
-    fun setupInviteField(
-        box: net.minecraft.client.gui.components.EditBox,
-        original: String?,
-    ): net.minecraft.client.gui.components.Button {
-        box.setMaxLength(4096)
-        // Vanilla fills the box BEFORE our hook, while the limit is still 128 characters, so a saved
-        // invite arrives cut off ("incomplete invite"). Put the full saved value back.
-        if (original != null && isPermaLan(original) && box.value != original) {
-            box.value = original
-        }
-        // A prefilled invite is masked, so the player cannot see it is there: select it all, so typing
-        // or pasting a new invite replaces it instead of being glued after it (= "invalid invite").
-        if (isPermaLan(box.value)) {
-            box.cursorToEnd()
-            box.setHighlightPos(0)
-        }
-        box.textFormatter { visible, firstIndex ->
-            net.minecraft.util.FormattedCharSequence.forward(
-                maskedInvite(visible, firstIndex, box.value),
-                net.minecraft.network.chat.Style.EMPTY,
-            )
-        }
-        fun label() = Component.translatable(if (revealInvites) "permalan.serverlist.hide" else "permalan.serverlist.show")
-        return net.minecraft.client.gui.components.Button.builder(label()) { btn ->
-            revealInvites = !revealInvites
-            btn.message = label()
-        }
-            .bounds(box.x + box.width + 4, box.y - (20 - box.height) / 2, 44, 20)
-            .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("permalan.serverlist.reveal_tooltip")))
-            .build()
-    }
-
-    /**
-     * An invite pasted after leftover text in the box ("localhostpermalan1:...") is not seen as an
-     * invite: it is not masked, and vanilla tries it as a host name and writes it to the log. Keep
-     * only the invite. Called from the screens' update hooks, which run on every change of the box.
-     */
-    @JvmStatic
-    fun stripBeforeInvite(box: net.minecraft.client.gui.components.EditBox) {
-        val invite = InviteCodec.trimToInvite(box.value) ?: return
-        box.value = invite
-    }
-
-    /**
-     * Gives an invite entry the world's name when it was added with a generic one: menu mods (Dreams
-     * Menu) name new entries after the "address", which for an invite is just "permalan1".
-     */
-    @JvmStatic
-    fun nameInviteEntry(data: ServerData) {
-        if (!isPermaLan(data.ip)) return
-        // Adding an invite again brings back a world the player had removed from the list.
-        InviteCodec.decode(data.ip)?.let { invite ->
-            runCatching { PermaLanClient.store.setHiddenFromServerList(invite.cloudId, false) }
-        }
-        val rawName: String? = data.name // nullable on 1.21.1, non-null on newer mappings
-        val name = rawName?.trim().orEmpty()
-        val generic = name.isEmpty() ||
-            name.equals(InviteCodec.PREFIX.trimEnd(':'), ignoreCase = true) ||
-            name == net.minecraft.client.resources.language.I18n.get("selectServer.defaultName")
-        if (!generic) return
-        InviteCodec.decode(data.ip)?.name?.takeIf { it.isNotBlank() }?.let { data.name = it }
-    }
-
-    /** Keeps the "permalan1:" prefix visible and masks the secret part of an invite typed in a server field (unless the reveal toggle is on). */
-    @JvmStatic
-    fun maskedInvite(visible: String, firstIndex: Int, value: String): String {
-        if (revealInvites) return visible
-        val trimmed = value.trim()
-        val whole = trimmed.startsWith(InviteCodec.PREFIX)
-        // What is left of a partly deleted invite is still secret: no server address is this long
-        // without a dot or a space.
-        val partial = !whole && trimmed.length >= PARTIAL_INVITE_MIN_LENGTH && trimmed.none { it == '.' || it == ' ' }
-        if (!whole && !partial) return visible
-        val keep = if (whole) INVITE_VISIBLE_PREFIX else 0
-        val sb = StringBuilder(visible.length)
-        for (i in visible.indices) {
-            sb.append(if (firstIndex + i < keep) visible[i] else '*')
-        }
-        return sb.toString()
     }
 }

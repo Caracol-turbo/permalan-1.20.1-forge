@@ -6,7 +6,7 @@ import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
 import dev.permalan.client.StatusSnapshot
 import dev.permalan.lease.Transport
-import dev.permalan.p2p.P2pDiagnostics
+import dev.hopline.p2p.P2pDiagnostics
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -273,7 +273,7 @@ class StatusScreen(
         val (relayText, relayColor) = if (relay == null) {
             Component.translatable("permalan.status.p2p.relay.off").string to COLOR_GRAY
         } else {
-            val region = dev.permalan.p2p.relay.RelayMap.regionOf(relay.first)
+            val region = dev.hopline.p2p.relay.RelayMap.regionOf(relay.first)
             val regionKey = "permalan.relay.region.$region"
             val regionName = if (net.minecraft.locale.Language.getInstance().has(regionKey)) {
                 Component.translatable(regionKey).string

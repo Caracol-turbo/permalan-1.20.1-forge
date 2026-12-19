@@ -5,7 +5,8 @@ import dev.permalan.util.Json
 
 data class Holder(val id: String, val name: String)
 
-data class Transport(val type: String, val addr: String)      // e.g. "p2p", "upnp", "lan"
+/** Hopline's transport entry; same JSON field names, so leases are unchanged. */
+typealias Transport = dev.hopline.transport.Transport
 
 enum class LeaseState { HOSTING, STARTING, HANDOFF, IDLE }
 

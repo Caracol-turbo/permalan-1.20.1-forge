@@ -68,6 +68,7 @@ object PermaLanClient {
     /** Called from the mixin on the SERVER thread after a successful publishServer. */
     @JvmStatic
     fun onLanOpened(server: IntegratedServer, port: Int) {
+        val forHoplineInvite = dev.hopline.HoplineHooks.openingLanForInvite
         val id = (server as MinecraftServerAccessor).storageSource.levelId
         lanPorts[id] = port
         PermaLan.LOG.info("LAN world '{}' opened on port {}", id, port)
@@ -77,6 +78,7 @@ object PermaLanClient {
                 HostController.startFor(server, id)
                 return@execute
             }
+            if (forHoplineInvite) return@execute
             if (id in declined) return@execute
             mc.show(dev.permalan.client.ui.PermaLanConfirmScreen(
                 { accepted: Boolean ->
@@ -155,7 +157,6 @@ object PermaLanClient {
     @JvmStatic
     fun onClientTick() {
         val mc = Minecraft.getInstance()
-        ModConflicts.tick(mc)
         if (!backupMaintenanceStarted) {
             backupMaintenanceStarted = true
             Backups.startupMaintenance(mc)

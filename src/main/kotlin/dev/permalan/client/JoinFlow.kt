@@ -16,7 +16,6 @@ import dev.permalan.lease.AcquireResult
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseStatus
-import dev.permalan.lease.Transport
 import dev.permalan.mods.ModCheck
 import dev.permalan.mods.ModVerdict
 import dev.permalan.client.ui.ModMismatchScreen
@@ -25,8 +24,7 @@ import dev.permalan.join.WorldBackup
 import dev.permalan.join.UnsyncedGuard
 import dev.permalan.util.Json
 import net.minecraft.network.chat.ClickEvent
-import dev.permalan.p2p.P2pClient
-import dev.permalan.p2p.P2pSignal
+import dev.hopline.p2p.P2pClient
 import dev.permalan.sync.UnsupportedWorldFormatException
 import net.minecraft.SharedConstants
 import net.minecraft.client.Minecraft
@@ -35,8 +33,6 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.multiplayer.ServerData
 import net.minecraft.client.multiplayer.resolver.ServerAddress
 import net.minecraft.network.chat.Component
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
@@ -53,31 +49,14 @@ sealed class HostResult {
 
 object JoinFlow {
     private const val PROGRESS_UPDATE_INTERVAL_MS = 150L
-    private const val P2P_CONNECT_TIMEOUT_MS = 15_000L
-    private const val TCP_PROBE_TIMEOUT_MS = 3_000
-    private const val DEFAULT_PORT = 25565
     private const val CLAIM_HEARTBEAT_INTERVAL_MS = 30_000L
     private const val CLAIM_MAX_MS = 15 * 60 * 1000L
     private const val CLAIM_POLL_MS = 500L
-    private const val DIRECT_PROBE_TIMEOUT_MS = 2_500L
     private const val CLAIM_PHASE_UPDATE_INTERVAL_MS = 4_000L
     private const val CLAIM_PHASE_MIN_PROGRESS_STEP = 5
-    private val DIRECT_TRANSPORT_TYPES = setOf("lan", "tailscale", "upnp")
-
-    /** [dev.permalan.DevFlags.GUEST_TRANSPORTS]: a guest only tries the listed transport types. */
-    private fun allowedTransports(offered: List<dev.permalan.lease.Transport>): List<dev.permalan.lease.Transport> {
-        val all = dev.permalan.join.JoinPlanner.supported(offered)
-        val only = dev.permalan.DevFlags.typeList(dev.permalan.DevFlags.GUEST_TRANSPORTS) ?: return all
-        val kept = all.filter { it.type in only }
-        PermaLan.LOG.warn("Join: only trying transports {} ({} of {} offered)", only, kept.size, all.size)
-        return kept
-    }
 
     private val gson = Json.default
     private data class CachedState(val lastHead: String? = null)
-
-    private val p2pLock = Any()
-    private var activeP2pClient: P2pClient? = null
 
     fun connect(
         mc: Minecraft,
@@ -100,30 +79,32 @@ object JoinFlow {
             return false
         }
         onStatus(Component.translatable("permalan.join.connecting", decision.holderName))
-        val transports = allowedTransports(decision.transports)
-
-        // Phase 1 — direct paths (lan/tailscale/upnp) probed in parallel, best by preference order wins.
-        val direct = transports.filter { it.type in DIRECT_TRANSPORT_TYPES }
-        if (direct.isNotEmpty()) {
-            val probes = direct.map { transport ->
-                transport to CompletableFuture.supplyAsync { tryConnectTransport(transport) }
-            }
-            try {
-                CompletableFuture.allOf(*probes.map { it.second }.toTypedArray())
-                    .get(DIRECT_PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            } catch (_: Exception) {
-                // Not all probes answered in time; use the ones that did.
-            }
-            if (isCancelled()) return false
-            val winner = probes.firstNotNullOfOrNull { (transport, future) ->
-                runCatching { future.getNow(null) }.getOrNull()?.let { transport to it }
-            }
-            if (winner != null) {
-                PermaLan.LOG.info("Join: direct path ok via {}", winner.first.type)
+        val route = dev.hopline.join.TransportConnector.connect(
+            transports = dev.permalan.join.JoinPlanner.supported(decision.transports),
+            store = dev.permalan.cloud.StorageSignalStore(backend),
+            roomId = cloudId,
+            peerName = mc.user.name,
+            isCancelled = isCancelled,
+            onPhase = { phase ->
+                if (phase == dev.hopline.join.TransportConnector.Phase.P2P) {
+                    onStatus(Component.translatable("permalan.join.p2p", decision.holderName))
+                } else {
+                    onStatus(Component.translatable("permalan.join.connecting", decision.holderName))
+                }
+            },
+            onP2pClient = onP2pClient,
+        )
+        if (isCancelled()) {
+            route?.p2p?.close()
+            return false
+        }
+        if (route != null) {
+            val p2pClient = route.p2p
+            if (p2pClient == null) {
                 startGuestConnect(
                     mc = mc,
                     parentScreen = parentScreen,
-                    addr = winner.second,
+                    addr = dev.permalan.compat.serverAddress(route.host, route.port),
                     worldName = worldName,
                     cloudId = cloudId,
                     accountId = accountId,
@@ -133,27 +114,7 @@ object JoinFlow {
                 )
                 return true
             }
-            PermaLan.LOG.info("Join: no direct path (lan/tailscale/upnp) answered in 2.5 s")
-        }
-
-        // Phase 2 — p2p.
-        for (transport in transports) {
-            if (transport.type != P2pSignal.TRANSPORT_TYPE) continue
-            if (isCancelled()) return false
-            onStatus(Component.translatable("permalan.join.p2p", decision.holderName))
-            val p2pClient = P2pClient(
-                backend = backend,
-                cloudId = cloudId,
-                offer = transport,
-                peerName = mc.user.name,
-            )
-            onP2pClient(p2pClient)
-            val localPort = p2pClient.connect(P2P_CONNECT_TIMEOUT_MS)
-            onP2pClient(null)
-            if (isCancelled() || localPort == null) {
-                p2pClient.close()
-                continue
-            }
+            val localPort = route.port
             val addr = dev.permalan.compat.serverAddress("127.0.0.1", localPort)
             val serverLabel = worldName.ifBlank { "PermaLAN" }
             mc.execute {
@@ -179,29 +140,6 @@ object JoinFlow {
                 )
             }
             return true
-        }
-
-        // Phase 3 — remaining transports (unknown types) sequentially.
-        for (transport in transports) {
-            if (transport.type == P2pSignal.TRANSPORT_TYPE || transport.type in DIRECT_TRANSPORT_TYPES) continue
-            if (isCancelled()) return false
-            onStatus(Component.translatable("permalan.join.connecting", decision.holderName))
-            val addr = tryConnectTransport(transport)
-            if (isCancelled()) return false
-            if (addr != null) {
-                startGuestConnect(
-                    mc = mc,
-                    parentScreen = parentScreen,
-                    addr = addr,
-                    worldName = worldName,
-                    cloudId = cloudId,
-                    accountId = accountId,
-                    hostId = hostId,
-                    isCancelled = isCancelled,
-                    onBeforeConnect = onBeforeConnect,
-                )
-                return true
-            }
         }
         if (!isCancelled()) {
             onFailure(Component.translatable("permalan.join.unreachable", decision.holderName))
@@ -744,16 +682,7 @@ object JoinFlow {
         is LeaseStatus.Idle -> status.lease.head
     }
 
-    fun setActiveP2p(client: P2pClient) {
-        val prev = synchronized(p2pLock) {
-            val old = activeP2pClient
-            activeP2pClient = client
-            old
-        }
-        if (prev !== client) {
-            prev?.close()
-        }
-    }
+    fun setActiveP2p(client: P2pClient) = dev.hopline.join.ActiveTunnel.set(client)
 
     fun closeActiveP2pIfDisconnected() {
         val mc = Minecraft.getInstance()
@@ -761,14 +690,7 @@ object JoinFlow {
         closeActiveP2p()
     }
 
-    fun closeActiveP2p() {
-        val prev = synchronized(p2pLock) {
-            val old = activeP2pClient
-            activeP2pClient = null
-            old
-        }
-        prev?.close()
-    }
+    fun closeActiveP2p() = dev.hopline.join.ActiveTunnel.close()
 
     private fun startGuestConnect(
         mc: Minecraft,
@@ -802,50 +724,6 @@ object JoinFlow {
                 dev.permalan.compat.otherServerData(serverLabel, "${addr.host}:${addr.port}"),
             )
         }
-    }
-
-    private fun tryConnectTransport(transport: Transport): ServerAddress? {
-        val (host, port) = parseHostPort(transport.addr, DEFAULT_PORT) ?: return null
-        if (!probeTcp(host, port)) return null
-        return dev.permalan.compat.serverAddress(host, port)
-    }
-
-    private fun probeTcp(host: String, port: Int): Boolean = try {
-        Socket().use { socket ->
-            socket.connect(InetSocketAddress(host, port), TCP_PROBE_TIMEOUT_MS)
-            true
-        }
-    } catch (_: Exception) {
-        false
-    }
-
-    private fun parseHostPort(raw: String, defaultPort: Int): Pair<String, Int>? {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return null
-        val host: String
-        val port: Int
-        if (trimmed.startsWith("[")) {
-            val closeIdx = trimmed.indexOf(']')
-            if (closeIdx <= 1) return null
-            host = trimmed.substring(1, closeIdx)
-            val rest = trimmed.substring(closeIdx + 1)
-            port = when {
-                rest.isEmpty() -> defaultPort
-                rest.startsWith(":") -> rest.substring(1).toIntOrNull() ?: return null
-                else -> return null
-            }
-        } else {
-            val colonIdx = trimmed.lastIndexOf(':')
-            if (colonIdx >= 0 && trimmed.indexOf(':') == colonIdx) {
-                host = trimmed.substring(0, colonIdx)
-                port = trimmed.substring(colonIdx + 1).toIntOrNull() ?: return null
-            } else {
-                host = trimmed
-                port = defaultPort
-            }
-        }
-        if (host.isBlank() || port !in 1..65535) return null
-        return host to port
     }
 
     private fun sanitizeWorldName(name: String): String {

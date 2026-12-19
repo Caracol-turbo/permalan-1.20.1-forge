@@ -16,7 +16,7 @@ import dev.permalan.join.JoinPlanner
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseStatus
-import dev.permalan.p2p.P2pClient
+import dev.hopline.p2p.P2pClient
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -132,7 +132,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         // the player turns the reveal toggle on.
         box.textFormatter { visible, firstIndex ->
             net.minecraft.util.FormattedCharSequence.forward(
-                ServerListBridge.maskedInvite(visible, firstIndex, box.value),
+                dev.hopline.client.InviteFields.maskedInvite(visible, firstIndex, box.value),
                 net.minecraft.network.chat.Style.EMPTY,
             )
         }
@@ -146,7 +146,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         addRenderableWidget(box)
         addressBox = box
         val revealBtn = Button.builder(revealToggleLabel()) { btn ->
-            ServerListBridge.revealInvites = !ServerListBridge.revealInvites
+            dev.hopline.client.InviteFields.revealInvites = !dev.hopline.client.InviteFields.revealInvites
             btn.message = revealToggleLabel()
         }.bounds(left + boxWidth + 4, boxY, INVITE_BUTTON_WIDTH, WIDGET_HEIGHT)
             .tooltip(Tooltip.create(Component.translatable("permalan.serverlist.reveal_tooltip")))
@@ -174,7 +174,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val addBtn = Button.builder(Component.translatable("permalan.serverlist.add_button")) {
             val input = addressText.trim()
             val valid = InviteCodec.decode(input) != null
-            status = ServerListBridge.addToList(Minecraft.getInstance(), addressText, parent)
+            status = dev.hopline.client.InviteFields.addToList(Minecraft.getInstance(), addressText, parent)
             statusColor = if (valid) COLOR_SUCCESS else COLOR_NORMAL
         }.bounds(left, addButtonY, COLUMN_WIDTH, WIDGET_HEIGHT).build()
         addBtn.active = !busy && addressText.isNotBlank()
@@ -933,7 +933,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     private fun mb(bytes: Long): String = String.format(Locale.ROOT, "%.1f", bytes / (1024.0 * 1024.0))
 
     private fun revealToggleLabel(): Component = Component.translatable(
-        if (ServerListBridge.revealInvites) "permalan.serverlist.hide" else "permalan.serverlist.show",
+        if (dev.hopline.client.InviteFields.revealInvites) "permalan.serverlist.hide" else "permalan.serverlist.show",
     )
 
     private fun displayNameFor(levelId: String): String =
