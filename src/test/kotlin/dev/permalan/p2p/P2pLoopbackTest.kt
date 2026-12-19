@@ -205,7 +205,7 @@ class P2pLoopbackTest {
         org.junit.jupiter.api.Assumptions.assumeTrue(System.getenv("PERMALAN_LIVE_RELAY") == "1")
         val previousRelays = System.getProperty("permalan.relays")
         val previousNtfy = System.getProperty("permalan.ntfy.base")
-        System.setProperty("permalan.relays", "https://euc1-1.relay.n0.iroh.link")
+        System.setProperty("permalan.relays", LIVE_RELAY_URL)
         System.setProperty("permalan.ntfy.base", "")
         val backend = LocalFolderBackend(tempDir.resolve("cloud"))
         val cloudId = "world-relay"
@@ -222,7 +222,7 @@ class P2pLoopbackTest {
                 )
                 val offer = host.start()!!
                 val decoded = P2pSignal.decodeOffer(offer)!!
-                assertEquals("https://euc1-1.relay.n0.iroh.link", decoded.relay)
+                assertEquals(LIVE_RELAY_URL, decoded.relay)
                 assertNotNull(decoded.rid)
                 // Give the host's relay connection a moment to authenticate.
                 Thread.sleep(1_500)
@@ -257,7 +257,7 @@ class P2pLoopbackTest {
         org.junit.jupiter.api.Assumptions.assumeTrue(System.getenv("PERMALAN_LIVE_RELAY") == "1")
         val previousRelays = System.getProperty("permalan.relays")
         val previousNtfy = System.getProperty("permalan.ntfy.base")
-        System.setProperty("permalan.relays", "https://euc1-1.relay.n0.iroh.link")
+        System.setProperty("permalan.relays", LIVE_RELAY_URL)
         System.setProperty("permalan.ntfy.base", "")
         try {
             body()
@@ -455,4 +455,10 @@ class P2pLoopbackTest {
         }
         return out.toByteArray()
     }
+
+    private companion object {
+        /** Relay for the live tests: PERMALAN_LIVE_RELAY_URL, or n0's public EU relay. */
+        val LIVE_RELAY_URL: String = System.getenv("PERMALAN_LIVE_RELAY_URL") ?: "https://euc1-1.relay.n0.iroh.link"
+    }
+
 }
