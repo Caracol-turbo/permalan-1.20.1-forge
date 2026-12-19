@@ -3,7 +3,6 @@ import dev.kikugie.stonecutter.controller.task.StonecutterTaskMutexService
 plugins {
     id("net.neoforged.moddev")
     kotlin("jvm")
-    kotlin("plugin.serialization")
     id("me.modmuss50.mod-publish-plugin")
 }
 
@@ -24,10 +23,10 @@ repositories {
 dependencies {
     implementation("thedarkcolour:kotlinforforge-neoforge:${sc.properties["deps.kff"]}")
 
-    testImplementation(platform("org.junit:junit-bom:5.11.4"))
-    testImplementation("org.junit.jupiter:junit-jupiter")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5:${sc.properties["deps.kotlin"]}")
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.launcher)
+    testImplementation(libs.kotlin.test.junit5)
 }
 
 neoForge {

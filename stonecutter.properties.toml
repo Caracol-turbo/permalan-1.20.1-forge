@@ -8,7 +8,6 @@ mod.license = "MIT"
 mod.description = "Permanent LAN worlds stored in free cloud storage."
 
 deps.fabric_loader = "0.20.1"
-deps.kotlin = "2.4.21"
 loomx.loom_version = "1.19-SNAPSHOT"
 
 # Where releases are published (see .github/workflows/release.yml)

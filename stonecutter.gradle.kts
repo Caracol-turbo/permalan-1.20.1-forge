@@ -1,9 +1,8 @@
 plugins {
     id("dev.kikugie.stonecutter")
-    kotlin("jvm") version "2.4.21" apply false
-    kotlin("plugin.serialization") version "2.4.21" apply false
-    id("net.neoforged.moddev") version "2.0.148" apply false
-    id("me.modmuss50.mod-publish-plugin") version "2.2.1" apply false
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.moddev) apply false
+    alias(libs.plugins.mod.publish) apply false
 }
 
 stonecutter active "1.21.1-fabric"

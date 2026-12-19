@@ -1,0 +1,18 @@
+# Build tool and test library versions. Minecraft, loader and per-version dependency versions
+# live in stonecutter.properties.toml (they change per Minecraft version).
+[versions]
+kotlin = "2.4.21"
+moddev = "2.0.151"
+mod-publish = "2.2.1"
+junit = "5.11.4"
+
+[libraries]
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5", version.ref = "kotlin" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+moddev = { id = "net.neoforged.moddev", version.ref = "moddev" }
+mod-publish = { id = "me.modmuss50.mod-publish-plugin", version.ref = "mod-publish" }

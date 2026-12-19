@@ -2,7 +2,6 @@ plugins {
     // Applies the right Loom variant for the Minecraft version
     id("dev.kikugie.loom-back-compat")
     kotlin("jvm")
-    kotlin("plugin.serialization")
     id("me.modmuss50.mod-publish-plugin")
 }
 
@@ -32,10 +31,10 @@ dependencies {
     modImplementation("net.fabricmc:fabric-language-kotlin:${sc.properties["deps.flk"]}")
 
 
-    testImplementation(platform("org.junit:junit-bom:5.11.4"))
-    testImplementation("org.junit.jupiter:junit-jupiter")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5:${sc.properties["deps.kotlin"]}")
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.launcher)
+    testImplementation(libs.kotlin.test.junit5)
 }
 
 loom {
