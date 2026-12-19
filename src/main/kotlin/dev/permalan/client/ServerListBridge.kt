@@ -7,6 +7,7 @@ import dev.permalan.compat.toastSink
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.cloud.gdrive.DriveProblems
 import dev.permalan.invite.InviteCodec
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
@@ -80,6 +81,7 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
                 val invite = InviteCodec.decode(ip)
                 if (invite != null) {
                     val label = when (invite.provider) {
+                        "gdrive" -> "Google Drive"
                         "gscript" -> "Google Drive"
                         "dropbox" -> "Dropbox"
                         "s3" -> "S3"
@@ -141,9 +143,14 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
                         .withStyle(ChatFormatting.RED)
                 }
             } catch (e: Exception) {
-                PermaLan.LOG.warn("Server list ping failed: {}", e.javaClass.simpleName)
-                longStatus = Component.translatable("permalan.serverlist.motd.error")
-                    .withStyle(ChatFormatting.RED)
+                if (DriveProblems.isBrokerDown(e)) {
+                    longStatus = Component.translatable("permalan.serverlist.motd.drive_down")
+                        .withStyle(ChatFormatting.YELLOW)
+                } else {
+                    PermaLan.LOG.warn("Server list ping failed: {}", e.javaClass.simpleName)
+                    longStatus = Component.translatable("permalan.serverlist.motd.error")
+                        .withStyle(ChatFormatting.RED)
+                }
                 shortStatus = Component.literal("PermaLAN")
                 appearance = null
                 iconBytes = null

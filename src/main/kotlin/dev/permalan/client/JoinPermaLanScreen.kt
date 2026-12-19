@@ -2,6 +2,7 @@ package dev.permalan.client
 
 import dev.permalan.compat.openLocalWorld
 import dev.permalan.client.ui.UiStyle
+import dev.permalan.client.ui.DriveBrokerDownScreen
 import dev.permalan.compat.setShown
 import dev.permalan.compat.show
 import dev.permalan.compat.colored
@@ -9,6 +10,8 @@ import dev.permalan.compat.drawCentered
 import dev.permalan.compat.textFormatter
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
+import dev.permalan.cloud.gdrive.DriveFailure
+import dev.permalan.cloud.gdrive.DriveProblems
 import dev.permalan.invite.Invite
 import dev.permalan.invite.InviteCodec
 import dev.permalan.join.JoinDecision
@@ -479,6 +482,25 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                 if (isCancelled(myAttempt)) {
                     return@Thread
                 }
+                // DriveProblems already logged the WARN once for this occurrence, with the failure code.
+                if (DriveProblems.isBrokerDown(e)) {
+                    mc.execute {
+                        if (attemptId != myAttempt) return@execute
+                        busy = false
+                        workerThread = null
+                        mc.show(
+                            DriveBrokerDownScreen(parent, localLevelId, invite.cloudId) {
+                                mc.show(JoinPermaLanScreen(parent, invite, localLevelId))
+                            },
+                        )
+                    }
+                    return@Thread
+                }
+                if (DriveProblems.failureOf(e) == DriveFailure.SIGN_IN_AGAIN) {
+                    PermaLan.LOG.warn("Failed to join via PermaLAN invite: cloud sign-in required again")
+                    failWithComponent(mc, myAttempt, Component.translatable("permalan.drive.signin_again"))
+                    return@Thread
+                }
                 PermaLan.LOG.warn("Failed to join via PermaLAN invite: {}", e.javaClass.simpleName)
                 failOnClient(mc, myAttempt, e.message ?: e.javaClass.simpleName)
             }
@@ -925,6 +947,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     }
 
     private fun providerLabel(provider: String): String = when (provider) {
+        "gdrive" -> "Google Drive"
         "gscript" -> "Google Drive"
         "dropbox" -> "Dropbox"
         else -> provider

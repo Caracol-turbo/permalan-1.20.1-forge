@@ -214,6 +214,9 @@ class ProviderScreen(
             cy = addConnectedSection(accounts, worldsByAccount, left, headers, widgetItems, cy)
         }
 
+        widgetItems += Triple(cy, ProviderCard.HEIGHT) { y -> googleDriveOneClickCard(left, y) }
+        cy += ProviderCard.HEIGHT + 4
+
         widgetItems += Triple(cy, ProviderCard.HEIGHT) { y -> googleDriveCard(left, y) }
         cy += ProviderCard.HEIGHT + 4
 
@@ -307,12 +310,26 @@ class ProviderScreen(
             it.setTooltip(Tooltip.create(Component.translatable("permalan.setup.provider2.reuse_tooltip")))
         }
 
+    private fun googleDriveOneClickCard(left: Int, y: Int): AbstractButton =
+        ProviderCard(
+            left,
+            y,
+            COLUMN_WIDTH,
+            Component.translatable("permalan.setup.gdrive1.provider_name"),
+            Difficulty.EASY,
+            Component.translatable("permalan.setup.provider.gdrive1.time"),
+            Component.translatable("permalan.setup.provider.gdrive1.pros"),
+            Component.translatable("permalan.setup.provider.gdrive1.cons"),
+        ) {
+            Minecraft.getInstance().show(GoogleDriveOneClickScreen(this, levelId, store))
+        }
+
     private fun googleDriveCard(left: Int, y: Int): AbstractButton =
         ProviderCard(
             left,
             y,
             COLUMN_WIDTH,
-            Component.literal("Google Drive"),
+            Component.translatable("permalan.setup.gscript.provider_name"),
             Difficulty.MEDIUM,
             Component.translatable("permalan.setup.provider.gdrive.time"),
             Component.translatable("permalan.setup.provider.gdrive.pros"),

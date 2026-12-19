@@ -7,12 +7,15 @@ import dev.permalan.compat.leaveWorld
 import dev.permalan.compat.isOwner
 import dev.permalan.compat.copyClick
 import dev.permalan.compat.showTextHover
+import dev.permalan.compat.show
 import dev.permalan.compat.mcVersionName
 import dev.permalan.PermaLan
 import dev.permalan.client.ui.CloudIndicator
+import dev.permalan.client.ui.DriveBrokerDownScreen
 import dev.permalan.client.ui.LeaseLostScreen
 import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.cloud.gdrive.DriveProblems
 import dev.permalan.host.HostEvent
 import dev.permalan.host.HostSession
 import dev.permalan.invite.InviteCodec
@@ -318,6 +321,15 @@ object HostController {
                 }
             } catch (e: Exception) {
                 PermaLan.LOG.error("Failed to start PermaLAN host session", e)
+                if (DriveProblems.isBrokerDown(e)) {
+                    mc.execute {
+                        mc.show(
+                            DriveBrokerDownScreen(null, levelId, cloudId) {
+                                HostController.startFor(server, levelId)
+                            },
+                        )
+                    }
+                }
                 handleEvent(
                     HostEvent.Error(e.message ?: e.javaClass.simpleName),
                     firstUpload,

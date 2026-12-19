@@ -410,6 +410,7 @@ class StatusScreen(
     }
 
     private fun formatProvider(provider: String?): String = when (provider) {
+        "gdrive" -> "Google Drive"
         "gscript" -> "Google Drive"
         "dropbox" -> "Dropbox"
         null -> "-"
