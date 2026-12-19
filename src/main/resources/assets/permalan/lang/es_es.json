@@ -606,6 +606,7 @@
   "permalan.relay.region.use1": "EE. UU. este",
   "permalan.relay.region.usw1": "EE. UU. oeste",
   "permalan.relay.region.aps1": "Asia-Pacífico",
+  "permalan.relay.region.builtin.us": "US",
   "permalan.clouds.account_added": "%s · conectada el %s",
   "permalan.clouds.main_unknown": "Nube principal",
   "permalan.status.via.p2p_direct": "P2P directa (%s)",

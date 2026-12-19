@@ -4,6 +4,7 @@ import dev.hopline.HookRegistration
 import dev.hopline.compat.show
 import dev.hopline.compat.copiedText
 import dev.hopline.compat.openLink
+import dev.hopline.compat.tooltip
 import dev.hopline.compat.currentScreen
 import dev.hopline.update.UpdateChecker
 import dev.permalan.client.ClientSettings
@@ -349,18 +350,28 @@ class StatusScreen(
         scrollOffset = scrollOffset.coerceIn(0, maxScroll)
         val top = lay.bodyTop - scrollOffset
 
+        var clippedHover: String? = null
         guiGraphics.enableScissor(lay.panelLeft + 1, lay.bodyTop, lay.panelLeft + lay.panelW - 1, lay.bodyBottom + 1)
         if (innerWidth >= TWO_COLUMN_MIN_INNER_WIDTH) {
             val colW = (innerWidth - COLUMN_GAP) / 2
-            val left = ColumnDrawer(guiGraphics, x, colW, top, lineHeight)
+            val left = ColumnDrawer(
+                guiGraphics, x, colW, top, lineHeight,
+                mouseX, mouseY, lay.bodyTop, lay.bodyBottom,
+            ) { clippedHover = it }
             drawWorldSection(left, snap)
             left.y += SECTION_GAP
             drawPlayersSection(left, snap)
 
-            val right = ColumnDrawer(guiGraphics, x + colW + COLUMN_GAP, colW, top, lineHeight)
+            val right = ColumnDrawer(
+                guiGraphics, x + colW + COLUMN_GAP, colW, top, lineHeight,
+                mouseX, mouseY, lay.bodyTop, lay.bodyBottom,
+            ) { clippedHover = it }
             drawConnectionSection(right, snap)
         } else {
-            val single = ColumnDrawer(guiGraphics, x, innerWidth, top, lineHeight)
+            val single = ColumnDrawer(
+                guiGraphics, x, innerWidth, top, lineHeight,
+                mouseX, mouseY, lay.bodyTop, lay.bodyBottom,
+            ) { clippedHover = it }
             // Players first: the connection details are the part that may not fit.
             drawWorldSection(single, snap)
             single.y += SECTION_GAP
@@ -381,6 +392,10 @@ class StatusScreen(
         guiGraphics.disableScissor()
 
         if (maxScroll > 0) drawScrollbar(guiGraphics, lay, viewHeight, contentHeight, maxScroll)
+        val hoverText = clippedHover
+        if (hoverText != null) {
+            guiGraphics.tooltip(font, Component.literal(hoverText), mouseX, mouseY)
+        }
     }
 
     /** Pinned notice rows: ellipsized text on the left, three small buttons on the right. */
@@ -476,9 +491,19 @@ class StatusScreen(
         private val width: Int,
         var y: Int,
         val lineHeight: Int,
+        private val mouseX: Int = -1,
+        private val mouseY: Int = -1,
+        private val visibleTop: Int = Int.MIN_VALUE,
+        private val visibleBottom: Int = Int.MAX_VALUE,
+        private val onClippedHover: (String) -> Unit = {},
     ) {
         private val itemX: Int get() = x + ITEM_INDENT
         private val itemWidth: Int get() = (width - ITEM_INDENT).coerceAtLeast(1)
+
+        private fun isRowHovered(): Boolean =
+            mouseX >= itemX && mouseX < itemX + itemWidth &&
+                mouseY >= y && mouseY < y + lineHeight &&
+                y >= visibleTop && y < visibleBottom
 
         fun sectionHeader(text: String) {
             val g = gg
@@ -496,6 +521,9 @@ class StatusScreen(
                 g.drawString(font, clipText(label.string, itemWidth), itemX, y, COLOR_LABEL, false)
                 val clipped = clipText(value, (itemWidth - labelW).coerceAtLeast(0))
                 g.drawString(font, clipped, itemX + labelW, y, valueColor, false)
+                if (clipped != value && isRowHovered()) {
+                    onClippedHover(value)
+                }
             }
             y += lineHeight
         }
@@ -557,13 +585,7 @@ class StatusScreen(
         val (relayText, relayColor) = if (relay == null) {
             Component.translatable("permalan.status.p2p.relay.off").string to COLOR_GRAY
         } else {
-            val region = dev.hopline.p2p.relay.RelayMap.regionOf(relay.first)
-            val regionKey = "permalan.relay.region.$region"
-            val regionName = if (net.minecraft.locale.Language.getInstance().has(regionKey)) {
-                Component.translatable(regionKey).string
-            } else {
-                region
-            }
+            val regionName = relayDisplayName(relay.first)
             val (stateKey, color) = when (relay.second) {
                 "connected" -> "permalan.status.p2p.relay.connected" to COLOR_GOOD
                 "rate_limited" -> "permalan.status.p2p.relay.rate_limited" to COLOR_WARN
@@ -655,6 +677,30 @@ class StatusScreen(
             // The body scrolls, so every player stays reachable instead of being hidden below the fold.
             drawer.plainLine(playerLine(p), COLOR_VALUE)
         }
+    }
+
+    private fun relayDisplayName(url: String): String {
+        val relayMap = dev.hopline.p2p.relay.RelayMap
+        val lang = net.minecraft.locale.Language.getInstance()
+        val region = relayMap.regionOf(url)
+        val regionKey = "permalan.relay.region.$region"
+        if (lang.has(regionKey)) {
+            return Component.translatable(regionKey).string
+        }
+        val builtin = relayMap.BUILTIN_RELAYS.firstOrNull { entry ->
+            val entryRegion = entry.region
+            entryRegion != null && relayMap.isOwnRelay(entry.url) && sameRelayHost(url, entry.url)
+        }
+        val builtinRegion = builtin?.region
+        if (builtinRegion != null) {
+            val builtinKey = "permalan.relay.region.builtin.$builtinRegion"
+            if (lang.has(builtinKey)) {
+                return Component.translatable(builtinKey).string
+            }
+        }
+        val host = runCatching { java.net.URI(url).host }.getOrNull() ?: url
+        val label = host.substringBefore('.')
+        return if (label.length > 18) label.take(18) + "…" else label
     }
 
     private fun sameRelayHost(a: String, b: String): Boolean {
