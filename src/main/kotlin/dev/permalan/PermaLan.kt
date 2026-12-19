@@ -1,5 +1,6 @@
 package dev.permalan
 
+import dev.hopline.HookRegistration
 import dev.permalan.util.Hashing
 import org.slf4j.LoggerFactory
 import java.util.function.Supplier
@@ -57,19 +58,25 @@ object PermaLan {
         id != "java" && id !in CLIENT_ONLY_MODS
     }
 
+    // Hopline hook registrations, kept for the lifetime of the game (never closed).
+    @Volatile private var inviteHandledElsewhereRegistration: HookRegistration? = null
+    @Volatile private var authContextRegistration: HookRegistration? = null
+    @Volatile private var playerJoinedRegistration: HookRegistration? = null
+
     fun init(platform: String) {
         LOG.info("PermaLAN init on {}", platform)
         // Hopline (required, separate mod) runs the network side; PermaLAN adds permalan1: invites and permanent worlds.
         dev.hopline.invite.InviteSchemes.register(dev.permalan.client.ServerListBridge)
-        dev.hopline.HoplineHooks.inviteHandledElsewhere = { server -> dev.permalan.client.PermaLanClient.isPermanentWorld(server) }
+        inviteHandledElsewhereRegistration = dev.hopline.HoplineHooks.registerInviteHandledElsewhere { server ->
+            dev.permalan.client.PermaLanClient.isPermanentWorld(server)
+        }
         // Identities, player passwords and skins belong to Hopline. A permanent world uses its cloud id as the
-        // auth domain and its cached settings for passwords; plain Hopline worlds keep Hopline's defaults.
-        val hoplineAuthContext = dev.hopline.players.PlayerHooks.authContext
-        val hoplineOnPlayerJoined = dev.hopline.players.PlayerHooks.onPlayerJoined
-        dev.hopline.players.PlayerHooks.authContext = {
+        // auth domain and its cached settings for passwords; plain Hopline worlds return null and fall through
+        // to Hopline's own defaults.
+        authContextRegistration = dev.hopline.players.PlayerHooks.registerAuthContext {
             val cloudId = dev.permalan.client.HostController.settingsContext().cloudId
             if (cloudId == null) {
-                hoplineAuthContext()
+                null
             } else {
                 dev.hopline.players.AuthContext(
                     cloudId,
@@ -80,9 +87,8 @@ object PermaLan {
                 )
             }
         }
-        dev.hopline.players.PlayerHooks.onPlayerJoined = { player ->
+        playerJoinedRegistration = dev.hopline.players.PlayerHooks.registerPlayerJoined { player ->
             dev.permalan.client.GuestLink.onPlayerJoined(player)
-            hoplineOnPlayerJoined(player)
         }
     }
 
