@@ -35,3 +35,9 @@ versionRange = "[5,)"
 ordering = "NONE"
 side = "BOTH"
 
+[[dependencies.${mod_id}]]
+modId = "hopline"
+type="required"
+versionRange = "[1.0.0,2)"
+ordering = "AFTER"
+side = "BOTH"

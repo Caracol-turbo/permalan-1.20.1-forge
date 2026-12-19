@@ -20,6 +20,16 @@ sourceSets.main {
     java.exclude("dev/permalan/neoforge/**")
 }
 
+// Hopline comes from Maven: `./gradlew publishToMavenLocal` in the hopline repo, or a Maven
+// repository given with -Phopline.repo=<url or path> (e.g. ../hopline/build/repo).
+repositories {
+    providers.gradleProperty("hopline.repo").orNull?.let { maven(uri(it)) { name = "hopline" } }
+    mavenLocal {
+        content { includeGroup("dev.hopline") }
+    }
+}
+val hoplineArtifact = "dev.hopline:hopline-fabric-${sc.current.version}:${libs.versions.hopline.get()}"
+
 dependencies {
     minecraft("com.mojang:minecraft:${sc.current.version}")
     // Applies Mojang Mappings on obfuscated versions
@@ -29,6 +39,9 @@ dependencies {
     modImplementation("net.fabricmc:fabric-loader:${sc.properties["deps.fabric_loader"]}")
     modImplementation("net.fabricmc.fabric-api:fabric-api:${sc.properties["deps.fabric_api"]}")
     modImplementation("net.fabricmc:fabric-language-kotlin:${sc.properties["deps.flk"]}")
+    // Bundled: players install the PermaLAN jar only.
+    modImplementation(hoplineArtifact)
+    include(hoplineArtifact)
 
 
     testImplementation(platform(libs.junit.bom))

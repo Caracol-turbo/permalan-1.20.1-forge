@@ -17,11 +17,27 @@ sourceSets.main {
 }
 
 repositories {
+    providers.gradleProperty("hopline.repo").orNull?.let { maven(uri(it)) { name = "hopline" } }
+    mavenLocal {
+        content { includeGroup("dev.hopline") }
+    }
     maven("https://thedarkcolour.github.io/KotlinForForge/") { name = "KotlinForForge" }
 }
 
+// Hopline comes from Maven: `./gradlew publishToMavenLocal` in the hopline repo, or a Maven
+// repository given with -Phopline.repo=<url or path> (e.g. ../hopline/build/repo).
+val hoplineArtifact = "dev.hopline:hopline-neoforge-${sc.current.version}:${libs.versions.hopline.get()}"
+
 dependencies {
     implementation("thedarkcolour:kotlinforforge-neoforge:${sc.properties["deps.kff"]}")
+    implementation(hoplineArtifact)
+    // Bundled: players install the PermaLAN jar only.
+    jarJar(hoplineArtifact) {
+        version {
+            strictly("[${libs.versions.hopline.get()},2)")
+            prefer(libs.versions.hopline.get())
+        }
+    }
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

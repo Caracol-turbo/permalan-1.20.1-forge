@@ -24,6 +24,7 @@ jobs:
         with:
           distribution: temurin
           java-version: |
+            17
             21
             25
 
@@ -46,6 +47,20 @@ jobs:
             git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" | sed '/-----BEGIN/,$d'
             echo 'CHANGELOG_EOF'
           } >> "$GITHUB_ENV"
+
+      # PermaLAN bundles Hopline from Maven: build the matching Hopline release into Maven Local.
+      - name: Hopline version
+        run: echo "HOPLINE_VERSION=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v5
+        with:
+          repository: Gnevoo/hopline
+          ref: v${{ env.HOPLINE_VERSION }}
+          path: hopline
+
+      - name: Publish Hopline to Maven Local
+        working-directory: hopline
+        run: ./gradlew publishToMavenLocal --stacktrace
 
       - name: Build all versions
         run: ./gradlew build buildAndCollect --stacktrace

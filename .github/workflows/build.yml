@@ -40,6 +40,20 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      # PermaLAN bundles Hopline from Maven: build the matching Hopline release into Maven Local.
+      - name: Hopline version
+        run: echo "HOPLINE_VERSION=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v5
+        with:
+          repository: Gnevoo/hopline
+          ref: v${{ env.HOPLINE_VERSION }}
+          path: hopline
+
+      - name: Publish Hopline to Maven Local
+        working-directory: hopline
+        run: ./gradlew ":${{ matrix.project }}:publishToMavenLocal" --stacktrace
+
       - name: Build and test
         run: ./gradlew ":${{ matrix.project }}:build" --stacktrace
 
