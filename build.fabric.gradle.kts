@@ -39,9 +39,8 @@ dependencies {
     modImplementation("net.fabricmc:fabric-loader:${sc.properties["deps.fabric_loader"]}")
     modImplementation("net.fabricmc.fabric-api:fabric-api:${sc.properties["deps.fabric_api"]}")
     modImplementation("net.fabricmc:fabric-language-kotlin:${sc.properties["deps.flk"]}")
-    // Bundled: players install the PermaLAN jar only.
+    // Compile and dev runtime only: Hopline is a separate required mod, not bundled.
     modImplementation(hoplineArtifact)
-    include(hoplineArtifact)
 
 
     testImplementation(platform(libs.junit.bom))
@@ -146,7 +145,7 @@ publishMods {
         accessToken = providers.environmentVariable("MODRINTH_TOKEN")
         projectId = sc.properties["publish.modrinth"]
         minecraftVersions.addAll(mcReleases)
-        requires("fabric-api", "fabric-language-kotlin")
+        requires("fabric-api", "fabric-language-kotlin", "hopline")
     }
     curseforge {
         accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")
@@ -155,6 +154,6 @@ publishMods {
         javaVersions.add(requiredJava)
         clientRequired = true
         serverRequired = false
-        requires("fabric-api", "fabric-language-kotlin")
+        requires("fabric-api", "fabric-language-kotlin", "hopline")
     }
 }

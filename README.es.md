@@ -18,7 +18,7 @@ Montar un servidor de Minecraft para unos amigos suele implicar alquilar un host
 
 ## PermaLAN y Hopline
 
-Desde la 1.3.0, la parte de red de PermaLAN vive en su propio mod: [Hopline](https://github.com/Gnevoo/hopline) (MIT © Gnevoo). Hopline es jugar con tus amigos con un clic mientras el anfitrión está conectado, sin cuentas ni nube: LAN, UPnP, perforación P2P (KCP + SecureChannel cifrado), relay compatible con iroh como respaldo, peticiones de unión por relay y ntfy, Simple Voice Chat por P2P, `/ping` en vivo, avisos de mods en conflicto e invitaciones `hop1:` gestionadas en Conexión directa y la lista de servidores. Usa **PermaLAN** si quieres un mundo que siga conectado en tu propia nube; usa **Hopline** solo si te basta jugar con un clic con tus amigos. PermaLAN incluye Hopline dentro de su jar (jar-in-jar), así que sigues instalando un único archivo; instalar Hopline por separado junto a PermaLAN también vale (el cargador se queda con una sola copia).
+Desde la 1.3.0, la parte de red de PermaLAN vive en su propio mod: [Hopline](https://github.com/Gnevoo/hopline) (MIT © Gnevoo). Hopline es jugar con tus amigos con un clic mientras el anfitrión está conectado, sin cuentas ni nube: LAN, UPnP, perforación P2P (KCP + SecureChannel cifrado), relay compatible con iroh como respaldo, peticiones de unión por relay y ntfy, Simple Voice Chat por P2P, `/ping` en vivo, avisos de mods en conflicto e invitaciones `hop1:` gestionadas en Conexión directa y la lista de servidores. Usa **PermaLAN** si quieres un mundo que siga conectado en tu propia nube; usa **Hopline** solo si te basta jugar con un clic con tus amigos. PermaLAN necesita Hopline instalado a su lado, igual que Fabric Language Kotlin / Kotlin for Forge: instala PermaLAN + Hopline (+ el mod de Kotlin de tu cargador). Sin Hopline, el cargador muestra su pantalla de dependencia que falta.
 
 ## Capturas
 
@@ -94,14 +94,14 @@ La [wiki](https://github.com/Gnevoo/permalan/wiki) explica a fondo cómo funcion
 ## Requisitos
 
 - **Minecraft Java Edition** 1.20.1 (solo Fabric), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 o 26.4.1 (NeoForge: hasta 26.3, hasta que NeoForge soporte 26.4)
-- **Fabric** (Fabric API y Fabric Language Kotlin, Fabric Loader 0.16 o superior) o **NeoForge** (con Kotlin for Forge)
+- **Fabric** (Fabric API, Fabric Language Kotlin y Hopline, Fabric Loader 0.16 o superior) o **NeoForge** (con Kotlin for Forge y Hopline)
 - **Java 17** para 1.20.1, **Java 21** para 1.21.x, **Java 25** para 26.x (normalmente lo trae el launcher)
 - Todos los jugadores necesitan el mod
 - Una cuenta de Dropbox, de Google Drive (mediante un puente con Google Apps Script) o un bucket compatible con S3 (Cloudflare R2, Backblaze B2, MinIO…)
 
 ## Primeros pasos
 
-1. **Instala PermaLAN** en el juego de todos los jugadores: descarga el jar de tu cargador en [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) o [Releases](https://github.com/Gnevoo/permalan/releases) y ponlo en la carpeta `mods`.
+1. **Instala PermaLAN y Hopline** en el juego de todos los jugadores: descarga los jars de tu cargador de [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) o [Releases](https://github.com/Gnevoo/permalan/releases) (y [Hopline](https://github.com/Gnevoo/hopline)) y ponlos en la carpeta `mods`.
 2. **Abre un mundo de un jugador a LAN** (Un jugador → Abrir a LAN).
 3. **Acepta «Make permanent»** («Hacer permanente») cuando te lo pregunte.
 4. **Elige tu nube** — Dropbox, Google Drive o S3/R2 — y conecta tu cuenta.

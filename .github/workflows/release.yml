@@ -48,7 +48,7 @@ jobs:
             echo 'CHANGELOG_EOF'
           } >> "$GITHUB_ENV"
 
-      # PermaLAN bundles Hopline from Maven: build the matching Hopline release into Maven Local.
+      # PermaLAN needs Hopline from Maven: build the matching Hopline release into Maven Local.
       - name: Hopline version
         run: echo "HOPLINE_VERSION=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_ENV"
 

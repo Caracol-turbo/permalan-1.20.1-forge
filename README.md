@@ -18,7 +18,7 @@ Running a Minecraft server for a few friends usually means renting a host, forwa
 
 ## PermaLAN and Hopline
 
-Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](https://github.com/Gnevoo/hopline) (MIT © Gnevoo). Hopline is one-click play with friends while the host is online, with no accounts and no cloud: LAN, UPnP, P2P hole punching (KCP + encrypted SecureChannel), an iroh-compatible relay fallback, join requests via relay and ntfy, Simple Voice Chat over P2P, live `/ping`, conflicting-mod warnings, and `hop1:` invites handled in Direct Connection and the server list. Use **PermaLAN** when you want a world that stays online in your own cloud; use **Hopline** alone when you just want one-click play with friends. PermaLAN bundles Hopline inside its jar (jar-in-jar), so you still install one file; installing Hopline standalone next to PermaLAN is also fine (the loader keeps one copy).
+Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](https://github.com/Gnevoo/hopline) (MIT © Gnevoo). Hopline is one-click play with friends while the host is online, with no accounts and no cloud: LAN, UPnP, P2P hole punching (KCP + encrypted SecureChannel), an iroh-compatible relay fallback, join requests via relay and ntfy, Simple Voice Chat over P2P, live `/ping`, conflicting-mod warnings, and `hop1:` invites handled in Direct Connection and the server list. Use **PermaLAN** when you want a world that stays online in your own cloud; use **Hopline** alone when you just want one-click play with friends. PermaLAN needs Hopline installed next to it, like Fabric Language Kotlin / Kotlin for Forge: install PermaLAN + Hopline (+ the Kotlin mod for your loader). Without Hopline the loader shows its missing-dependency screen.
 
 ## Screenshots
 
@@ -94,14 +94,14 @@ The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works 
 ## Requirements
 
 - **Minecraft Java Edition** 1.20.1 (Fabric only), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge: up to 26.3, until NeoForge supports 26.4)
-- **Fabric** (Fabric API and Fabric Language Kotlin, Fabric Loader 0.16 or newer) or **NeoForge** (with Kotlin for Forge)
+- **Fabric** (Fabric API, Fabric Language Kotlin and Hopline, Fabric Loader 0.16 or newer) or **NeoForge** (with Kotlin for Forge and Hopline)
 - **Java 17** for 1.20.1, **Java 21** for 1.21.x, **Java 25** for 26.x (the launcher usually provides it)
 - Every player needs the mod
 - A Dropbox account, a Google Drive account (through a Google Apps Script bridge) or an S3-compatible bucket (Cloudflare R2, Backblaze B2, MinIO…)
 
 ## Getting started
 
-1. **Install PermaLAN** on every player's game: download the jar for your loader from [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) or [Releases](https://github.com/Gnevoo/permalan/releases) and put it in the `mods` folder.
+1. **Install PermaLAN and Hopline** on every player's game: download the jars for your loader from [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) or [Releases](https://github.com/Gnevoo/permalan/releases) (and [Hopline](https://github.com/Gnevoo/hopline)) and put them in the `mods` folder.
 2. **Open a singleplayer world to LAN** (Singleplayer → Open to LAN).
 3. **Accept "Make permanent"** when asked.
 4. **Pick your cloud** — Dropbox, Google Drive or S3/R2 — and connect your account.

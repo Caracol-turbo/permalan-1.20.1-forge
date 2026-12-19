@@ -59,7 +59,7 @@ object PermaLan {
 
     fun init(platform: String) {
         LOG.info("PermaLAN init on {}", platform)
-        // Hopline (bundled) runs the network side; PermaLAN adds permalan1: invites and permanent worlds.
+        // Hopline (required, separate mod) runs the network side; PermaLAN adds permalan1: invites and permanent worlds.
         dev.hopline.invite.InviteSchemes.register(dev.permalan.client.ServerListBridge)
         dev.hopline.HoplineHooks.inviteHandledElsewhere = { server -> dev.permalan.client.PermaLanClient.isPermanentWorld(server) }
     }

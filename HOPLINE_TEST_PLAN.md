@@ -8,8 +8,7 @@ Sections 2 and 3 can be tested in parallel on different instances; section 4 nee
 ### Jars
 - [ ] Build Hopline standalone: jar at `hopline/versions/<version>/build/libs/hopline-<v>.jar` (mod id `hopline`, version 1.0.0).
 - [ ] Build PermaLAN: jar at `mod/versions/<version>/build/libs/permalan-<v>.jar` (version 1.3.0).
-- [ ] Verify jar-in-jar for Fabric: open the PermaLAN jar as a zip; `META-INF/jars/` contains the hopline jar.
-- [ ] Verify jar-in-jar for NeoForge: open the PermaLAN jar as a zip; `META-INF/jarjar/` contains the hopline jar.
+- [ ] The PermaLAN jar does NOT contain Hopline: no `META-INF/jars/hopline*` (Fabric) or `META-INF/jarjar/hopline*` (NeoForge).
 
 ### Machines
 - [ ] PC A: host. Two options across tests: (a) same-LAN machine, (b) a second network.
@@ -76,9 +75,10 @@ Sections 2 and 3 can be tested in parallel on different instances; section 4 nee
 - [ ] Open the host's `latest.log`: no invite code, token or IP printed in plain text (invite codes only appear masked/starred).
 - [ ] Open the guest's `latest.log`: same check — no code, token or IP in plain text.
 
-## 3. PermaLAN with bundled Hopline (only the PermaLAN jar installed)
+## 3. PermaLAN + Hopline (both jars installed)
 
-- [ ] Launch with only the PermaLAN 1.3.0 jar: Mods list shows both "PermaLAN 1.3.0" and "Hopline 1.0.0" (bundled).
+- [ ] Launch with PermaLAN 1.3.0 + Hopline 1.0.0 (+ Kotlin): Mods list shows both.
+- [ ] Launch with PermaLAN alone (no Hopline jar): the loader shows its missing-dependency screen naming hopline (Fabric: >=1.0.0; NeoForge: [1.0.0,2)); no crash report.
 - [ ] Install Hopline standalone (same or newer version) together with PermaLAN: game loads without crash/duplicate; networking behaves normally (one Hopline in use).
 - [ ] Check the log when both are installed: exactly one Hopline instance initializes (no doubled `[Hopline` init blocks).
 - [ ] Open a permanent world: pause menu shows NO Hopline "Invite friends" button; PermaLAN's status button is present in its place.
@@ -95,7 +95,7 @@ Sections 2 and 3 can be tested in parallel on different instances; section 4 nee
 
 ## 4. Backward compatibility with 1.2.1
 
-- [ ] A `<permalan1 code>` invite created by PermaLAN 1.2.1 joins a world hosted by PermaLAN 1.3.0 (host has bundled Hopline): join succeeds.
+- [ ] A `<permalan1 code>` invite created by PermaLAN 1.2.1 joins a world hosted by PermaLAN 1.3.0 (host has PermaLAN 1.3.0 + Hopline 1.0.0): join succeeds.
 - [ ] Existing cloud world on Dropbox: opened by a 1.2.1 host, joined by a 1.3.0 guest; sync works.
 - [ ] Same, reversed: 1.3.0 host, 1.2.1 guest: sync works (if the mod/version check refuses mixed versions, record the exact refusal message and which side shows it).
 - [ ] Existing cloud world on Google Drive Apps Script bridge: open + handoff between 1.2.1 and 1.3.0 works (record result).
@@ -112,7 +112,7 @@ Redact codes, tokens and IPs before sharing any collected log.
 - [ ] `latest.log` lines starting with `[Hopline` and `[PermaLAN` (copy the last ~50 lines; redact any code/token/IP).
 - [ ] The transport used (direct LAN / UPnP / P2P relay) from the log's transport line.
 - [ ] Minecraft version and loader (e.g. 1.21.1 Fabric, 26.3 NeoForge).
-- [ ] Whether PermaLAN was installed standalone, bundled-only, or both, and the exact jar filenames used.
+- [ ] Which jars were installed, and the exact jar filenames used.
 - [ ] A screenshot of the invite screen status lines or the error message shown to the player.
 - [ ] For join failures: the guest side AND the host side logs (both sides often hold the missing half of the story).
 - [ ] For matrix rows where the smoke test failed: the exact step that failed first (mod load, invite screen, paste, join, or in-game feature).
