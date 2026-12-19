@@ -4,10 +4,11 @@ import dev.permalan.compat.currentScreen
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
-import dev.permalan.skins.SkinService
+import dev.hopline.skins.SkinService
 import dev.permalan.world.WorldSettings
 import dev.permalan.world.WorldSettingsApplier
 import dev.permalan.world.WorldSettingsStore
+import dev.permalan.world.toSkinSettings
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.server.IntegratedServer
@@ -99,7 +100,7 @@ internal object SettingsSync {
                         if (server != null && !server.isStopped) {
                             server.execute {
                                 val unresolved = WorldSettingsApplier.apply(server, toSave)
-                                SkinService.applySettings(server, toSave)
+                                SkinService.applySettings(server, toSave.toSkinSettings())
                                 mc.execute {
                                     if (mc.currentScreen !== screen) return@execute
                                     onApplied(toSave, result.etag, unresolved)

@@ -4,7 +4,7 @@ import dev.permalan.compat.show
 import dev.permalan.compat.scrollY
 import dev.permalan.compat.colored
 import dev.permalan.compat.drawCentered
-import dev.permalan.world.PermaLanIdentity
+import dev.hopline.players.HoplineIdentity
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -61,7 +61,7 @@ class PasswordResetScreen(
         guiGraphics.drawCenteredString(font, title, centerX, 8, UiStyle.TEXT)
 
         val centerListY = (listTop + listBottom - font.lineHeight) / 2
-        if (PermaLanIdentity.activeRegistry() == null) {
+        if (HoplineIdentity.activeRegistry() == null) {
             guiGraphics.drawCenteredString(
                 font,
                 Component.translatable("permalan.passwords_reset.not_hosting"),
@@ -94,7 +94,7 @@ class PasswordResetScreen(
     }
 
     private fun registryPlayers(): List<String>? {
-        val registry = PermaLanIdentity.activeRegistry() ?: return null
+        val registry = HoplineIdentity.activeRegistry() ?: return null
         return registry.snapshot().players.values
             .filter { it.pub != null }
             .map { it.name }
@@ -121,7 +121,7 @@ class PasswordResetScreen(
     }
 
     private fun resetPassword(playerName: String) {
-        val registry = PermaLanIdentity.activeRegistry() ?: return
+        val registry = HoplineIdentity.activeRegistry() ?: return
         registry.setPublicKey(playerName, null)
         statusMessage = Component.translatable("permalan.passwords_reset.done", playerName)
         statusColor = COLOR_INFO

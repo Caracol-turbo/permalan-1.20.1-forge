@@ -62,6 +62,28 @@ object PermaLan {
         // Hopline (required, separate mod) runs the network side; PermaLAN adds permalan1: invites and permanent worlds.
         dev.hopline.invite.InviteSchemes.register(dev.permalan.client.ServerListBridge)
         dev.hopline.HoplineHooks.inviteHandledElsewhere = { server -> dev.permalan.client.PermaLanClient.isPermanentWorld(server) }
+        // Identities, player passwords and skins belong to Hopline. A permanent world uses its cloud id as the
+        // auth domain and its cached settings for passwords; plain Hopline worlds keep Hopline's defaults.
+        val hoplineAuthContext = dev.hopline.players.PlayerHooks.authContext
+        val hoplineOnPlayerJoined = dev.hopline.players.PlayerHooks.onPlayerJoined
+        dev.hopline.players.PlayerHooks.authContext = {
+            val cloudId = dev.permalan.client.HostController.settingsContext().cloudId
+            if (cloudId == null) {
+                hoplineAuthContext()
+            } else {
+                dev.hopline.players.AuthContext(
+                    cloudId,
+                    dev.permalan.world.WorldSettingsStore.readCache(
+                        net.minecraft.client.Minecraft.getInstance().gameDirectory.toPath(),
+                        cloudId,
+                    ).passwordsEnabled,
+                )
+            }
+        }
+        dev.hopline.players.PlayerHooks.onPlayerJoined = { player ->
+            dev.permalan.client.GuestLink.onPlayerJoined(player)
+            hoplineOnPlayerJoined(player)
+        }
     }
 
     fun modsHash(): String {

@@ -9,7 +9,6 @@ import dev.permalan.compat.keyOf
 import dev.permalan.compat.lookupKey
 import dev.permalan.compat.offlineKey
 import dev.permalan.compat.playerKey
-import dev.permalan.compat.setOnlineLookups
 import dev.permalan.compat.setPvp
 import dev.permalan.compat.setWhitelistEnabled
 import dev.permalan.compat.whitelistEntry
@@ -48,8 +47,7 @@ object WorldSettingsApplier {
         for (player in playerList.players.toList()) {
             playerList.sendPlayerPermissionLevel(player)
         }
-        server.setUsesAuthentication(settings.onlineMode)
-        setOnlineLookups(server, settings.onlineMode)
+        dev.hopline.players.JoinPolicy.applyOnlineMode(server, settings.onlineMode)
 
         setWhitelistEnabled(server, settings.whitelistEnabled)
         val whiteList = playerList.whiteList

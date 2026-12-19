@@ -1,6 +1,7 @@
 package dev.permalan.world
 
 import com.google.gson.Gson
+import dev.hopline.skins.SkinSettings
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.util.AtomicFiles
@@ -163,3 +164,6 @@ object WorldSettingsStore {
         return result
     }
 }
+
+/** Hopline's view of the skin settings of this world. */
+fun WorldSettings.toSkinSettings() = SkinSettings(skinsEnabled, autoSkins, customSkinCommands)

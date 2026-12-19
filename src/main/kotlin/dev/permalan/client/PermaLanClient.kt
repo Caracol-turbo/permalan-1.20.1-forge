@@ -322,7 +322,7 @@ object PermaLanClient {
      */
     @JvmStatic
     fun onClientDisconnect() {
-        SkinCache.clear()
+        // Hopline clears its own skin cache on disconnect; nothing PermaLAN-specific is left to clean up here.
     }
 
     @JvmStatic
@@ -361,7 +361,7 @@ object PermaLanClient {
     @JvmStatic
     fun onServerStopped(server: IntegratedServer) {
         lanPorts.clear()
-        dev.permalan.world.PermaLanIdentity.deactivate()
+        dev.hopline.players.HoplineIdentity.deactivate()
         if (ActiveJoin.current()?.role == ActiveJoin.ROLE_HOST) {
             ActiveJoin.clear()
         }
@@ -401,15 +401,15 @@ object PermaLanClient {
      */
     @JvmStatic
     fun activateIdentitiesAfterEnable(server: IntegratedServer) {
-        if (dev.permalan.world.PermaLanIdentity.activeRegistry() == null) {
+        if (dev.hopline.players.HoplineIdentity.activeRegistry() == null) {
             onIntegratedServerCreated(server)
         }
-        val registry = dev.permalan.world.PermaLanIdentity.activeRegistry() ?: return
+        val registry = dev.hopline.players.HoplineIdentity.activeRegistry() ?: return
         val profiles = server.playerList.players.map { it.gameProfile }
         val t = Thread({
             for (profile in profiles) {
                 try {
-                    val premium = dev.permalan.world.PermaLanIdentity.isPremium(server, profile)
+                    val premium = dev.hopline.players.HoplineIdentity.isPremium(server, profile)
                     val canonical = registry.seedHost(profile, premium)
                     PermaLan.LOG.info("Recorded {} in the identity registry after enabling (same UUID: {})", profile.name, canonical.id == profile.id)
                 } catch (e: Throwable) {
@@ -434,8 +434,8 @@ object PermaLanClient {
             dropLevelDatPlayer(server)
             val cloudId = binding.cloudId ?: return
             val account = store.account(binding.accountId) ?: return
-            val registry = dev.permalan.world.IdentityRegistry(dev.permalan.cloud.Backends.forWorld(account, cloudId), cloudId)
-            dev.permalan.world.PermaLanIdentity.activate(levelId, registry)
+            val registry = dev.hopline.players.IdentityRegistry(dev.permalan.cloud.CloudPlayerDataStore(dev.permalan.cloud.Backends.forWorld(account, cloudId), cloudId))
+            dev.hopline.players.HoplineIdentity.activate(levelId, registry)
             registry.loadAsync()
         } catch (e: Exception) {
             PermaLan.LOG.warn("PermaLAN identity registry not activated: {}", e.message)

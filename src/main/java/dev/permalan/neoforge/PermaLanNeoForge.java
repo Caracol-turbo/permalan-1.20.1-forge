@@ -10,8 +10,6 @@ import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import dev.permalan.skins.SkinCommand;
 
 @Mod(value = PermaLan.MOD_ID, dist = Dist.CLIENT)
 public class PermaLanNeoForge {
@@ -23,11 +21,8 @@ public class PermaLanNeoForge {
         PermaLan.versionProvider = () -> ModList.get().getModContainerById(PermaLan.MOD_ID)
             .map(c -> c.getModInfo().getVersion().toString()).orElse(null);
         PermaLan.INSTANCE.init("neoforge");
-        PermaLanNeoForgeAuth.register(eventBus);
+        PermaLanNeoForgeNet.register(eventBus);
         NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
-        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> {
-            SkinCommand.INSTANCE.register(event.getDispatcher());
-        });
     }
 
     private void onRegisterClientCommands(RegisterClientCommandsEvent event) {

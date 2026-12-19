@@ -24,7 +24,9 @@ import dev.permalan.lease.Transport
 import dev.permalan.mixin.MinecraftServerAccessor
 import dev.hopline.p2p.P2pHost
 import dev.hopline.p2p.P2pSessionStats
-import dev.permalan.skins.SkinService
+import dev.hopline.skins.SkinService
+import dev.permalan.cloud.CloudPlayerDataStore
+import dev.permalan.world.toSkinSettings
 import dev.permalan.sync.StagingMirror
 import dev.hopline.transport.HostTransports
 import net.minecraft.ChatFormatting
@@ -317,7 +319,7 @@ object HostController {
                 started = session.start()
                 PermaLan.LOG.info("Host session start took {} ms (started={})", (System.nanoTime() - startNanos) / 1_000_000, started)
                 if (started && session.active) {
-                    server.execute { SkinService.start(server, backend, cloudId, settings) }
+                    server.execute { SkinService.start(server, CloudPlayerDataStore(backend, cloudId), settings.toSkinSettings()) }
                 }
             } catch (e: Exception) {
                 PermaLan.LOG.error("Failed to start PermaLAN host session", e)

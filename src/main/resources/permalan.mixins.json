@@ -4,8 +4,7 @@
   "package": "dev.permalan.mixin",
   "compatibilityLevel": "${mixin_java}",
   "mixins": [
-    "MinecraftServerStatusIconAccessor",
-    "ServerLoginRemapMixin"
+    "MinecraftServerStatusIconAccessor"
   ],
   "client": [
     "LevelStorageSourceMixin",
@@ -22,7 +21,6 @@
     "MinecraftStopMixin",
     "PauseScreenDisconnectMixin",
     "PauseScreenMixin",
-    "PlayerInfoSkinMixin",
     "PlayerListMixin",
     "PrimaryLevelDataAccessor",
     "ServerSaveMixin",

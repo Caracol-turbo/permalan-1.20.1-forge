@@ -57,3 +57,23 @@ nobody re-shares folders.
 
 **Not verified here.** No real Google calls were made (CI uses fake servers). The in-game test plan lists the
 live checks: sign-in, hosting, a friend joining, concurrent lease takeover, broker down, migration.
+
+## Players move to Hopline
+
+**What moved.** Identities (`identities.json`), player passwords (`AuthCore`, `AuthHost`, `AuthClient`,
+`KeyStore`, `PasswordScreen`) and skins (`/skin`, `SkinService`, `SkinStore`, `SkinFetcher`, `SkinValidator`,
+`SkinPayload`, `SkinCache`, `PlayerInfoSkinMixin`, `ServerLoginRemapMixin`) now live in Hopline, which PermaLAN
+already depends on. PermaLAN drops its copies and keeps only its own UI (password reset screen, skins settings).
+
+**Same data and wire.** Hopline reads and writes the same cloud files (`worlds/<cloudId>/identities.json`,
+`worlds/<cloudId>/skins.json`, `worlds/<cloudId>/skins/<sha256>.png`) and keeps the `permalan:` payload ids and
+`AuthCore` crypto for 1.2.1 compatibility. PermaLAN connects Hopline to its cloud with `CloudPlayerDataStore`,
+which maps every relative path to `worlds/<cloudId>/<path>` in the world's backends. Password keys move to
+`hopline/keys/<worldKey>.json`; Hopline's `KeyStore` migrates `permalan/keys` on first use.
+
+**Hooks.** `PermaLan.init` sets `PlayerHooks.authContext` (cloud id + cached `passwordsEnabled` of the permanent
+world, the same lookups the old `AuthHost` did) and `PlayerHooks.onPlayerJoined` (`GuestLink.onPlayerJoined`),
+each delegating to Hopline's previous value for plain Hopline worlds. `WorldSettingsApplier` applies online mode
+via `JoinPolicy.applyOnlineMode`; `HostController` and `SettingsSync` start and update Hopline's `SkinService`
+with `WorldSettings.toSkinSettings()`. `/skin` and the skin and password payloads are registered by Hopline's
+loaders only; PermaLAN keeps its `WorldInfoPayload`.
