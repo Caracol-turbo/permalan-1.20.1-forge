@@ -126,6 +126,12 @@ class HandoffScreen(
                                 } else {
                                     Component.translatable("permalan.handoff.waiting_release")
                                 }
+                            is HandoffStatus.Rejoining ->
+                                if (!st.hostName.isNullOrBlank()) {
+                                    Component.translatable("permalan.handoff.rejoining_named", st.hostName)
+                                } else {
+                                    Component.translatable("permalan.handoff.rejoining")
+                                }
                             is HandoffStatus.Collecting -> Component.translatable("permalan.handoff.collecting")
                             is HandoffStatus.YouHost -> Component.translatable("permalan.handoff.you_host")
                             is HandoffStatus.WaitingHost -> Component.translatable("permalan.handoff.waiting_host", st.hostName)

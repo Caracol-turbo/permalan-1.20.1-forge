@@ -261,6 +261,8 @@
   "permalan.handoff.yes": "Yes, keep playing",
   "permalan.handoff.no": "No, quit",
   "permalan.handoff.waiting_release": "Waiting for the host to finish saving…",
+  "permalan.handoff.rejoining": "The host is still online — reconnecting…",
+  "permalan.handoff.rejoining_named": "%s is still online — reconnecting…",
   "permalan.handoff.collecting": "Finding out who is still playing…",
   "permalan.handoff.you_host": "You are the new host: opening the world…",
   "permalan.handoff.waiting_host": "Waiting for %s to open the world…",

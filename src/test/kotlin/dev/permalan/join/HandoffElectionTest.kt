@@ -1,12 +1,18 @@
 package dev.permalan.join
 
 import dev.permalan.cloud.LocalFolderBackend
+import dev.permalan.lease.Holder
+import dev.permalan.lease.Lease
+import dev.permalan.lease.LeaseJson
+import dev.permalan.lease.LeaseState
+import dev.permalan.lease.Transport
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class HandoffElectionTest {
 
@@ -128,5 +134,142 @@ class HandoffElectionTest {
 
         assertNull(backend.readSmall(oldPath))
         assertNotNull(backend.readSmall(freshPath))
+    }
+
+    private val leaseNow = 1_000_000L
+    private val self = Holder("self-id", "Self")
+    private val host = Holder("host-id", "Alice")
+
+    private fun writeHostingLease(
+        backend: LocalFolderBackend,
+        cloudId: String,
+        transports: List<Transport>,
+    ) {
+        val lease = Lease(
+            epoch = 1L,
+            head = "worlds/$cloudId/manifests/1.json",
+            holder = host,
+            state = LeaseState.HOSTING,
+            handoffTo = null,
+            transports = transports,
+            heartbeatMillis = leaseNow,
+            modsHash = "mods",
+            mcVersion = "1.21.1",
+            hostingSinceMillis = leaseNow,
+        )
+        backend.writeIfMatch("worlds/$cloudId/lease.json", LeaseJson.toJson(lease), null)
+    }
+
+    private fun clearOverrides() {
+        HandoffElection.pollIntervalOverrideMs = null
+        HandoffElection.rejoinFirstDelayOverrideMs = null
+        HandoffElection.rejoinRetryOverrideMs = null
+    }
+
+    @Test
+    fun `rejoins old host still hosting when connect succeeds`() {
+        val backend = LocalFolderBackend(tempDir, 10_000_000L) { leaseNow }
+        val cloudId = "cloud-rejoin-ok"
+        val transports = listOf(Transport("lan", "192.168.1.5:25565"))
+        writeHostingLease(backend, cloudId, transports)
+        val statuses = ArrayList<HandoffStatus>()
+        val connects = ArrayList<Pair<String?, JoinDecision.Connect>>()
+        HandoffElection.pollIntervalOverrideMs = 5L
+        HandoffElection.rejoinFirstDelayOverrideMs = 0L
+        HandoffElection.rejoinRetryOverrideMs = 5L
+        try {
+            val outcome = HandoffElection.run(
+                backend = backend,
+                cloudId = cloudId,
+                self = self,
+                oldHolderId = host.id,
+                isCancelled = { false },
+                onStatus = { statuses.add(it) },
+                onBecomeHost = { false },
+                onConnect = { hostId, decision ->
+                    connects.add(hostId to decision)
+                    true
+                },
+            )
+            assertEquals(HandoffOutcome.HandedOff, outcome)
+            assertEquals(1, connects.size)
+            assertEquals(host.id, connects[0].first)
+            assertEquals("Alice", connects[0].second.holderName)
+            assertEquals(transports, connects[0].second.transports)
+            assertTrue(statuses.contains(HandoffStatus.Rejoining("Alice")))
+            assertNull(backend.readSmall(HandoffElection.entryPath(cloudId, self.id)))
+        } finally {
+            clearOverrides()
+        }
+    }
+
+    @Test
+    fun `failed rejoin goes back to waiting release and retries until connect succeeds`() {
+        val backend = LocalFolderBackend(tempDir, 10_000_000L) { leaseNow }
+        val cloudId = "cloud-rejoin-retry"
+        writeHostingLease(backend, cloudId, listOf(Transport("lan", "192.168.1.5:25565")))
+        val statuses = ArrayList<HandoffStatus>()
+        val connects = ArrayList<String?>()
+        HandoffElection.pollIntervalOverrideMs = 5L
+        HandoffElection.rejoinFirstDelayOverrideMs = 0L
+        HandoffElection.rejoinRetryOverrideMs = 5L
+        try {
+            val outcome = HandoffElection.run(
+                backend = backend,
+                cloudId = cloudId,
+                self = self,
+                oldHolderId = host.id,
+                isCancelled = { false },
+                onStatus = { statuses.add(it) },
+                onBecomeHost = { false },
+                onConnect = { hostId, _ ->
+                    connects.add(hostId)
+                    connects.size >= 2
+                },
+            )
+            assertEquals(HandoffOutcome.HandedOff, outcome)
+            assertEquals(listOf<String?>(host.id, host.id), connects)
+            val rejoinIndices = statuses.indices.filter { statuses[it] is HandoffStatus.Rejoining }
+            assertEquals(2, rejoinIndices.size)
+            val between = statuses.subList(rejoinIndices[0] + 1, rejoinIndices[1])
+            assertTrue(between.contains(HandoffStatus.WaitingRelease("Alice")))
+            assertTrue(statuses.contains(HandoffStatus.Rejoining("Alice")))
+            assertNull(backend.readSmall(HandoffElection.entryPath(cloudId, self.id)))
+        } finally {
+            clearOverrides()
+        }
+    }
+
+    @Test
+    fun `does not rejoin a hosting old host without transports`() {
+        val backend = LocalFolderBackend(tempDir, 10_000_000L) { leaseNow }
+        val cloudId = "cloud-rejoin-no-transports"
+        writeHostingLease(backend, cloudId, emptyList())
+        val statuses = ArrayList<HandoffStatus>()
+        var connects = 0
+        var checks = 0
+        HandoffElection.pollIntervalOverrideMs = 5L
+        HandoffElection.rejoinFirstDelayOverrideMs = 0L
+        HandoffElection.rejoinRetryOverrideMs = 5L
+        try {
+            val outcome = HandoffElection.run(
+                backend = backend,
+                cloudId = cloudId,
+                self = self,
+                oldHolderId = host.id,
+                isCancelled = { ++checks >= 3 },
+                onStatus = { statuses.add(it) },
+                onBecomeHost = { false },
+                onConnect = { _, _ ->
+                    connects += 1
+                    true
+                },
+            )
+            assertEquals(HandoffOutcome.Cancelled, outcome)
+            assertEquals(0, connects)
+            assertTrue(statuses.none { it is HandoffStatus.Rejoining })
+        } finally {
+            clearOverrides()
+        }
     }
 }

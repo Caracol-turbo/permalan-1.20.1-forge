@@ -6,6 +6,7 @@ import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
+import dev.permalan.lease.LeaseState
 import dev.permalan.lease.LeaseStatus
 import dev.hopline.util.Json
 import dev.permalan.world.WorldSettings
@@ -22,6 +23,7 @@ data class HandoffEntry(
 
 sealed class HandoffStatus {
     data class WaitingRelease(val hostName: String? = null) : HandoffStatus()
+    data class Rejoining(val hostName: String? = null) : HandoffStatus()
     object Collecting : HandoffStatus()
     object YouHost : HandoffStatus()
     data class WaitingHost(val hostName: String) : HandoffStatus()
@@ -35,6 +37,8 @@ sealed class HandoffOutcome {
 
 object HandoffElection {
     const val POLL_INTERVAL_MS = 2_000L
+    const val REJOIN_FIRST_DELAY_MS = 4_000L
+    const val REJOIN_RETRY_MS = 10_000L
     const val RELEASE_WAIT_TIMEOUT_MS = 150_000L
     const val COLLECTION_WINDOW_MS = 8_000L
     const val HOST_TAKEOVER_TIMEOUT_MS = 90_000L
@@ -43,6 +47,15 @@ object HandoffElection {
 
     private val gson: Gson = Json.compact
     private val random = SecureRandom()
+
+    // Test-only overrides for the wait timings below; production leaves them null.
+    internal @Volatile var pollIntervalOverrideMs: Long? = null
+    internal @Volatile var rejoinFirstDelayOverrideMs: Long? = null
+    internal @Volatile var rejoinRetryOverrideMs: Long? = null
+
+    private val pollIntervalMs: Long get() = pollIntervalOverrideMs ?: POLL_INTERVAL_MS
+    private val rejoinFirstDelayMs: Long get() = rejoinFirstDelayOverrideMs ?: REJOIN_FIRST_DELAY_MS
+    private val rejoinRetryMs: Long get() = rejoinRetryOverrideMs ?: REJOIN_RETRY_MS
 
     private data class Payload(
         val name: String? = null,
@@ -224,6 +237,7 @@ object HandoffElection {
         s.onStatus(HandoffStatus.WaitingRelease(releasingHolderName))
         val releaseStartMs = System.currentTimeMillis()
         s.observedOldHolderId = oldHolderId
+        var nextRejoinMs = releaseStartMs + rejoinFirstDelayMs
         while (true) {
             if (s.isCancelled()) return HandoffOutcome.Cancelled
             val status = nextStatus ?: s.leaseManager.status()
@@ -242,10 +256,35 @@ object HandoffElection {
                     }
                     return null
                 }
-                if (System.currentTimeMillis() - releaseStartMs >= RELEASE_WAIT_TIMEOUT_MS) {
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - releaseStartMs >= RELEASE_WAIT_TIMEOUT_MS) {
                     return HandoffOutcome.Failed("Timed out waiting for host release")
                 }
-                sleepInterruptibly(POLL_INTERVAL_MS, s.isCancelled)
+                // The old holder is still hosting (e.g. we dropped, not the host): try to rejoin it directly.
+                if (
+                    holder.id != s.self.id &&
+                    status.lease.state == LeaseState.HOSTING &&
+                    status.lease.transports.isNotEmpty() &&
+                    nowMs >= nextRejoinMs
+                ) {
+                    val hostName = holder.name.trim().takeIf { it.isNotEmpty() }
+                    s.onStatus(HandoffStatus.Rejoining(hostName))
+                    val ok = s.onConnect(
+                        holder.id,
+                        JoinDecision.Connect(
+                            holderName = holder.name,
+                            transports = JoinPlanner.order(status.lease.transports),
+                        ),
+                    )
+                    if (ok) {
+                        deleteOwnEntry(s.backend, s.cloudId, s.self.id)
+                        s.ownWritten = false
+                        return HandoffOutcome.HandedOff
+                    }
+                    s.onStatus(HandoffStatus.WaitingRelease(releasingHolderName))
+                    nextRejoinMs = System.currentTimeMillis() + rejoinRetryMs
+                }
+                sleepInterruptibly(pollIntervalMs, s.isCancelled)
             } else {
                 return null
             }

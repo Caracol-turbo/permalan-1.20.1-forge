@@ -261,6 +261,8 @@
   "permalan.handoff.yes": "Sí, seguir",
   "permalan.handoff.no": "No, salir",
   "permalan.handoff.waiting_release": "Esperando a que el maestro termine de guardar…",
+  "permalan.handoff.rejoining": "El anfitrión sigue conectado; reconectando…",
+  "permalan.handoff.rejoining_named": "%s sigue conectado; reconectando…",
   "permalan.handoff.collecting": "Buscando quién sigue jugando…",
   "permalan.handoff.you_host": "Te toca ser el maestro: abriendo el mundo…",
   "permalan.handoff.waiting_host": "Esperando a que %s abra el mundo…",
