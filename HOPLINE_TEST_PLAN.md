@@ -79,8 +79,8 @@ Sections 2 and 3 can be tested in parallel on different instances; section 4 nee
 
 - [ ] Launch with PermaLAN 1.3.0 + Hopline 1.0.0 (+ Kotlin): Mods list shows both.
 - [ ] Launch with PermaLAN alone (no Hopline jar): the loader shows its missing-dependency screen naming hopline (Fabric: >=1.0.0; NeoForge: [1.0.0,2)); no crash report.
-- [ ] Install Hopline standalone (same or newer version) together with PermaLAN: game loads without crash/duplicate; networking behaves normally (one Hopline in use).
-- [ ] Check the log when both are installed: exactly one Hopline instance initializes (no doubled `[Hopline` init blocks).
+- [ ] With an older Hopline than required (if available) the loader shows the version-mismatch screen; with a newer 1.x Hopline the game loads normally.
+- [ ] Check the log: exactly one Hopline instance initializes (no doubled `[Hopline` init blocks).
 - [ ] Open a permanent world: pause menu shows NO Hopline "Invite friends" button; PermaLAN's status button is present in its place.
 - [ ] In the permanent world: PermaLAN features work as in 1.2.1 — hosting to cloud, lease/handoff, backups, world settings, password, skins.
 - [ ] Open a non-permanent world: Hopline "Invite friends" button IS shown.
