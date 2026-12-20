@@ -341,7 +341,7 @@ class DriveBackend(
         )
         sleeper(settleMs)
         val response = sendBytesWithRetry("cas verify") { token ->
-            HttpRequest.newBuilder(URI.create("$apiRoot/files/${existing.id}?fields=version,appProperties"))
+            HttpRequest.newBuilder(URI.create("$apiRoot/files/${existing.id}?fields=id,version,appProperties"))
                 .header("Authorization", "Bearer $token")
                 .timeout(REQUEST_TIMEOUT)
                 .GET().build()
