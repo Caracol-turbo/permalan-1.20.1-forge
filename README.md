@@ -89,15 +89,15 @@ The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works 
 
 ## Requirements
 
-- **Minecraft Java Edition** 1.20.1 (Fabric only), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge: up to 26.3, until NeoForge supports 26.4)
-- **Fabric** (Fabric API and Fabric Language Kotlin, Fabric Loader 0.16 or newer) or **NeoForge** (with Kotlin for Forge)
+- **Minecraft Java Edition** 1.20.1 (Fabric, Forge), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge: up to 26.3, until NeoForge supports 26.4)
+- **Fabric** (Fabric API and Fabric Language Kotlin, Fabric Loader 0.16 or newer), **NeoForge** (with Kotlin for Forge) or **Forge** 1.20.1 (with Kotlin for Forge 4.13 or newer)
 - **Java 17** for 1.20.1, **Java 21** for 1.21.x, **Java 25** for 26.x (the launcher usually provides it)
 - Every player needs the mod
 - A Dropbox account, a Google Drive account (through a Google Apps Script bridge) or an S3-compatible bucket (Cloudflare R2, Backblaze B2, MinIO…)
 
 ## Getting started
 
-1. **Install PermaLAN** on every player's game: download the jar for your loader from [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) or [Releases](https://github.com/Gnevoo/permalan/releases) and put it in the `mods` folder.
+1. **Install PermaLAN** on every player's game: download the jar for your loader from [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) or [Releases](https://github.com/Gnevoo/permalan/releases) and put it in the `mods` folder (on Forge, also put [Kotlin for Forge](https://modrinth.com/mod/kotlin-for-forge) 4.13 or newer in `mods`).
 2. **Open a singleplayer world to LAN** (Singleplayer → Open to LAN).
 3. **Accept "Make permanent"** when asked.
 4. **Pick your cloud** — Dropbox, Google Drive or S3/R2 — and connect your account.

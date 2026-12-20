@@ -46,6 +46,14 @@ object PermaLan {
     @JvmField
     var versionProvider: () -> String? = { null }
 
+    /**
+     * Sends one of PermaLAN's S2C play payloads. Installed by the loader layer on platforms that
+     * do not route raw custom payload packets to mods (Forge 1.20.1 sends them over a
+     * SimpleChannel; see dev.permalan.forge.PermalanForgeNet).
+     */
+    @JvmField
+    var payloadSender: ((net.minecraft.server.level.ServerPlayer, net.minecraft.resources.ResourceLocation, Any) -> Unit)? = null
+
     fun modVersion(): String = try {
         versionProvider() ?: modListProvider().firstOrNull { it.substringBefore('@') == MOD_ID }?.substringAfter('@') ?: "?"
     } catch (_: Exception) {

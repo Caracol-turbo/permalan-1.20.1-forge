@@ -3,6 +3,8 @@ plugins {
     kotlin("jvm") version "2.4.21" apply false
     kotlin("plugin.serialization") version "2.4.21" apply false
     id("net.neoforged.moddev") version "2.0.148" apply false
+    // Legacy Forge (MC 1.17-1.20.1): same ModDevGradle line, adds SRG reobfuscation + mixin refmaps
+    id("net.neoforged.moddev.legacyforge") version "2.0.148" apply false
     id("me.modmuss50.mod-publish-plugin") version "2.2.1" apply false
 }
 
@@ -14,9 +16,9 @@ stonecutter parameters {
     properties {
         tags(version, loader)
     }
-    // Lets sources use `//? if fabric {` and `//? if neoforge {`
+    // Lets sources use `//? if fabric {`, `//? if neoforge {` and `//? if forge {`
     constants {
-        match(loader, "fabric", "neoforge")
+        match(loader, "fabric", "neoforge", "forge")
     }
     replacements {
         // 26.4 render methods get only the graphics: the mouse position is read from compat instead.

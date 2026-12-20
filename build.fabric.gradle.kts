@@ -19,6 +19,7 @@ val requiredJava: JavaVersion = when {
 // The other loader's entrypoints don't compile here.
 sourceSets.main {
     java.exclude("dev/permalan/neoforge/**")
+    java.exclude("dev/permalan/forge/**")
 }
 
 dependencies {
@@ -84,7 +85,7 @@ tasks {
         )
         inputs.properties(props)
         filesMatching(listOf("fabric.mod.json", "*.mixins.json", "pack.mcmeta")) { expand(props) }
-        exclude("META-INF/neoforge.mods.toml", "permalan.neoforge.mixins.json")
+        exclude("META-INF/neoforge.mods.toml", "permalan.neoforge.mixins.json", "META-INF/mods.toml")
     }
 
     withType<Jar> {
