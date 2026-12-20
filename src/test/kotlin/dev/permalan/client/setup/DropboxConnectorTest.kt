@@ -46,7 +46,10 @@ class DropboxConnectorTest {
         )
 
         val future = connector.connect("abcdefghij12345")
-        assertTrue(browserOpened.await(3, TimeUnit.SECONDS), "openBrowser should be called")
+        // Generous: under a parallel 12-version build the loopback bind and the first SecureRandom (PKCE) can take
+        // several seconds. If the connect ended early instead, say how.
+        val opened = browserOpened.await(30, TimeUnit.SECONDS)
+        assertTrue(opened, "openBrowser should be called (connect finished early: ${if (future.isDone) future.getNow(null) else "no"})")
         connector.cancel()
 
         val result = future.get(5, TimeUnit.SECONDS)
