@@ -542,7 +542,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     private fun runInviteJoin(mc: Minecraft, myAttempt: Int, invite: Invite) {
         val label = providerLabel(invite.provider)
         val store = PermaLanClient.store
-        val account = store.addAccount(invite.provider, invite.appKey, invite.refreshToken, label)
+        val account = store.addInviteAccount(invite.provider, invite.appKey, invite.refreshToken, label)
         store.rememberGuestWorld(invite.cloudId, account.id)
         val backend = Backends.forWorld(account, invite.cloudId)
         // The world may have been moved by another client since it was first opened.

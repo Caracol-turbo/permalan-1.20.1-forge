@@ -34,7 +34,7 @@ class GoogleSetupScreen(
     private val onConnected: ((dev.permalan.config.CloudAccount) -> Unit)? = null,
 ) : StepWizardScreen(Component.translatable("permalan.setup.gscript.title"), parent) {
 
-    private var urlText: String = store.accounts()
+    private var urlText: String = store.ownAccounts()
         .filter { it.provider == "gscript" }
         .maxByOrNull { it.createdAt }
         ?.appKey

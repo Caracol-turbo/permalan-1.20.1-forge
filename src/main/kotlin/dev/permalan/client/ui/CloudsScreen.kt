@@ -302,7 +302,7 @@ class CloudsScreen(
         override fun init() {
             val store = PermaLanClient.store
             val main = mainAccountId?.let { store.account(it) }
-            val candidates = store.accounts().filter { main == null || !sameCloud(it, main) }
+            val candidates = store.ownAccounts().filter { main == null || !sameCloud(it, main) }
             val w = minOf(ROW_WIDTH, width - 24)
             val left = width / 2 - w / 2
             var y = 40

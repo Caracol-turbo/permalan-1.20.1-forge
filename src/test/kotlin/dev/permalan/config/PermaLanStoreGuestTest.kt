@@ -42,4 +42,36 @@ class PermaLanStoreGuestTest {
         val reopened = PermaLanStore(dir)
         assertEquals(acc.id, reopened.accountForCloud("c1"))
     }
+
+    @Test
+    fun `an invite account is not one of the player's own clouds`() {
+        val store = PermaLanStore(dir)
+        val own = store.addAccount("dropbox", "mine", "tok", "Dropbox")
+        val guest = store.addInviteAccount("gdrive", "hostRoot", "hostTok", "Google Drive")
+        kotlin.test.assertTrue(guest.fromInvite)
+        assertEquals(listOf(own.id), store.ownAccounts().map { it.id })
+        assertEquals(2, store.accounts().size)
+        // Persisted: a new store instance still sees it as an invite account.
+        assertEquals(listOf(own.id), PermaLanStore(dir).ownAccounts().map { it.id })
+    }
+
+    @Test
+    fun `an invite never downgrades the player's own copy of the same cloud`() {
+        val store = PermaLanStore(dir)
+        val own = store.addAccount("gdrive", "root", "myTok", "Google Drive")
+        val viaInvite = store.addInviteAccount("gdrive", "root", "otherTok", "Google Drive")
+        assertEquals(own.id, viaInvite.id)
+        kotlin.test.assertFalse(viaInvite.fromInvite)
+        assertEquals("myTok", store.account(own.id)!!.refreshToken)
+    }
+
+    @Test
+    fun `connecting the same cloud yourself makes an invite account your own`() {
+        val store = PermaLanStore(dir)
+        val guest = store.addInviteAccount("gdrive", "root", "hostTok", "Google Drive")
+        val mine = store.addAccount("gdrive", "root", "myTok", "Google Drive")
+        assertEquals(guest.id, mine.id)
+        kotlin.test.assertFalse(mine.fromInvite)
+        assertEquals(1, store.ownAccounts().size)
+    }
 }

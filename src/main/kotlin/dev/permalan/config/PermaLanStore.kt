@@ -18,6 +18,11 @@ data class CloudAccount(
     val refreshToken: String,
     val label: String,         // human label, e.g. "Dropbox"
     val createdAt: Long,       // epoch millis
+    /**
+     * Received inside an invite: it is the world owner's credential, usable only for the world it came with.
+     * Never offered for new worlds or added clouds ([PermaLanStore.ownAccounts]). Old files have no field: false.
+     */
+    val fromInvite: Boolean = false,
 ) {
     /** Never prints the app key or refresh token (accounts end up in logs and exception messages). */
     override fun toString(): String =
@@ -68,7 +73,7 @@ class PermaLanStore(private val baseDir: Path) {
         val saved: CloudAccount
         val updated: List<CloudAccount>
         if (existing != null) {
-            saved = existing.copy(refreshToken = refreshToken, label = label)
+            saved = existing.copy(refreshToken = refreshToken, label = label, fromInvite = false)
             updated = current.map { if (it.id == existing.id) saved else it }
         } else {
             saved = CloudAccount(
@@ -81,6 +86,34 @@ class PermaLanStore(private val baseDir: Path) {
             )
             updated = current + saved
         }
+        writeAtomic(accountsFile, gson.toJson(AccountsFile(version = 1, accounts = updated)))
+        return saved
+    }
+
+    /** The player's own clouds: those it connected itself, never ones that arrived in an invite. */
+    @Synchronized
+    fun ownAccounts(): List<CloudAccount> = accounts().filterNot { it.fromInvite }
+
+    /**
+     * Saves the credential carried by an invite, marked [CloudAccount.fromInvite]. When the player already has the
+     * same cloud as its own account, that one is reused unchanged (never downgraded to an invite account).
+     */
+    @Synchronized
+    fun addInviteAccount(provider: String, appKey: String, refreshToken: String, label: String): CloudAccount {
+        val current = accounts()
+        val own = current.find { it.provider == provider && it.appKey == appKey && !it.fromInvite }
+        if (own != null) return own
+        val existing = current.find { it.provider == provider && it.appKey == appKey && it.fromInvite }
+        val saved = existing?.copy(refreshToken = refreshToken, label = label) ?: CloudAccount(
+            id = UUID.randomUUID().toString(),
+            provider = provider,
+            appKey = appKey,
+            refreshToken = refreshToken,
+            label = label,
+            createdAt = System.currentTimeMillis(),
+            fromInvite = true,
+        )
+        val updated = if (existing != null) current.map { if (it.id == existing.id) saved else it } else current + saved
         writeAtomic(accountsFile, gson.toJson(AccountsFile(version = 1, accounts = updated)))
         return saved
     }

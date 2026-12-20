@@ -211,7 +211,8 @@ class ProviderScreen(
     private var sectionHeaders: List<Pair<Int, Component>> = emptyList()
 
     override fun init() {
-        val accounts = store.accounts()
+        // Only the player's own clouds: an invite's credential belongs to that one world.
+        val accounts = store.ownAccounts()
         val subtitleHeight = layoutTitle()
 
         val left = width / 2 - COLUMN_WIDTH / 2
@@ -496,7 +497,7 @@ class DropboxSetupScreen(
     private val onConnected: ((dev.permalan.config.CloudAccount) -> Unit)? = null,
 ) : StepWizardScreen(Component.translatable("permalan.setup.dropbox.title"), parent) {
 
-    private var appKeyText: String = store.accounts()
+    private var appKeyText: String = store.ownAccounts()
         .filter { it.provider == "dropbox" }
         .maxByOrNull { it.createdAt }
         ?.appKey

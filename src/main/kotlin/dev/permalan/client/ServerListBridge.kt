@@ -87,7 +87,7 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
                         "s3" -> "S3"
                         else -> invite.provider
                     }
-                    val account = PermaLanClient.store.addAccount(
+                    val account = PermaLanClient.store.addInviteAccount(
                         invite.provider,
                         invite.appKey,
                         invite.refreshToken,
