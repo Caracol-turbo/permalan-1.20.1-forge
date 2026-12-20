@@ -210,6 +210,8 @@ class ProviderScreen(
     private var contentHeight: Int = 0
     private var viewHeight: Int = 0
     private var scrollOffset: Int = 0
+    /** Item tops the list scrolls between, so a card is never left half in view (and hidden). */
+    private var snapOffsets: List<Int> = listOf(0)
     private var maxScroll: Int = 0
     private var baseY: Int = 0
     private var sectionHeaders: List<Pair<Int, Component>> = emptyList()
@@ -239,7 +241,7 @@ class ProviderScreen(
             cy = addCard(widgetItems, cy) { y -> googleDriveOneClickCard(left, y) }
             cy = addCard(widgetItems, cy) { y -> gboxesCard(left, y) }
             cy = addCard(widgetItems, cy) { y -> googleDriveCard(left, y) }
-            layoutScroll(cy, headers)
+            layoutScroll(cy, headers, widgetItems)
             placeScrollItems(widgetItems)
             addBackButton(backY)
             return
@@ -254,7 +256,7 @@ class ProviderScreen(
         cy = addCard(widgetItems, cy) { y -> s3Card(left, y) }
         cy = addCard(widgetItems, cy) { y -> oneDriveCard(left, y) }
 
-        layoutScroll(cy, headers)
+        layoutScroll(cy, headers, widgetItems)
         placeScrollItems(widgetItems)
         addBackButton(backY)
     }
@@ -450,9 +452,13 @@ class ProviderScreen(
         return oneDrive
     }
 
-    private fun layoutScroll(cy: Int, headers: List<Pair<Int, Component>>) {
+    private fun layoutScroll(cy: Int, headers: List<Pair<Int, Component>>, widgetItems: List<ScrollItem>) {
         contentHeight = cy
-        maxScroll = maxOf(0, contentHeight - viewHeight)
+        // Scroll from item top to item top: the last stop is the first item from which the rest fits.
+        val tops = (listOf(0) + widgetItems.map { it.first }).distinct().sorted()
+        maxScroll = if (contentHeight <= viewHeight) 0
+        else tops.firstOrNull { contentHeight - it <= viewHeight } ?: tops.last()
+        snapOffsets = tops.filter { it <= maxScroll }.ifEmpty { listOf(0) }
         scrollOffset = scrollOffset.coerceIn(0, maxScroll)
         baseY = scrollTop + if (maxScroll == 0) maxOf(0, (viewHeight - contentHeight) / 2) else -scrollOffset
         sectionHeaders = headers
@@ -484,7 +490,11 @@ class ProviderScreen(
         if (maxScroll <= 0) return super.mouseScrolled(mouseX, mouseY, scrollY)
     *///?}
         if (scrollY == 0.0) return false
-        val next = (scrollOffset - (scrollY * SCROLL_STEP).toInt()).coerceIn(0, maxScroll)
+        val next = if (scrollY < 0) {
+            snapOffsets.firstOrNull { it > scrollOffset } ?: maxScroll
+        } else {
+            snapOffsets.lastOrNull { it < scrollOffset } ?: 0
+        }
         if (next == scrollOffset) return true
         scrollOffset = next
         rebuildWidgets()
