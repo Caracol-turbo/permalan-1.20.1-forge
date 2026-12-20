@@ -212,7 +212,8 @@ class ProviderScreen(
 
     override fun init() {
         // Only the player's own clouds: an invite's credential belongs to that one world.
-        val accounts = store.ownAccounts()
+        // "gboxes" accounts belong to one world too: never offered here to reuse for another world.
+        val accounts = store.ownAccounts().filterNot { it.provider == "gboxes" }
         val subtitleHeight = layoutTitle()
 
         val left = width / 2 - COLUMN_WIDTH / 2
@@ -235,6 +236,7 @@ class ProviderScreen(
         }
 
         cy = addCard(widgetItems, cy) { y -> googleDriveOneClickCard(left, y) }
+        cy = addCard(widgetItems, cy) { y -> gboxesCard(left, y) }
         cy = addCard(widgetItems, cy) { y -> googleDriveCard(left, y) }
         cy = addCard(widgetItems, cy) { y -> dropboxCard(left, y) }
         cy = addCard(widgetItems, cy) { y -> s3Card(left, y) }
@@ -342,6 +344,21 @@ class ProviderScreen(
             Component.translatable("permalan.setup.provider.gdrive1.cons"),
         ) {
             Minecraft.getInstance().show(GoogleDriveOneClickScreen(this, levelId, store))
+        }
+
+    /** Google Drive where each friend uses their own account and the creator shares by e-mail. */
+    private fun gboxesCard(left: Int, y: Int): ProviderCard =
+        ProviderCard(
+            left,
+            y,
+            COLUMN_WIDTH,
+            Component.translatable("permalan.gboxes.card.name"),
+            Difficulty.EASY,
+            Component.translatable("permalan.gboxes.card.time"),
+            Component.translatable("permalan.gboxes.card.pros"),
+            Component.translatable("permalan.gboxes.card.cons"),
+        ) {
+            Minecraft.getInstance().show(GboxesSetupScreen(this, levelId, store))
         }
 
     private fun googleDriveCard(left: Int, y: Int): ProviderCard =

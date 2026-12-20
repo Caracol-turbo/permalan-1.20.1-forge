@@ -20,7 +20,7 @@ data class Invite(
 object InviteCodec {
     const val PREFIX = "permalan1:"
     private const val MAX_NAME_LENGTH = 64
-    private val VALID_PROVIDERS = setOf("dropbox", "gdrive", "gscript", "s3")
+    private val VALID_PROVIDERS = setOf("dropbox", "gdrive", "gscript", "s3", "gboxes")
     private val gson: Gson = Json.compact
 
     private data class RawInvite(
@@ -74,6 +74,12 @@ object InviteCodec {
 
         val refreshToken = raw.refreshToken ?: return null
         if ((provider == "dropbox" || provider == "gdrive") && refreshToken.isBlank()) return null
+
+        // A gboxes invite never carries a token (every member uses its own Google account) nor the
+        // creator key: it points at the shared world through its member key "m:<indexId>".
+        if (provider == "gboxes") {
+            if (!appKey.startsWith("m:")) return null
+        }
 
         val cloudId = raw.cloudId ?: return null
         if (!isValidUuid(cloudId)) return null

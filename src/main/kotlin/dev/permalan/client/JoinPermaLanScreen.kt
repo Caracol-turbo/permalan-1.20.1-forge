@@ -11,6 +11,7 @@ import dev.hopline.compat.drawCentered
 import dev.hopline.compat.textFormatter
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
+import dev.permalan.cloud.gboxes.BoxWorld
 import dev.permalan.cloud.gdrive.DriveFailure
 import dev.permalan.cloud.gdrive.DriveProblems
 import dev.permalan.invite.Invite
@@ -32,6 +33,7 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.multiplayer.ServerData
 import net.minecraft.client.multiplayer.resolver.ServerAddress
 import net.minecraft.network.chat.Component
+import java.io.IOException
 import java.util.Locale
 
 class JoinPermaLanScreen @JvmOverloads constructor(
@@ -459,6 +461,17 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     }
 
     private fun startInviteConnect(invite: Invite) {
+        if (GboxesJoin.needsPicker(invite)) {
+            // A gboxes world needs the player's own Google account first (Google Picker): no account
+            // is stored here; the picker signs in once and then restarts this same join.
+            val back: Screen? = if (autoInvite != null) parent else this
+            Minecraft.getInstance().show(
+                GboxesPickerScreen(back, invite) { _ ->
+                    Minecraft.getInstance().show(JoinPermaLanScreen(parent, invite, localLevelId))
+                },
+            )
+            return
+        }
         closeActiveP2p()
         val mc = Minecraft.getInstance()
         val myAttempt = ++attemptId
@@ -543,7 +556,14 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     private fun runInviteJoin(mc: Minecraft, myAttempt: Int, invite: Invite) {
         val label = providerLabel(invite.provider)
         val store = PermaLanClient.store
-        val account = store.addInviteAccount(invite.provider, invite.appKey, invite.refreshToken, label)
+        val account = if (invite.provider == BoxWorld.PROVIDER) {
+            // The friend's own Google account, stored once by GboxesPickerScreen: a gboxes invite
+            // carries no token, so never save a blank-token invite account here.
+            GboxesJoin.accountFor(invite)
+                ?: throw IOException("gboxes: no Google account for this world yet (picker sign-in missing)")
+        } else {
+            store.addInviteAccount(invite.provider, invite.appKey, invite.refreshToken, label)
+        }
         store.rememberGuestWorld(invite.cloudId, account.id)
         val backend = Backends.forWorld(account, invite.cloudId)
         // The world may have been moved by another client since it was first opened.
@@ -950,6 +970,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     private fun providerLabel(provider: String): String = when (provider) {
         "gdrive" -> "Google Drive"
         "gscript" -> "Google Drive"
+        "gboxes" -> "Google Drive (each friend signs in)"
         "dropbox" -> "Dropbox"
         else -> provider
     }

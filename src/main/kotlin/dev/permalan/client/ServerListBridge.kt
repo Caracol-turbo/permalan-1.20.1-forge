@@ -7,6 +7,7 @@ import dev.hopline.compat.toastSink
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.cloud.gboxes.BoxWorld
 import dev.permalan.cloud.gdrive.DriveProblems
 import dev.permalan.invite.InviteCodec
 import dev.permalan.lease.Holder
@@ -53,6 +54,14 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
             )
             return
         }
+        if (GboxesJoin.needsPicker(invite)) {
+            // A gboxes world needs the player's own Google account first (Google Picker); the
+            // picker signs in once and then comes back here, where the account now exists.
+            Minecraft.getInstance().show(
+                GboxesPickerScreen(parent, invite) { _ -> join(parent, data) },
+            )
+            return
+        }
         Minecraft.getInstance().show(JoinPermaLanScreen(parent, invite))
     }
 
@@ -83,60 +92,72 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
                     val label = when (invite.provider) {
                         "gdrive" -> "Google Drive"
                         "gscript" -> "Google Drive"
+                        "gboxes" -> "Google Drive (each friend signs in)"
                         "dropbox" -> "Dropbox"
                         "s3" -> "S3"
                         else -> invite.provider
                     }
-                    val account = PermaLanClient.store.addInviteAccount(
-                        invite.provider,
-                        invite.appKey,
-                        invite.refreshToken,
-                        label,
-                    )
-                    PermaLanClient.store.rememberGuestWorld(invite.cloudId, account.id)
-                    val backend = Backends.forWorld(account, invite.cloudId)
-                    // The world may have been moved by another client since it was first opened.
-                    runCatching { backend.recheckRedirect() }
-                    appearance = try {
-                        settingsFor(backend, invite.cloudId)
-                    } catch (e: Exception) {
-                        PermaLan.LOG.warn("Server list ping: could not read world settings: {}", e.javaClass.simpleName)
-                        null
-                    }
-                    val leaseManager = LeaseManager(
-                        backend,
-                        "worlds/${invite.cloudId}/lease.json",
-                        Holder("permalan-serverlist", "PermaLAN"),
-                    )
-                    when (val status = leaseManager.status()) {
-                        is LeaseStatus.Alive -> {
-                            val host = status.lease.holder?.name ?: "?"
-                            longStatus = Component.translatable("permalan.serverlist.motd.hosting", host)
-                                .withStyle(ChatFormatting.GREEN)
-                            shortStatus = Component.translatable("permalan.serverlist.status.hosting", host)
-                                .withStyle(ChatFormatting.GREEN)
-                        }
-                        is LeaseStatus.Handoff -> {
-                            longStatus = Component.translatable("permalan.serverlist.motd.handoff")
-                                .withStyle(ChatFormatting.YELLOW)
-                            shortStatus = Component.translatable("permalan.serverlist.status.handoff")
-                                .withStyle(ChatFormatting.YELLOW)
-                        }
-                        is LeaseStatus.Idle, LeaseStatus.Absent, is LeaseStatus.Expired -> {
-                            longStatus = Component.translatable("permalan.serverlist.motd.idle")
-                                .withStyle(ChatFormatting.GRAY)
-                            shortStatus = Component.translatable("permalan.serverlist.status.idle")
-                                .withStyle(ChatFormatting.GRAY)
-                        }
-                    }
-                    val hash = appearance?.iconHash
-                    if (hash != null) {
-                        iconBytes = ServerAppearance.iconFor(
-                            backend,
-                            invite.cloudId,
-                            hash,
-                            Minecraft.getInstance().gameDirectory.toPath(),
+                    val account = if (invite.provider == BoxWorld.PROVIDER) {
+                        // The ping cannot read a gboxes world without the player's own Picker
+                        // account: say what to do instead of storing a blank-token invite account.
+                        GboxesJoin.accountFor(invite)
+                    } else {
+                        PermaLanClient.store.addInviteAccount(
+                            invite.provider,
+                            invite.appKey,
+                            invite.refreshToken,
+                            label,
                         )
+                    }
+                    if (account == null) {
+                        longStatus = Component.translatable("permalan.gboxes.join.ping_no_account")
+                            .withStyle(ChatFormatting.YELLOW)
+                    } else {
+                        PermaLanClient.store.rememberGuestWorld(invite.cloudId, account.id)
+                        val backend = Backends.forWorld(account, invite.cloudId)
+                        // The world may have been moved by another client since it was first opened.
+                        runCatching { backend.recheckRedirect() }
+                        appearance = try {
+                            settingsFor(backend, invite.cloudId)
+                        } catch (e: Exception) {
+                            PermaLan.LOG.warn("Server list ping: could not read world settings: {}", e.javaClass.simpleName)
+                            null
+                        }
+                        val leaseManager = LeaseManager(
+                            backend,
+                            "worlds/${invite.cloudId}/lease.json",
+                            Holder("permalan-serverlist", "PermaLAN"),
+                        )
+                        when (val status = leaseManager.status()) {
+                            is LeaseStatus.Alive -> {
+                                val host = status.lease.holder?.name ?: "?"
+                                longStatus = Component.translatable("permalan.serverlist.motd.hosting", host)
+                                    .withStyle(ChatFormatting.GREEN)
+                                shortStatus = Component.translatable("permalan.serverlist.status.hosting", host)
+                                    .withStyle(ChatFormatting.GREEN)
+                            }
+                            is LeaseStatus.Handoff -> {
+                                longStatus = Component.translatable("permalan.serverlist.motd.handoff")
+                                    .withStyle(ChatFormatting.YELLOW)
+                                shortStatus = Component.translatable("permalan.serverlist.status.handoff")
+                                    .withStyle(ChatFormatting.YELLOW)
+                            }
+                            is LeaseStatus.Idle, LeaseStatus.Absent, is LeaseStatus.Expired -> {
+                                longStatus = Component.translatable("permalan.serverlist.motd.idle")
+                                    .withStyle(ChatFormatting.GRAY)
+                                shortStatus = Component.translatable("permalan.serverlist.status.idle")
+                                    .withStyle(ChatFormatting.GRAY)
+                            }
+                        }
+                        val hash = appearance?.iconHash
+                        if (hash != null) {
+                            iconBytes = ServerAppearance.iconFor(
+                                backend,
+                                invite.cloudId,
+                                hash,
+                                Minecraft.getInstance().gameDirectory.toPath(),
+                            )
+                        }
                     }
                 } else {
                     longStatus = Component.translatable("permalan.serverlist.motd.invalid")

@@ -1,0 +1,15 @@
+{
+  "permalan.gboxes.join.title": "Google Drive — únete con tu cuenta",
+  "permalan.gboxes.join.body": "Este mundo está guardado en el Google Drive de su creador. Para jugar, permite que TU cuenta de Google use los archivos de este mundo una vez:\n1. Elige tu cuenta de Google en la ventana del navegador.\n2. Pulsa Permitir en la solicitud de acceso.\n3. En la ventana de archivos de Google, pulsa Ctrl+A y después Insertar.",
+  "permalan.gboxes.join.note": "El creador debe haber compartido antes este mundo con tu correo de Google (PermaLAN → Compartir).",
+  "permalan.gboxes.join.open": "Abrir Google",
+  "permalan.gboxes.join.waiting": "Esperando a Google (debería haberse abierto el navegador)…",
+  "permalan.gboxes.join.err_index": "No se ha podido leer el índice del mundo (puede que el creador lo haya borrado).",
+  "permalan.gboxes.join.err_missing": "Faltan %s de %s archivos del mundo. Vuelve a pulsar Abrir Google y, en la ventana de archivos, pulsa Ctrl+A antes de Insertar.",
+  "permalan.gboxes.join.err_not_shared": "El creador todavía no ha compartido este mundo con %s. Pídele que añada ese correo en PermaLAN → Compartir y vuelve a pulsar Abrir Google.",
+  "permalan.gboxes.join.err_signin_again": "Google no ha terminado el inicio de sesión. Pulsa Abrir Google e inténtalo de nuevo.",
+  "permalan.gboxes.join.err_broker_down": "No se puede alcanzar el servicio de inicio de sesión de PermaLAN. Inténtalo en unos minutos.",
+  "permalan.gboxes.join.err_rate_limited": "Google nos pide esperar. Espera un minuto y vuelve a pulsar Abrir Google.",
+  "permalan.gboxes.join.err_other": "El inicio de sesión de Google falló (%s).",
+  "permalan.gboxes.join.ping_no_account": "Únete una vez para iniciar sesión con tu cuenta de Google."
+}

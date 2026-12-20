@@ -234,6 +234,7 @@ internal object PermaLanStatus {
     private fun formatProvider(provider: String?): String = when (provider) {
         "gdrive" -> "Google Drive"
         "gscript" -> "Google Drive"
+        "gboxes" -> "Google Drive (each friend signs in)"
         "dropbox" -> "Dropbox"
         null -> "-"
         else -> provider

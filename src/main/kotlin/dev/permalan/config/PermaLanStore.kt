@@ -316,13 +316,24 @@ class PermaLanStore(private val baseDir: Path) {
         val binding = binding(levelId) ?: return null
         val cloudId = binding.cloudId?.takeIf { it.isNotBlank() } ?: return null
         val account = account(binding.accountId) ?: return null
-        return Invite(
-            provider = account.provider,
-            appKey = account.appKey,
-            refreshToken = account.refreshToken,
-            cloudId = cloudId,
-            name = worldName,
-        )
+        return if (account.provider == "gboxes") {
+            // The invite carries only the member key and no token: each friend signs in with its own Google account.
+            Invite(
+                provider = "gboxes",
+                appKey = dev.permalan.cloud.gboxes.BoxWorld.memberKey(dev.permalan.cloud.gboxes.BoxWorld.indexIdOf(account.appKey)),
+                refreshToken = "",
+                cloudId = cloudId,
+                name = worldName,
+            )
+        } else {
+            Invite(
+                provider = account.provider,
+                appKey = account.appKey,
+                refreshToken = account.refreshToken,
+                cloudId = cloudId,
+                name = worldName,
+            )
+        }
     }
 
     @Synchronized

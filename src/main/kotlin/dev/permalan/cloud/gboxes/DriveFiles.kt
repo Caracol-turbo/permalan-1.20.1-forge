@@ -461,6 +461,30 @@ class DriveFiles(
         return Quota(totalBytes = limit, usedBytes = usage)
     }
 
+    /**
+     * The e-mail of the Google account behind [tokens] (`about?fields=user(emailAddress)`), or null
+     * when the call fails: it is only used for player-facing messages, so any failure degrades to
+     * "unknown e-mail" instead of interrupting the flow.
+     */
+    fun userEmail(): String? {
+        val response = try {
+            sendBytesWithRetry("user email") { token ->
+                HttpRequest.newBuilder(URI.create("$apiRoot/about?fields=user(emailAddress)"))
+                    .header("Authorization", "Bearer $token")
+                    .timeout(REQUEST_TIMEOUT)
+                    .GET().build()
+            }
+        } catch (_: Exception) {
+            return null
+        }
+        if (response.statusCode() != 200) return null
+        return try {
+            parseJson(response, "user email").obj("user")?.str("emailAddress")
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     override fun serverTimeMillis(): Long {
         val skew = skewMillis
         return if (hasClockSample) System.currentTimeMillis() + skew else System.currentTimeMillis()
