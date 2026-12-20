@@ -6,6 +6,7 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URLDecoder
+import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
@@ -26,15 +27,29 @@ class DriveSignIn(
     private val portRange: IntRange = 49152..65000,
 ) {
 
-    /** Blocks until the browser comes back (or [timeoutMs], or [isCancelled]); returns the tokens. */
-    fun run(timeoutMs: Long = 300_000, isCancelled: () -> Boolean = { false }): DriveTokens {
+    /**
+     * Blocks until the browser comes back (or [timeoutMs], or [isCancelled]); returns the tokens.
+     *
+     * With a non-empty [pickerFileIds], the browser is sent to the Google accounts URL (resolved
+     * through the broker's redirect) with Drive picker parameters appended, so the flow opens the
+     * file picker over the selected files; the rest of the flow is unchanged.
+     */
+    fun run(
+        timeoutMs: Long = 300_000,
+        pickerFileIds: List<String> = emptyList(),
+        isCancelled: () -> Boolean = { false },
+    ): DriveTokens {
         val verifier = DrivePkce.newVerifier()
         val challenge = DrivePkce.challenge(verifier)
         val callback = CompletableFuture<Callback>()
         val server = bindLoopback(callback)
         try {
             server.start()
-            val startUrl = broker.startUrl(server.address.port, challenge)
+            val startUrl = if (pickerFileIds.isEmpty()) {
+                broker.startUrl(server.address.port, challenge)
+            } else {
+                pickerUrl(server.address.port, challenge, pickerFileIds)
+            }
             try {
                 openBrowser(startUrl)
             } catch (e: Exception) {
@@ -45,6 +60,14 @@ class DriveSignIn(
         } finally {
             runCatching { server.stop(0) }
         }
+    }
+
+    /** Google accounts URL with picker parameters; the challenge stays in the loopback handshake. */
+    private fun pickerUrl(port: Int, challenge: String, fileIds: List<String>): String {
+        val googleUrl = broker.googleAuthUrl(port, challenge)
+        val separator = if ('?' in googleUrl) '&' else '?'
+        val ids = URLEncoder.encode(fileIds.joinToString(","), StandardCharsets.UTF_8)
+        return "$googleUrl${separator}trigger_onepick=true&allow_multiple=true&file_ids=$ids"
     }
 
     private fun complete(outcome: Callback, verifier: String): DriveTokens {

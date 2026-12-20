@@ -46,8 +46,43 @@ class DriveBroker(
     private val timeout: Duration = Duration.ofSeconds(20),
 ) {
 
+    // For [googleAuthUrl]: must NOT follow redirects, because we need the Location header itself.
+    private val redirectHttp: HttpClient by lazy {
+        HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build()
+    }
+
     /** URL the player's browser opens to start the Google consent flow. */
     fun startUrl(port: Int, challenge: String): String = "$baseUrl/drive/start?port=$port&challenge=$challenge"
+
+    /**
+     * Resolves the broker's start URL into the Google accounts URL to open, by following the broker's
+     * redirect one hop (302/303/307 with a `Location` header). Used for the Drive picker flow, where
+     * the mod appends picker parameters to the Google URL instead of opening the broker page.
+     */
+    fun googleAuthUrl(port: Int, challenge: String): String {
+        val request = requestBuilder(startUrl(port, challenge)).GET().build()
+        val response = try {
+            redirectHttp.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        } catch (e: IOException) {
+            // ConnectException, HttpTimeoutException and other transport failures.
+            throw DriveAuthException(DriveFailure.BROKER_DOWN, "unreachable", e)
+        } catch (e: IllegalArgumentException) {
+            // UnresolvedAddressException is an IllegalArgumentException.
+            throw DriveAuthException(DriveFailure.BROKER_DOWN, "unreachable", e)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw DriveAuthException(DriveFailure.OTHER, "interrupted", e)
+        }
+        val status = response.statusCode()
+        val location = response.headers().firstValue("Location").map { it.trim() }.filter { it.isNotEmpty() }
+        if (status == 302 || status == 303 || status == 307) {
+            location.orElse(null)?.let { return it }
+        }
+        throw DriveAuthException(DriveFailure.BROKER_DOWN, "http_$status")
+    }
 
     /** Claims the tokens for a finished sign-in handoff. The broker answer must include a refresh token. */
     fun claim(handoff: String, verifier: String): DriveTokens {

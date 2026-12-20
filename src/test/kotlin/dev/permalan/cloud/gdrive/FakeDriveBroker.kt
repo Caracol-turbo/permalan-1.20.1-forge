@@ -12,6 +12,8 @@ data class FakeResponse(
     val status: Int,
     val body: String = "",
     val contentType: String = "application/json",
+    /** Extra response headers, e.g. a redirect's `Location`. */
+    val headers: Map<String, String> = emptyMap(),
 )
 
 /** One request seen by [FakeDriveBroker], with header names lowercased. */
@@ -72,6 +74,9 @@ class FakeDriveBroker : AutoCloseable {
             recorded.add(request)
             val response = handler(request)
             val bytes = response.body.toByteArray(StandardCharsets.UTF_8)
+            for ((key, value) in response.headers) {
+                exchange.responseHeaders.set(key, value)
+            }
             exchange.responseHeaders.set("Content-Type", response.contentType)
             if (bytes.isEmpty()) {
                 exchange.sendResponseHeaders(response.status, -1)
