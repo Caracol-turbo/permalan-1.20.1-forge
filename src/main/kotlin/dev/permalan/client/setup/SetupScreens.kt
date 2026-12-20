@@ -150,15 +150,18 @@ class ConnectedCloudCard(
     private val wrappedWorlds: List<FormattedCharSequence> =
         Minecraft.getInstance().font.wrapLines(worldsLine, (width - 2 * PAD_X).coerceAtLeast(1))
 
+    /** Rows of the scrolling list where a press counts; the rest of the card is scrolled out of view. */
+    var clickBand: IntRange? = null
+
     //? if >=1.21.9 {
     /*override fun onPress(input: net.minecraft.client.input.InputWithModifiers) {
-        onClick()
+        if (pressAllowed(clickBand)) onClick()
     }
 
     override fun renderContents(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
     *///?} else {
     override fun onPress() {
-        onClick()
+        if (pressAllowed(clickBand)) onClick()
     }
 
     override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
@@ -210,8 +213,8 @@ class ProviderScreen(
     private var contentHeight: Int = 0
     private var viewHeight: Int = 0
     private var scrollOffset: Int = 0
-    /** Item tops the list scrolls between, so a card is never left half in view (and hidden). */
-    private var snapOffsets: List<Int> = listOf(0)
+    /** Cards of the scrolling list: drawn by [render] clipped to the list, not by the screen. */
+    private val scrollWidgets = mutableListOf<AbstractButton>()
     private var maxScroll: Int = 0
     private var baseY: Int = 0
     private var sectionHeaders: List<Pair<Int, Component>> = emptyList()
@@ -454,23 +457,29 @@ class ProviderScreen(
 
     private fun layoutScroll(cy: Int, headers: List<Pair<Int, Component>>, widgetItems: List<ScrollItem>) {
         contentHeight = cy
-        // Scroll from item top to item top: the last stop is the first item from which the rest fits.
-        val tops = (listOf(0) + widgetItems.map { it.first }).distinct().sorted()
-        maxScroll = if (contentHeight <= viewHeight) 0
-        else tops.firstOrNull { contentHeight - it <= viewHeight } ?: tops.last()
-        snapOffsets = tops.filter { it <= maxScroll }.ifEmpty { listOf(0) }
+        maxScroll = maxOf(0, contentHeight - viewHeight)
         scrollOffset = scrollOffset.coerceIn(0, maxScroll)
         baseY = scrollTop + if (maxScroll == 0) maxOf(0, (viewHeight - contentHeight) / 2) else -scrollOffset
         sectionHeaders = headers
     }
 
-    /** Adds the scrolling widgets in order, hiding those outside the visible band. */
+    /**
+     * Adds the scrolling widgets for input only; [render] draws them clipped to the list band, so a card
+     * half out of view shows its visible half instead of disappearing.
+     */
     private fun placeScrollItems(widgetItems: List<ScrollItem>) {
+        scrollWidgets.clear()
+        val band = scrollTop until scrollBottom
         for ((offset, itemHeight, build) in widgetItems) {
             val y = baseY + offset
             val widget = build(y)
-            addRenderableWidget(widget)
-            widget.setShown(y >= scrollTop && y + itemHeight <= scrollBottom)
+            addWidget(widget)
+            scrollWidgets += widget
+            widget.visible = y + itemHeight > scrollTop && y < scrollBottom
+            when (widget) {
+                is ProviderCard -> widget.clickBand = band
+                is ConnectedCloudCard -> widget.clickBand = band
+            }
         }
     }
 
@@ -490,11 +499,7 @@ class ProviderScreen(
         if (maxScroll <= 0) return super.mouseScrolled(mouseX, mouseY, scrollY)
     *///?}
         if (scrollY == 0.0) return false
-        val next = if (scrollY < 0) {
-            snapOffsets.firstOrNull { it > scrollOffset } ?: maxScroll
-        } else {
-            snapOffsets.lastOrNull { it < scrollOffset } ?: 0
-        }
+        val next = (scrollOffset - (scrollY * SCROLL_STEP).toInt()).coerceIn(0, maxScroll)
         if (next == scrollOffset) return true
         scrollOffset = next
         rebuildWidgets()
@@ -515,6 +520,8 @@ class ProviderScreen(
                 guiGraphics.drawString(font, text, left + 2, y, 0xFFD966.toInt(), true)
             }
         }
+        val listMouseY = if (mouseY in scrollTop until scrollBottom) mouseY else -1
+        for (w in scrollWidgets) w.render(guiGraphics, mouseX, listMouseY, partialTick)
         guiGraphics.disableScissor()
         if (maxScroll > 0) drawScrollbar(guiGraphics, left)
     }

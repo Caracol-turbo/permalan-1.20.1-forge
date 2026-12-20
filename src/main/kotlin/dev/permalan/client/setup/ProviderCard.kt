@@ -18,6 +18,19 @@ enum class Difficulty(val key: String, val color: Int) {
     HARD("permalan.setup.difficulty.hard", HoplineScreen.ERROR),
 }
 
+/**
+ * False when the mouse is outside [band]: a card partly scrolled out of its list is drawn clipped, and a
+ * press on the hidden part must not open it. Keyboard presses with the mouse elsewhere are rare here.
+ */
+internal fun pressAllowed(band: IntRange?): Boolean {
+    if (band == null) return true
+    val mc = Minecraft.getInstance()
+    val screenH = mc.window.screenHeight
+    if (screenH <= 0) return true
+    val y = mc.mouseHandler.ypos() * mc.window.guiScaledHeight / screenH
+    return y.toInt() in band
+}
+
 class ProviderCard(
     x: Int,
     y: Int,
@@ -88,15 +101,18 @@ class ProviderCard(
     private val wrappedPros: List<FormattedCharSequence> = Minecraft.getInstance().font.wrapLines(pros, maxTextWidth)
     private val wrappedCons: List<FormattedCharSequence> = Minecraft.getInstance().font.wrapLines(cons, maxTextWidth)
 
+    /** Rows of the scrolling list where a press counts; the rest of the card is scrolled out of view. */
+    var clickBand: IntRange? = null
+
     //? if >=1.21.9 {
     /*override fun onPress(input: net.minecraft.client.input.InputWithModifiers) {
-        onClick()
+        if (pressAllowed(clickBand)) onClick()
     }
 
     override fun renderContents(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
     *///?} else {
     override fun onPress() {
-        onClick()
+        if (pressAllowed(clickBand)) onClick()
     }
 
     override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
