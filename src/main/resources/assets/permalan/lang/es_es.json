@@ -633,7 +633,7 @@
   "permalan.stop.removed_toast": "%s se quitó de tu lista.",
   "permalan.worlds.button": "Mundos permanentes…",
   "permalan.worlds.title": "Mundos permanentes de este PC",
-  "permalan.worlds.empty": "No hay mundos permanentes en este PC.",
+  "permalan.worlds.empty": "No hay mundos permanentes en este PC. Los mundos a los que te uniste con una invitación están en tu lista de servidores: quítalos desde allí.",
   "permalan.worlds.yours": "Tuyo",
   "permalan.worlds.joined": "Unido con invitación",
   "permalan.clouds.title": "Nubes de este mundo",

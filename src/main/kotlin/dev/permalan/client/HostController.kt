@@ -72,6 +72,7 @@ data class StatusSnapshot(
 
 object HostController {
     private const val LEASE_LOST_KICK_DELAY_MILLIS = 3_000L
+    private const val CLOSING_PUBLISH_WAIT_MILLIS = 3_000L
     private const val KOFI_URL = "https://ko-fi.com/lxgnzlz05"
     private val lock = Any()
     private val ignoringOwnSave = ThreadLocal.withInitial { false }
@@ -495,6 +496,18 @@ object HostController {
         val hasGuests = playerList.players.any { !isOwner(server, it) }
         if (hasGuests) {
             playerList.broadcastSystemMessage(Component.translatable("permalan.handoff.host_leaving"), false)
+            // B46: publish "closing" before the players are kicked, so their first lease read already
+            // says the host is saving. Bounded wait: the server is stopping anyway.
+            val session = synchronized(lock) { currentSession }
+            if (session != null) {
+                val t = Thread({ session.publishClosing() }, "PermaLAN-Closing").apply { isDaemon = true }
+                t.start()
+                try {
+                    t.join(CLOSING_PUBLISH_WAIT_MILLIS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+            }
         }
     }
 

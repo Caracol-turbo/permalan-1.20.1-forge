@@ -246,6 +246,25 @@ class DriveBackendTest {
     }
 
     @Test
+    fun uploadLeavesASingleCopyWhenDuplicatesExist() {
+        val b = backend()
+        val file = tempDir.resolve("1-0.pack")
+        Files.write(file, "first".toByteArray())
+        b.upload("w/packs/1-0.pack", file) {}
+        // An interrupted earlier create left two more copies with the same name (B48).
+        server.insertOlderFile("packs", "1-0.pack", "partial".toByteArray())
+        server.insertOlderFile("packs", "1-0.pack", "p".toByteArray())
+        assertEquals(3, server.fileCountNamed("1-0.pack"))
+
+        Files.write(file, "complete-pack".toByteArray())
+        b.upload("w/packs/1-0.pack", file) {}
+
+        assertEquals(1, server.fileCountNamed("1-0.pack"))
+        assertContentEquals("complete-pack".toByteArray(), b.readSmall("w/packs/1-0.pack")!!.bytes)
+        assertEquals(listOf("complete-pack".length.toLong()), b.list("w/packs").map { it.size })
+    }
+
+    @Test
     fun aRealConcurrentChangeIsStillAConflict() {
         server.bumpVersionAfterWrite = true
         val b = backend()

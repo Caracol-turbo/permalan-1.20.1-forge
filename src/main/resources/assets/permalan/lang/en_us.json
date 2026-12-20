@@ -633,7 +633,7 @@
   "permalan.stop.removed_toast": "%s was removed from your list.",
   "permalan.worlds.button": "Permanent worlds…",
   "permalan.worlds.title": "Permanent worlds on this PC",
-  "permalan.worlds.empty": "No permanent worlds on this PC.",
+  "permalan.worlds.empty": "No permanent worlds on this PC. Worlds you joined with an invite are in your server list: remove them there.",
   "permalan.worlds.yours": "Yours",
   "permalan.worlds.joined": "Joined with an invite",
   "permalan.clouds.title": "Clouds of this world",

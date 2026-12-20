@@ -782,6 +782,18 @@ class HostSession(
     }
 
     /**
+     * Marks the lease as closing (B46) before the server kicks its players, so guests see "the host
+     * is saving" from their first look instead of retrying P2P against a server that is going away.
+     * Blocking (one lease write); false when the lease is no longer held or the write failed.
+     */
+    fun publishClosing(): Boolean = try {
+        active && lease.setStartPhase(LeaseManager.PHASE_CLOSING, 0)
+    } catch (e: Exception) {
+        PermaLan.LOG.debug("Could not publish the closing phase for {}: {}", cloudId, e.javaClass.simpleName)
+        false
+    }
+
+    /**
      * Final sync on exit: retries transient errors (up to two more attempts, after 3 s and 8 s),
      * publishes each attempt and any retry wait so the exit screen can explain it, tells
      * [ExitSync] when each attempt starts and when a retry is pending (which keeps its timeout
@@ -884,11 +896,14 @@ class HostSession(
      */
     private fun verifyUploadedPacks(packs: List<Path>, packSizes: List<Long>) {
         if (packs.isEmpty()) return
-        val remoteByName = backend.list("$root/packs").associateBy { it.path.substringAfterLast('/') }
+        // Backends that allow duplicate names (Drive) may list a pack more than once: any copy with
+        // the right size counts (B48).
+        val remoteByName = backend.list("$root/packs").groupBy { it.path.substringAfterLast('/') }
         val bad = ArrayList<Int>()
         for (i in packs.indices) {
-            val remote = remoteByName[packs[i].fileName.toString()]
-            if (remote == null || remote.size != packSizes[i]) bad.add(i)
+            val copies = remoteByName[packs[i].fileName.toString()].orEmpty()
+            // More than one copy: upload again, which leaves a single good copy on Drive.
+            if (copies.size > 1 || copies.none { it.size == packSizes[i] }) bad.add(i)
         }
         if (bad.isEmpty()) return
         for (i in bad) {
@@ -900,11 +915,11 @@ class HostSession(
                 throw IOException("Pack upload incomplete: ${pack.fileName}", e)
             }
         }
-        val afterByName = backend.list("$root/packs").associateBy { it.path.substringAfterLast('/') }
+        val afterByName = backend.list("$root/packs").groupBy { it.path.substringAfterLast('/') }
         for (i in bad) {
             val pack = packs[i]
-            val remote = afterByName[pack.fileName.toString()]
-            if (remote == null || remote.size != packSizes[i]) {
+            val copies = afterByName[pack.fileName.toString()].orEmpty()
+            if (copies.none { it.size == packSizes[i] }) {
                 throw IOException("Pack upload incomplete: ${pack.fileName}")
             }
         }

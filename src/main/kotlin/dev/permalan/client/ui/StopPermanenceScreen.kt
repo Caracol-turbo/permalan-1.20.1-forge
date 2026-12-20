@@ -261,7 +261,8 @@ class StopPermanenceScreen(
         // The bullets live above the controls; they scroll when the window is too short for all of them.
         val viewTop = BODY_Y
         val viewBottom = toggleY - 6
-        val viewH = (viewBottom - viewTop).coerceAtLeast(LINE_STEP)
+        // Whole lines only, so no bullet is shown cut in half when the list scrolls.
+        val viewH = ((viewBottom - viewTop) / LINE_STEP * LINE_STEP).coerceAtLeast(LINE_STEP)
         warnTypeLabelY = typeLabelY
         warnViewTop = viewTop
         warnViewBottom = viewTop + viewH

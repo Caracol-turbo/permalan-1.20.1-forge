@@ -411,6 +411,23 @@ class DriveBackend(
             resumableUpload(existing, dirId, name, file, total, progress)
         }
         fileIds[normPath] = uploaded.id
+        removeDuplicates(parts, name, uploaded.id)
+    }
+
+    /**
+     * Drive allows several files with one name; an interrupted or repeated create (its name query is
+     * eventually consistent) can leave extra copies, and then reads and size checks may each pick a
+     * different one: "Pack upload incomplete" forever (B48). After an upload, keep only [keepId].
+     */
+    private fun removeDuplicates(parts: List<String>, name: String, keepId: String) {
+        try {
+            val dirId = folderId(parts.dropLast(1), create = false) ?: return
+            for (entry in listByName(dirId, name)) {
+                if (entry.id != keepId) deleteFile(entry.id)
+            }
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Drive: could not remove duplicate copies of {}: {}", name, e.javaClass.simpleName)
+        }
     }
 
     private fun resumableUpload(

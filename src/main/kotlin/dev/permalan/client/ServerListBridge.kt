@@ -254,8 +254,16 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
 
     /** Permanent worlds are listed in Multiplayer instead of Singleplayer. */
     override fun onServerListOpened(list: ServerList) {
+        openList = java.lang.ref.WeakReference(list)
         ensurePermanentEntries(list)
     }
+
+    /**
+     * The Multiplayer screen's own list, kept in memory while that screen lives: an entry removed
+     * only from a freshly loaded copy would still show there and be written back on its next save.
+     */
+    @Volatile
+    private var openList: java.lang.ref.WeakReference<ServerList>? = null
 
     /** Adds the server entry for a world that has just become permanent (outside the Multiplayer screen). */
     @JvmStatic
@@ -269,7 +277,19 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
     /** Removes this PC's server-list entries of [cloudId] (B49). Returns how many were removed; saves if any. */
     @JvmStatic
     fun removePermanentEntries(mc: Minecraft, cloudId: String): Int = try {
-        val list = ServerList(mc).also { it.load() }
+        val removed = removeFrom(ServerList(mc).also { it.load() }, cloudId)
+        // Also from the Multiplayer screen's in-memory list (B49), on the client thread.
+        openList?.get()?.let { open -> mc.execute { runCatching { removeFrom(open, cloudId) } } }
+        runCatching { PermaLanClient.store.setHiddenFromServerList(cloudId, false) }
+            .onFailure { PermaLan.LOG.warn("Could not forget the removed server entry: {}", it.message) }
+        removed
+    } catch (e: Exception) {
+        PermaLan.LOG.warn("Could not remove a world from the server list: {}", e.message)
+        0
+    }
+
+    /** Removes [cloudId]'s PermaLAN entries from [list] and saves it if any. */
+    private fun removeFrom(list: ServerList, cloudId: String): Int {
         val toRemove = ArrayList<ServerData>()
         for (i in 0 until list.size()) {
             val data = list.get(i)
@@ -277,11 +297,6 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
         }
         for (data in toRemove) list.remove(data)
         if (toRemove.isNotEmpty()) list.save()
-        runCatching { PermaLanClient.store.setHiddenFromServerList(cloudId, false) }
-            .onFailure { PermaLan.LOG.warn("Could not forget the removed server entry: {}", it.message) }
-        toRemove.size
-    } catch (e: Exception) {
-        PermaLan.LOG.warn("Could not remove a world from the server list: {}", e.message)
-        0
+        return toRemove.size
     }
 }

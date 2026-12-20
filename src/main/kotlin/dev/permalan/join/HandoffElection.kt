@@ -350,13 +350,18 @@ object HandoffElection {
         s.ownWritten = false
         cleanupExpiredEntries(s.backend, s.cloudId, nowServerMs)
         val ok = s.onBecomeHost(head)
-        return if (ok) {
-            HandoffOutcome.HandedOff
-        } else if (s.isCancelled()) {
-            HandoffOutcome.Cancelled
-        } else {
-            HandoffOutcome.Failed("Failed to host world")
+        if (ok) return HandoffOutcome.HandedOff
+        if (s.isCancelled()) return HandoffOutcome.Cancelled
+        // Someone else (for example a player joining from the server list) may have claimed the
+        // world first: join them instead of ending on an error (B46).
+        val after = try { s.leaseManager.status() } catch (e: Exception) { null }
+        val other = (after as? LeaseStatus.Alive)?.lease?.holder
+        if (other != null && other.id != s.self.id) {
+            PermaLan.LOG.info("Handoff: {} took the host role first; joining them instead", other.name)
+            awaitChosenHost(s, HandoffEntry(other.id, other.name, 0L, 0L))?.let { return it }
         }
+        PermaLan.LOG.warn("Handoff: could not host the world and no other host appeared")
+        return HandoffOutcome.Failed("Failed to host world")
     }
 
     /** Step 5. Returns an outcome to end [run] with, or null when the chosen host never showed up. */

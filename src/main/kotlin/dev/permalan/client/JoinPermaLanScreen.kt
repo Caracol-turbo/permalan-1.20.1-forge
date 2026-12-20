@@ -795,6 +795,8 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                 setStep(JoinStep.MODS, STEP_DONE)
                 setStep(JoinStep.OPEN, STEP_ACTIVE)
                 PermaLanClient.allowOpenOnce(localLevel)
+                // Open it to LAN once loaded: that starts the host session and the first upload (B48).
+                PermaLanClient.requestAutoPublish(localLevel)
                 mc.openLocalWorld(localLevel, parent) { mc.show(parent) }
             }
             return false
