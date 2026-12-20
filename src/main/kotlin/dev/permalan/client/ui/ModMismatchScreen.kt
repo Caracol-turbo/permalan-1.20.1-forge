@@ -1,5 +1,7 @@
 package dev.permalan.client.ui
 
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
 import dev.permalan.mods.ModVerdict
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -17,7 +19,7 @@ class ModMismatchScreen(
     private val onContinue: () -> Unit,
     private val onCancel: () -> Unit,
     private val onRemove: (() -> Unit)? = null,
-) : PermaLanScreen(titleFor(verdict)) {
+) : HoplineScreen(titleFor(verdict)) {
 
     override fun init() {
         val buttonY = height - 30
@@ -93,12 +95,12 @@ class ModMismatchScreen(
     }
 
     private companion object {
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val TITLE_Y = 20
         private const val LINES_Y = 50
         private const val LINE_HEIGHT = 11
-        private const val BLOCK_COLOR = UiStyle.BLOCK
-        private const val NORMAL_COLOR = UiStyle.TEXT
+        private const val BLOCK_COLOR = HoplineUi.BLOCK
+        private const val NORMAL_COLOR = HoplineScreen.TEXT
 
         private fun titleFor(verdict: ModVerdict): Component = when (verdict) {
             is ModVerdict.Warn -> verdict.title

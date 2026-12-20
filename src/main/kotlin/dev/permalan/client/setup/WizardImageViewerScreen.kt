@@ -1,6 +1,6 @@
 package dev.permalan.client.setup
 
-import dev.permalan.client.ui.UiStyle
+import dev.hopline.client.ui.HoplineUi
 import dev.hopline.compat.show
 import dev.hopline.compat.blitTexture
 import net.minecraft.client.Minecraft
@@ -22,11 +22,11 @@ class WizardImageViewerScreen(
 
     companion object {
         private const val MARGIN = 30
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val ARROW_SIZE = 20
         private const val BACK_WIDTH = 100
-        private const val IMAGE_BORDER_COLOR = UiStyle.GRAY
-        private const val CAPTION_COLOR = UiStyle.CAPTION
+        private const val IMAGE_BORDER_COLOR = HoplineUi.GRAY
+        private const val CAPTION_COLOR = HoplineUi.CAPTION
     }
 
     private var imageIndex: Int = if (images.isEmpty()) 0 else index.coerceIn(0, images.lastIndex)

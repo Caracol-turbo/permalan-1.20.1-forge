@@ -8,6 +8,14 @@ dev.hopline.client.HoplineClient
 dev.hopline.client.HoplineClient.lastDisconnectReasonKey
 dev.hopline.client.HoplineClient.openNextTick
 dev.hopline.client.InviteFields
+dev.hopline.client.ui.HoplineScreen
+dev.hopline.client.ui.HoplineConfirmScreen
+dev.hopline.client.ui.HoplineUi
+dev.hopline.client.ui.ellipsize
+dev.hopline.client.ui.wrapLines
+dev.hopline.client.ui.CachedLabel
+dev.hopline.client.ui.RowList
+dev.hopline.client.ui.InfoColumns
 dev.hopline.compat.WireCompat
 dev.hopline.compat.mcVersionName
 dev.hopline.compat.mcProtocolVersion

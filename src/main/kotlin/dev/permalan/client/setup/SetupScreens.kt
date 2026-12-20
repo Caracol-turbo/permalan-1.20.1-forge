@@ -1,7 +1,7 @@
 package dev.permalan.client.setup
 
-import dev.permalan.client.ui.UiStyle
-import dev.permalan.client.ui.wrapLines
+import dev.hopline.client.ui.HoplineUi
+import dev.hopline.client.ui.wrapLines
 import dev.hopline.compat.setShown
 import dev.hopline.compat.openLink
 import dev.hopline.compat.chatMessage
@@ -473,10 +473,10 @@ class ProviderScreen(
         guiGraphics.fill(trackX, thumbY, trackX + 4, thumbY + thumbHeight, 0xFFC0C0C0.toInt())
         val arrowX = minOf(trackX - 1, width - 8)
         if (scrollOffset < maxScroll) {
-            guiGraphics.drawString(font, "▼", arrowX, scrollBottom - font.lineHeight, UiStyle.CAPTION, true)
+            guiGraphics.drawString(font, "▼", arrowX, scrollBottom - font.lineHeight, HoplineUi.CAPTION, true)
         }
         if (scrollOffset > 0) {
-            guiGraphics.drawString(font, "▲", arrowX, scrollTop, UiStyle.CAPTION, true)
+            guiGraphics.drawString(font, "▲", arrowX, scrollTop, HoplineUi.CAPTION, true)
         }
     }
 

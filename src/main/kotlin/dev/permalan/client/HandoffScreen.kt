@@ -1,8 +1,9 @@
 package dev.permalan.client
 
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
 import dev.hopline.compat.currentScreen
-import dev.permalan.client.ui.UiStyle
-import dev.permalan.client.ui.CachedLabel
+import dev.hopline.client.ui.CachedLabel
 import dev.hopline.compat.show
 import dev.hopline.compat.colored
 import dev.hopline.compat.drawCentered
@@ -28,7 +29,7 @@ class HandoffScreen(
     private val activeJoin: ActiveJoin.Session,
     /** The host closed its server ("Server closed"): not a drop, so no host-online check and no rejoin. */
     private val hostClosedServer: Boolean = false,
-) : dev.permalan.client.ui.PermaLanScreen(Component.translatable("permalan.handoff.title")) {
+) : HoplineScreen(Component.translatable("permalan.handoff.title")) {
 
     private enum class Phase { PROMPT, RUNNING, FAILED }
 
@@ -318,9 +319,9 @@ class HandoffScreen(
     companion object {
         private const val MAX_TEXT_WIDTH = 310
         private const val BUTTON_WIDTH = 130
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val BUTTON_GAP = 10
-        private const val COLOR_NORMAL = UiStyle.TEXT
-        private const val COLOR_ERROR = UiStyle.ERROR
+        private const val COLOR_NORMAL = HoplineScreen.TEXT
+        private const val COLOR_ERROR = HoplineScreen.ERROR
     }
 }

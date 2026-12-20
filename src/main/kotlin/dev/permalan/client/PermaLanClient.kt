@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.hopline.client.ui.HoplineConfirmScreen
 import dev.hopline.compat.publishLan
 import dev.hopline.compat.chatMessage
 import dev.hopline.compat.currentScreen
@@ -84,7 +85,7 @@ object PermaLanClient {
             }
             if (forHoplineInvite) return@execute
             if (id in declined) return@execute
-            mc.show(dev.permalan.client.ui.PermaLanConfirmScreen(
+            mc.show(HoplineConfirmScreen(
                 { accepted: Boolean ->
                     if (accepted) {
                         if (store.binding(id) != null) {

@@ -1,5 +1,10 @@
 package dev.permalan.client.ui
 
+import dev.hopline.client.ui.HoplineConfirmScreen
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
+import dev.hopline.client.ui.RowList
+import dev.hopline.client.ui.ellipsize
 import dev.hopline.compat.openFolder
 import dev.hopline.compat.show
 import dev.hopline.compat.scrollY
@@ -30,7 +35,7 @@ class BackupsScreen(
     private val parent: Screen?,
     private val store: BackupStore,
     private val savesDir: Path,
-) : PermaLanScreen(Component.translatable("permalan.backups.title")) {
+) : HoplineScreen(Component.translatable("permalan.backups.title")) {
 
     private var entries: List<BackupEntry> = emptyList()
     private var selectedName: String? = null
@@ -120,7 +125,7 @@ class BackupsScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 8, UiStyle.TEXT)
+        guiGraphics.drawCenteredString(font, title, centerX, 8, HoplineScreen.TEXT)
 
         val status = statusMessage
         if (status != null) {
@@ -310,7 +315,7 @@ class BackupsScreen(
         if (busy) return
         val mc = Minecraft.getInstance()
         mc.show(
-            PermaLanConfirmScreen(
+            HoplineConfirmScreen(
                 { confirmed ->
                     if (confirmed) {
                         try {
@@ -459,12 +464,12 @@ class BackupsScreen(
             val x = left + 4
             if (item.name == selectedName) {
                 // ContainerObjectSelectionList draws no selection: outline the selected row.
-                guiGraphics.fill(left - 2, top - 2, left + width + 2, top + height + 2, UiStyle.GRAY)
+                guiGraphics.fill(left - 2, top - 2, left + width + 2, top + height + 2, HoplineUi.GRAY)
                 guiGraphics.fill(left - 1, top - 1, left + width + 1, top + height + 1, 0xFF000000.toInt())
             }
 
             val text = rowText(maxWidth)
-            guiGraphics.drawString(font, text.name, x, top + 2, UiStyle.TEXT, false)
+            guiGraphics.drawString(font, text.name, x, top + 2, HoplineScreen.TEXT, false)
             guiGraphics.drawString(font, text.line2, x, top + 12, COLOR_LINE2, false)
             text.line3?.let { (line, color) ->
                 guiGraphics.drawString(font, line, x, top + 22, color, false)
@@ -492,18 +497,18 @@ class BackupsScreen(
     private companion object {
         private const val MAX_ROW_WIDTH = 368
         private const val MAX_BUTTON_WIDTH = 120
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val GAP = 4
         private const val ROW_HEIGHT = 36
         private const val LIST_TOP = 40
         private const val SUBTITLE_Y = 22
-        private const val COLOR_INFO = UiStyle.TEXT
-        private const val COLOR_OK = UiStyle.SUCCESS
-        private const val COLOR_KEPT = UiStyle.SUCCESS
-        private const val COLOR_EXPIRES = UiStyle.ORANGE
-        private const val COLOR_ERROR = UiStyle.ERROR
-        private const val COLOR_LINE2 = UiStyle.MUTED
-        private const val COLOR_SUBTITLE = UiStyle.MUTED
+        private const val COLOR_INFO = HoplineScreen.TEXT
+        private const val COLOR_OK = HoplineUi.SUCCESS
+        private const val COLOR_KEPT = HoplineUi.SUCCESS
+        private const val COLOR_EXPIRES = HoplineUi.ORANGE
+        private const val COLOR_ERROR = HoplineScreen.ERROR
+        private const val COLOR_LINE2 = HoplineScreen.MUTED
+        private const val COLOR_SUBTITLE = HoplineScreen.MUTED
         private val RETENTION_OPTIONS = intArrayOf(7, 15, 30, 60, 90, 0)
         private val DATE_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault())

@@ -1,5 +1,7 @@
 package dev.permalan.client.ui
 
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
 import dev.permalan.client.PermaLanClient
 import dev.permalan.client.setup.GoogleSetupScreen
 import dev.hopline.compat.colored
@@ -22,7 +24,7 @@ class DriveMigrateScreen(
     private val parent: Screen?,
     private val levelId: String,
     private val cloudId: String?,
-) : PermaLanScreen(Component.translatable("permalan.drive.migrate.title")) {
+) : HoplineScreen(Component.translatable("permalan.drive.migrate.title")) {
 
     private var done: Boolean = false
     private var stepLabels: List<MultiLineLabel> = emptyList()
@@ -38,7 +40,7 @@ class DriveMigrateScreen(
             stepLabels = emptyList()
             doneLabel = MultiLineLabel.create(
                 font,
-                colored(Component.translatable("permalan.drive.migrate.done"), UiStyle.SUCCESS),
+                colored(Component.translatable("permalan.drive.migrate.done"), HoplineUi.SUCCESS),
                 bodyWidth,
             )
         } else {
@@ -107,7 +109,7 @@ class DriveMigrateScreen(
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
         val lineHeight = font.lineHeight + 2
-        guiGraphics.drawCenteredString(font, title, centerX, titleY, UiStyle.TEXT)
+        guiGraphics.drawCenteredString(font, title, centerX, titleY, HoplineScreen.TEXT)
         if (done) {
             doneLabel.drawCentered(guiGraphics, centerX, bodyY, lineHeight)
         } else {
@@ -125,7 +127,7 @@ class DriveMigrateScreen(
     }
 
     private companion object {
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val BUTTON_WIDTH = 220
         private const val BUTTON_GAP = 4
         private const val STEP_GAP = 6

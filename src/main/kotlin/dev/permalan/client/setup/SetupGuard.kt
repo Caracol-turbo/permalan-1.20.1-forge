@@ -1,5 +1,6 @@
 package dev.permalan.client.setup
 
+import dev.hopline.client.ui.HoplineScreen
 import dev.hopline.compat.currentScreen
 import dev.permalan.PermaLan
 import net.minecraft.client.Minecraft
@@ -11,7 +12,7 @@ import net.minecraft.network.chat.Component
  * host player could die behind the wizard; while any wizard screen is shown the player is made
  * invulnerable, and the previous state is restored once the wizard is left.
  */
-abstract class WizardScreen(title: Component) : dev.permalan.client.ui.PermaLanScreen(title) {
+abstract class WizardScreen(title: Component) : HoplineScreen(title) {
     override fun added() {
         super.added()
         SetupGuard.engage()

@@ -1,9 +1,9 @@
 package dev.permalan.client
 
+import dev.hopline.client.ui.HoplineUi
 import dev.hopline.compat.colored
 import dev.hopline.compat.drawCentered
 import dev.hopline.compat.show
-import dev.permalan.client.ui.UiStyle
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.MultiLineLabel
@@ -94,7 +94,7 @@ class CloudSaveScreen(
         }
         if (retryText != null) {
             val wrapWidth = (width - 40).coerceAtLeast(80)
-            val label = MultiLineLabel.create(font, colored(retryText, UiStyle.WARN), wrapWidth)
+            val label = MultiLineLabel.create(font, colored(retryText, HoplineUi.WARN), wrapWidth)
             label.drawCentered(guiGraphics, centerX, infoY, lineHeight)
             infoY += label.lineCount * lineHeight
         }

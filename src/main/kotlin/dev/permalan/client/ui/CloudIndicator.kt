@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.hopline.client.ui.HoplineScreen
 import dev.hopline.compat.TOAST_PERIODIC
 import dev.hopline.compat.currentScreen
 import dev.hopline.compat.hudHidden
@@ -219,7 +220,7 @@ object CloudIndicator {
         lines.add("players (${status.players.size}): $playersText" to 0xFFDDDDDD.toInt())
         status.lastError?.let { err ->
             val clipped = if (err.length > 48) err.take(47) + "…" else err
-            lines.add("err: $clipped" to UiStyle.ERROR)
+            lines.add("err: $clipped" to HoplineScreen.ERROR)
         }
         return lines
     }

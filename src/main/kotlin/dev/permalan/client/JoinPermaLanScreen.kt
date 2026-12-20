@@ -1,7 +1,8 @@
 package dev.permalan.client
 
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
 import dev.hopline.compat.openLocalWorld
-import dev.permalan.client.ui.UiStyle
 import dev.permalan.client.ui.DriveBrokerDownScreen
 import dev.hopline.compat.setShown
 import dev.hopline.compat.show
@@ -968,7 +969,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         private const val PROGRESS_WIDTH = 300
         private const val PANEL_PADDING = 10
         private const val PANEL_FILL = 0xD0101418.toInt()
-        private const val PANEL_BORDER = UiStyle.PANEL_BORDER
+        private const val PANEL_BORDER = HoplineUi.PANEL_BORDER
         private const val BAR_HEIGHT = 5
         private const val INFO_GAP = 6
         private const val DOT_PERIOD_MS = 400L
@@ -976,13 +977,13 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         private const val STEP_ACTIVE = 1
         private const val STEP_DONE = 2
         private const val STEP_FAILED = 3
-        private const val COLOR_STEP_DONE = UiStyle.GOOD
-        private const val COLOR_STEP_ACTIVE = UiStyle.AMBER
-        private const val COLOR_STEP_FAILED = UiStyle.ERROR
-        private const val COLOR_STEP_PENDING = UiStyle.GRAY
-        private const val COLOR_INFO_LABEL = UiStyle.MUTED
+        private const val COLOR_STEP_DONE = HoplineScreen.GOOD
+        private const val COLOR_STEP_ACTIVE = HoplineScreen.AMBER
+        private const val COLOR_STEP_FAILED = HoplineScreen.ERROR
+        private const val COLOR_STEP_PENDING = HoplineUi.GRAY
+        private const val COLOR_INFO_LABEL = HoplineScreen.MUTED
         private const val COLOR_BAR_BG = 0xFF333333.toInt()
-        private const val COLOR_BAR_FILL = UiStyle.GOOD
+        private const val COLOR_BAR_FILL = HoplineScreen.GOOD
         private val HOSTLESS_STEPS = listOf(JoinStep.CLOUD, JoinStep.MODS, JoinStep.CONNECT)
         private const val WIDGET_HEIGHT = 20
         private const val MAX_KNOWN_WORLDS = 5
@@ -997,9 +998,9 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         private const val UNREACHABLE_WAIT_RETRY_INTERVAL_MS = 30_000L
         private const val UNREACHABLE_WAIT_TIMEOUT_MS = 180_000L
         private const val SLEEP_STEP_MS = 500L
-        private const val COLOR_NORMAL = UiStyle.TEXT
-        private const val COLOR_SUCCESS = UiStyle.SUCCESS
-        private const val COLOR_ERROR = UiStyle.ERROR
+        private const val COLOR_NORMAL = HoplineScreen.TEXT
+        private const val COLOR_SUCCESS = HoplineUi.SUCCESS
+        private const val COLOR_ERROR = HoplineScreen.ERROR
         private const val KEY_ENTER = 257
         private const val KEY_KP_ENTER = 335
 

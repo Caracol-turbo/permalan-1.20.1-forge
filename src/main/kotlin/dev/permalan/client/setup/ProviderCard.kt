@@ -1,8 +1,9 @@
 package dev.permalan.client.setup
 
-import dev.permalan.client.ui.UiStyle
-import dev.permalan.client.ui.ellipsize
-import dev.permalan.client.ui.wrapLines
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
+import dev.hopline.client.ui.ellipsize
+import dev.hopline.client.ui.wrapLines
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
@@ -12,9 +13,9 @@ import net.minecraft.network.chat.Component
 import net.minecraft.util.FormattedCharSequence
 
 enum class Difficulty(val key: String, val color: Int) {
-    EASY("permalan.setup.difficulty.easy", UiStyle.SUCCESS),
+    EASY("permalan.setup.difficulty.easy", HoplineUi.SUCCESS),
     MEDIUM("permalan.setup.difficulty.medium", 0xFFFFDD55.toInt()),
-    HARD("permalan.setup.difficulty.hard", UiStyle.ERROR),
+    HARD("permalan.setup.difficulty.hard", HoplineScreen.ERROR),
 }
 
 class ProviderCard(
@@ -117,17 +118,17 @@ class ProviderCard(
         val outlineColor = if (!active) {
             0xFF303030.toInt()
         } else if (isHovered() || isFocused()) {
-            UiStyle.TEXT
+            HoplineScreen.TEXT
         } else {
             0xFF505860.toInt()
         }
         g.renderOutline(x, y, width, height, outlineColor)
 
         val font = Minecraft.getInstance().font
-        val titleColor = if (active) UiStyle.TEXT else UiStyle.GRAY
+        val titleColor = if (active) HoplineScreen.TEXT else HoplineUi.GRAY
         val diffComp = Component.translatable(difficulty.key)
         val timeWithSep = timeWithSep(timeText)
-        val timeColor = if (active) UiStyle.MUTED else 0xFF707070.toInt()
+        val timeColor = if (active) HoplineScreen.MUTED else 0xFF707070.toInt()
         val diffWidth = font.width(diffComp)
         val timeWidth = font.width(timeWithSep)
 

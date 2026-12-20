@@ -1,5 +1,7 @@
 package dev.permalan.client.ui
 
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
 import dev.hopline.compat.show
 import dev.hopline.compat.drawCentered
 import net.minecraft.client.Minecraft
@@ -17,7 +19,7 @@ import net.minecraft.network.chat.Component
 class LeaseLostScreen(
     private val worldName: String?,
     private val cloudId: String?,
-) : PermaLanScreen(Component.translatable("permalan.lease_lost.title")) {
+) : HoplineScreen(Component.translatable("permalan.lease_lost.title")) {
 
     private var bodyLabel: MultiLineLabel? = null
 
@@ -39,11 +41,11 @@ class LeaseLostScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, height / 2 - 40, UiStyle.TEXT)
+        guiGraphics.drawCenteredString(font, title, centerX, height / 2 - 40, HoplineScreen.TEXT)
         bodyLabel?.drawCentered(guiGraphics, centerX, height / 2 - 16, 9)
     }
 
     private companion object {
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
     }
 }

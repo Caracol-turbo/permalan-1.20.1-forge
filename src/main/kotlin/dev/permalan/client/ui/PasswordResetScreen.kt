@@ -1,5 +1,11 @@
 package dev.permalan.client.ui
 
+import dev.hopline.client.ui.CachedLabel
+import dev.hopline.client.ui.HoplineConfirmScreen
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
+import dev.hopline.client.ui.RowList
+import dev.hopline.client.ui.ellipsize
 import dev.hopline.compat.show
 import dev.hopline.compat.scrollY
 import dev.hopline.compat.colored
@@ -18,7 +24,7 @@ import net.minecraft.network.chat.Component
 
 class PasswordResetScreen(
     private val parent: Screen?,
-) : PermaLanScreen(Component.translatable("permalan.passwords_reset.title")) {
+) : HoplineScreen(Component.translatable("permalan.passwords_reset.title")) {
 
     private var statusMessage: Component? = null
     private var statusColor: Int = COLOR_INFO
@@ -58,7 +64,7 @@ class PasswordResetScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 8, UiStyle.TEXT)
+        guiGraphics.drawCenteredString(font, title, centerX, 8, HoplineScreen.TEXT)
 
         val centerListY = (listTop + listBottom - font.lineHeight) / 2
         if (HoplineIdentity.activeRegistry() == null) {
@@ -105,7 +111,7 @@ class PasswordResetScreen(
     private fun confirmReset(playerName: String) {
         val mc = Minecraft.getInstance()
         mc.show(
-            PermaLanConfirmScreen(
+            HoplineConfirmScreen(
                 { confirmed ->
                     if (confirmed) {
                         resetPassword(playerName)
@@ -189,7 +195,7 @@ class PasswordResetScreen(
             val textY = top + (height - font.lineHeight) / 2
             val maxNameW = width - RESET_BTN_WIDTH - 12
             val clipped = font.ellipsize(playerName, maxNameW)
-            guiGraphics.drawString(font, clipped, left + 4, textY, UiStyle.TEXT, false)
+            guiGraphics.drawString(font, clipped, left + 4, textY, HoplineScreen.TEXT, false)
 
             resetBtn.x = left + width - RESET_BTN_WIDTH - 2
             resetBtn.y = top + (height - ITEM_BTN_HEIGHT) / 2
@@ -204,10 +210,10 @@ class PasswordResetScreen(
     private companion object {
         private const val COLUMN_WIDTH = 300
         private const val RESET_BTN_WIDTH = 84
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val ITEM_BTN_HEIGHT = 18
         private const val ITEM_HEIGHT = 22
-        private const val COLOR_INFO = UiStyle.TEXT
-        private const val COLOR_WARN = UiStyle.WARN
+        private const val COLOR_INFO = HoplineScreen.TEXT
+        private const val COLOR_WARN = HoplineUi.WARN
     }
 }

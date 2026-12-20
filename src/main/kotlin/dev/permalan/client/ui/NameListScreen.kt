@@ -1,5 +1,9 @@
 package dev.permalan.client.ui
 
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
+import dev.hopline.client.ui.RowList
+import dev.hopline.client.ui.ellipsize
 import dev.hopline.compat.currentScreen
 import dev.hopline.compat.show
 import dev.hopline.compat.scrollY
@@ -30,7 +34,7 @@ class NameListScreen(
     private val kind: ListKind = ListKind.WHITELIST,
     private val initialNames: List<String>? = null,
     private val onDone: ((List<String>) -> Unit)? = null,
-) : PermaLanScreen(
+) : HoplineScreen(
     Component.translatable(
         when (kind) {
             ListKind.WHITELIST -> "permalan.settings.whitelist.title"
@@ -194,7 +198,7 @@ class NameListScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 8, UiStyle.TEXT)
+        guiGraphics.drawCenteredString(font, title, centerX, 8, HoplineScreen.TEXT)
 
         if (!editable) {
             guiGraphics.drawCenteredString(
@@ -493,7 +497,7 @@ class NameListScreen(
             val textY = top + (height - font.lineHeight) / 2
             val maxNameW = if (removeBtn != null) width - REMOVE_BTN_WIDTH - 12 else width - 8
             val clipped = font.ellipsize(playerName, maxNameW)
-            guiGraphics.drawString(font, clipped, left + 4, textY, UiStyle.TEXT, false)
+            guiGraphics.drawString(font, clipped, left + 4, textY, HoplineScreen.TEXT, false)
 
             if (removeBtn != null) {
                 removeBtn.x = left + width - REMOVE_BTN_WIDTH - 2
@@ -514,13 +518,13 @@ class NameListScreen(
         private const val COLUMN_WIDTH = 300
         private const val ADD_BTN_WIDTH = 74
         private const val REMOVE_BTN_WIDTH = 64
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val ITEM_BTN_HEIGHT = 18
         private const val ITEM_HEIGHT = 22
         private const val GAP = 6
-        private const val COLOR_INFO = UiStyle.TEXT
-        private const val COLOR_WARN = UiStyle.WARN
-        private const val COLOR_ERROR = UiStyle.ERROR
+        private const val COLOR_INFO = HoplineScreen.TEXT
+        private const val COLOR_WARN = HoplineUi.WARN
+        private const val COLOR_ERROR = HoplineScreen.ERROR
         private const val KEY_ENTER = 257
         private const val KEY_KP_ENTER = 335
     }

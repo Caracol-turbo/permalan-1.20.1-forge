@@ -1,5 +1,7 @@
 package dev.permalan.client.ui
 
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
 import dev.permalan.client.PermaLanClient
 import dev.permalan.cloud.gdrive.DriveBroker
 import dev.hopline.compat.drawCentered
@@ -20,7 +22,7 @@ class DriveBrokerDownScreen(
     private val levelId: String?,
     private val cloudId: String?,
     private val retry: () -> Unit,
-) : PermaLanScreen(Component.translatable("permalan.drive.down.title")) {
+) : HoplineScreen(Component.translatable("permalan.drive.down.title")) {
 
     private var bodyLabel: MultiLineLabel = MultiLineLabel.EMPTY
     private var guestLabel: MultiLineLabel = MultiLineLabel.EMPTY
@@ -108,11 +110,11 @@ class DriveBrokerDownScreen(
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
         val lineHeight = font.lineHeight + 2
-        guiGraphics.drawCenteredString(font, title, centerX, titleY, UiStyle.TEXT)
+        guiGraphics.drawCenteredString(font, title, centerX, titleY, HoplineScreen.TEXT)
         bodyLabel.drawCentered(guiGraphics, centerX, bodyY, lineHeight)
         if (guestLabel.lineCount > 0) guestLabel.drawCentered(guiGraphics, centerX, guestY, lineHeight)
         val st = status
-        if (st != null) guiGraphics.drawCenteredString(font, st, centerX, statusY, UiStyle.ERROR)
+        if (st != null) guiGraphics.drawCenteredString(font, st, centerX, statusY, HoplineScreen.ERROR)
     }
 
     override fun onClose() {
@@ -120,7 +122,7 @@ class DriveBrokerDownScreen(
     }
 
     private companion object {
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val BUTTON_WIDTH = 220
         private const val BUTTON_GAP = 4
     }

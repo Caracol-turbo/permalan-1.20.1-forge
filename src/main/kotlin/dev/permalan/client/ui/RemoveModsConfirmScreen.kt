@@ -1,5 +1,7 @@
 package dev.permalan.client.ui
 
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
 import dev.hopline.compat.show
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -19,7 +21,7 @@ class RemoveModsConfirmScreen(
     private val onConfirmed: () -> Unit,
     private val onCancel: () -> Unit,
     private val step: Int = 1,
-) : PermaLanScreen(Component.translatable("permalan.mods.remove.step$step.title")) {
+) : HoplineScreen(Component.translatable("permalan.mods.remove.step$step.title")) {
 
     override fun init() {
         val buttonY = height - 30
@@ -70,11 +72,11 @@ class RemoveModsConfirmScreen(
     }
 
     private companion object {
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val TITLE_Y = 30
         private const val BODY_Y = 60
         private const val LINE_HEIGHT = 11
-        private const val BLOCK_COLOR = UiStyle.BLOCK
-        private const val NORMAL_COLOR = UiStyle.TEXT
+        private const val BLOCK_COLOR = HoplineUi.BLOCK
+        private const val NORMAL_COLOR = HoplineScreen.TEXT
     }
 }

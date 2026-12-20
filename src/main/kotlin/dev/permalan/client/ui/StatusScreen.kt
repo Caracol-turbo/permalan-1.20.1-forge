@@ -1,6 +1,10 @@
 package dev.permalan.client.ui
 
 import dev.hopline.HookRegistration
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
+import dev.hopline.client.ui.InfoColumns
+import dev.hopline.client.ui.ellipsize
 import dev.hopline.compat.show
 import dev.hopline.compat.copiedText
 import dev.hopline.compat.openLink
@@ -22,7 +26,7 @@ import java.util.Locale
 
 class StatusScreen(
     private val parent: Screen?,
-) : PermaLanScreen(Component.translatable("permalan.status.title")) {
+) : HoplineScreen(Component.translatable("permalan.status.title")) {
 
     private sealed class FreeSpaceState {
         data object Loading : FreeSpaceState()
@@ -286,15 +290,15 @@ class StatusScreen(
         val innerWidth = lay.innerWidth
         if (innerWidth >= TWO_COLUMN_MIN_INNER_WIDTH) {
             val colW = (innerWidth - COLUMN_GAP) / 2
-            val left = ColumnDrawer(null, x, colW, 0, lineHeight)
+            val left = InfoColumns(font, null, x, colW, 0, lineHeight)
             drawWorldSection(left, snap)
             left.y += SECTION_GAP
             drawPlayersSection(left, snap)
-            val right = ColumnDrawer(null, x + colW + COLUMN_GAP, colW, 0, lineHeight)
+            val right = InfoColumns(font, null, x + colW + COLUMN_GAP, colW, 0, lineHeight)
             drawConnectionSection(right, snap)
             return maxOf(left.y, right.y)
         }
-        val single = ColumnDrawer(null, x, innerWidth, 0, lineHeight)
+        val single = InfoColumns(font, null, x, innerWidth, 0, lineHeight)
         drawWorldSection(single, snap)
         single.y += SECTION_GAP
         drawPlayersSection(single, snap)
@@ -329,7 +333,7 @@ class StatusScreen(
         val innerWidth = lay.innerWidth
         val lineHeight = font.lineHeight + 3
 
-        guiGraphics.drawCenteredString(font, title.copy().append(" " + dev.permalan.PermaLan.modVersion()), centerX, 12, UiStyle.TEXT)
+        guiGraphics.drawCenteredString(font, title.copy().append(" " + dev.permalan.PermaLan.modVersion()), centerX, 12, HoplineScreen.TEXT)
         drawNoticeRows(guiGraphics, lay)
 
         val snap = snapshot
@@ -354,7 +358,7 @@ class StatusScreen(
         guiGraphics.enableScissor(lay.panelLeft + 1, lay.bodyTop, lay.panelLeft + lay.panelW - 1, lay.bodyBottom + 1)
         if (innerWidth >= TWO_COLUMN_MIN_INNER_WIDTH) {
             val colW = (innerWidth - COLUMN_GAP) / 2
-            val left = ColumnDrawer(
+            val left = InfoColumns(font,
                 guiGraphics, x, colW, top, lineHeight,
                 mouseX, mouseY, lay.bodyTop, lay.bodyBottom,
             ) { clippedHover = it }
@@ -362,13 +366,13 @@ class StatusScreen(
             left.y += SECTION_GAP
             drawPlayersSection(left, snap)
 
-            val right = ColumnDrawer(
+            val right = InfoColumns(font,
                 guiGraphics, x + colW + COLUMN_GAP, colW, top, lineHeight,
                 mouseX, mouseY, lay.bodyTop, lay.bodyBottom,
             ) { clippedHover = it }
             drawConnectionSection(right, snap)
         } else {
-            val single = ColumnDrawer(
+            val single = InfoColumns(font,
                 guiGraphics, x, innerWidth, top, lineHeight,
                 mouseX, mouseY, lay.bodyTop, lay.bodyBottom,
             ) { clippedHover = it }
@@ -447,10 +451,10 @@ class StatusScreen(
         guiGraphics.fill(trackX, thumbY, trackX + SCROLLBAR_WIDTH, thumbY + thumbHeight, 0xFFC0C0C0.toInt())
         val arrowX = trackX - 1
         if (scrollOffset < maxScroll) {
-            guiGraphics.drawString(font, "▼", arrowX, bottom - font.lineHeight, UiStyle.CAPTION, true)
+            guiGraphics.drawString(font, "▼", arrowX, bottom - font.lineHeight, HoplineUi.CAPTION, true)
         }
         if (scrollOffset > 0) {
-            guiGraphics.drawString(font, "▲", arrowX, top, UiStyle.CAPTION, true)
+            guiGraphics.drawString(font, "▲", arrowX, top, HoplineUi.CAPTION, true)
         }
     }
 
@@ -484,60 +488,7 @@ class StatusScreen(
         }
     }
 
-    private inner class ColumnDrawer(
-        /** Null while measuring only: nothing is drawn and only the y advance is kept. */
-        private val gg: GuiGraphics?,
-        private val x: Int,
-        private val width: Int,
-        var y: Int,
-        val lineHeight: Int,
-        private val mouseX: Int = -1,
-        private val mouseY: Int = -1,
-        private val visibleTop: Int = Int.MIN_VALUE,
-        private val visibleBottom: Int = Int.MAX_VALUE,
-        private val onClippedHover: (String) -> Unit = {},
-    ) {
-        private val itemX: Int get() = x + ITEM_INDENT
-        private val itemWidth: Int get() = (width - ITEM_INDENT).coerceAtLeast(1)
-
-        private fun isRowHovered(): Boolean =
-            mouseX >= itemX && mouseX < itemX + itemWidth &&
-                mouseY >= y && mouseY < y + lineHeight &&
-                y >= visibleTop && y < visibleBottom
-
-        fun sectionHeader(text: String) {
-            val g = gg
-            if (g != null) {
-                g.drawString(font, clipText(text, width), x, y, COLOR_HEADER, false)
-            }
-            y += font.lineHeight + 2
-        }
-
-        fun item(labelKey: String, value: String, valueColor: Int = COLOR_VALUE, hover: String? = null) {
-            val g = gg
-            if (g != null) {
-                val label = Component.translatable(labelKey).append(": ")
-                val labelW = font.width(label)
-                g.drawString(font, clipText(label.string, itemWidth), itemX, y, COLOR_LABEL, false)
-                val clipped = clipText(value, (itemWidth - labelW).coerceAtLeast(0))
-                g.drawString(font, clipped, itemX + labelW, y, valueColor, false)
-                if ((clipped != value || hover != null) && isRowHovered()) {
-                    onClippedHover(hover ?: value)
-                }
-            }
-            y += lineHeight
-        }
-
-        fun plainLine(text: String, color: Int) {
-            val g = gg
-            if (g != null) {
-                g.drawString(font, clipText(text, itemWidth), itemX, y, color, false)
-            }
-            y += lineHeight
-        }
-    }
-
-    private fun drawWorldSection(drawer: ColumnDrawer, snap: StatusSnapshot) {
+    private fun drawWorldSection(drawer: InfoColumns, snap: StatusSnapshot) {
         drawer.sectionHeader(Component.translatable("permalan.status.section.world").string)
         drawer.item("permalan.status.label.world", snap.worldName ?: "-")
         drawer.item("permalan.status.label.host", snap.holderName ?: "-")
@@ -556,7 +507,7 @@ class StatusScreen(
         drawer.item("permalan.status.label.free_space", freeText, freeColor)
     }
 
-    private fun drawConnectionSection(drawer: ColumnDrawer, snap: StatusSnapshot) {
+    private fun drawConnectionSection(drawer: InfoColumns, snap: StatusSnapshot) {
         drawer.sectionHeader(Component.translatable("permalan.status.section.connection").string)
 
         if (snap.p2pStarting) {
@@ -673,7 +624,7 @@ class StatusScreen(
         }
     }
 
-    private fun drawPlayersSection(drawer: ColumnDrawer, snap: StatusSnapshot) {
+    private fun drawPlayersSection(drawer: InfoColumns, snap: StatusSnapshot) {
         drawer.sectionHeader(Component.translatable("permalan.status.section.players", snap.players.size).string)
         if (snap.players.isEmpty()) {
             drawer.plainLine(Component.translatable("permalan.status.no_players").string, COLOR_DIM)
@@ -827,7 +778,7 @@ class StatusScreen(
         private const val PANEL_TOP = 30
         /** One pinned notice row: a 20 px button row plus a 2 px gap before the next block. */
         private const val NOTICE_ROW_HEIGHT = 22
-        /** UiStyle.BUTTON_HEIGHT is the only existing helper, so notice buttons keep the standard 20 px height. */
+        /** HoplineUi.BUTTON_HEIGHT is the only existing helper, so notice buttons keep the standard 20 px height. */
         private const val NOTICE_BTN_HEIGHT = 20
         private const val NOTICE_BTN_GAP = 4
         private const val NOTICE_BTN_PAD = 12
@@ -842,22 +793,19 @@ class StatusScreen(
             "permalan.update.short.modrinth",
             "permalan.update.short.ignore",
         )
-        private const val COLOR_NOTICE = UiStyle.AMBER
+        private const val COLOR_NOTICE = HoplineScreen.AMBER
         // 427 px scaled (854x480 at scale 2) gives 395 px inner width: two 189 px columns fit the
         // P2P section beside world/players; a single column would cut it below the fold.
         private const val TWO_COLUMN_MIN_INNER_WIDTH = 380
         private const val COLUMN_GAP = 16
-        private const val ITEM_INDENT = 8
         private const val SECTION_GAP = 6
-        private const val COLOR_HEADER = 0xFFFFD966.toInt()
-        private const val COLOR_LABEL = UiStyle.MUTED
-        private const val COLOR_VALUE = UiStyle.TEXT
-        private const val COLOR_GOOD = UiStyle.GOOD
-        private const val COLOR_WARN = UiStyle.AMBER
-        private const val COLOR_BAD = UiStyle.ERROR
-        private const val COLOR_GRAY = UiStyle.GRAY
+        private const val COLOR_VALUE = HoplineScreen.TEXT
+        private const val COLOR_GOOD = HoplineScreen.GOOD
+        private const val COLOR_WARN = HoplineScreen.AMBER
+        private const val COLOR_BAD = HoplineScreen.ERROR
+        private const val COLOR_GRAY = HoplineUi.GRAY
         private const val COLOR_DIM = 0xFFCCCCCC.toInt()
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val COPY_BTN_WIDTH = 120
         private const val DEBUG_BTN_WIDTH = 136
         private const val BACK_BTN_WIDTH = 72

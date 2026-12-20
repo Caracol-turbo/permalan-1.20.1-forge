@@ -1,6 +1,7 @@
 package dev.permalan.client.setup
 
-import dev.permalan.client.ui.UiStyle
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
 import dev.hopline.compat.openLink
 import dev.hopline.compat.textFormatter
 import dev.permalan.PermaLan
@@ -137,7 +138,7 @@ class S3SetupScreen(
         val myAttempt = ++attemptId
         busy = true
         status = Component.translatable("permalan.setup.s3.testing")
-        statusColor = UiStyle.TEXT
+        statusColor = HoplineScreen.TEXT
         rebuildWidgets()
 
         val endpoint = endpointText
@@ -158,19 +159,19 @@ class S3SetupScreen(
                         val detail = error?.let { "${it.javaClass.simpleName}: ${it.message ?: ""}".trim() } ?: "unknown"
                         PermaLan.LOG.warn("S3 setup check failed: {}", error?.javaClass?.simpleName ?: "unknown")
                         status = Component.translatable("permalan.setup.s3.error", detail)
-                        statusColor = UiStyle.ERROR
+                        statusColor = HoplineScreen.ERROR
                     }
                     is Outcome.Invalid -> {
                         status = Component.translatable("permalan.setup.s3.error", outcome.message)
-                        statusColor = UiStyle.ERROR
+                        statusColor = HoplineScreen.ERROR
                     }
                     is Outcome.Failed -> {
                         status = Component.translatable("permalan.setup.s3.error", outcome.message)
-                        statusColor = UiStyle.ERROR
+                        statusColor = HoplineScreen.ERROR
                     }
                     is Outcome.NoCas -> {
                         status = Component.translatable("permalan.setup.s3.no_cas")
-                        statusColor = UiStyle.ERROR
+                        statusColor = HoplineScreen.ERROR
                     }
                     is Outcome.Ok -> {
                         try {
@@ -183,14 +184,14 @@ class S3SetupScreen(
                             if (onConnected != null) onConnected.invoke(acc) else store.bind(levelId, acc.id)
                             connected = true
                             status = Component.translatable("permalan.setup.s3.ok")
-                            statusColor = UiStyle.SUCCESS
+                            statusColor = HoplineUi.SUCCESS
                         } catch (e: Exception) {
                             PermaLan.LOG.warn("S3 setup save failed: {}", e.javaClass.simpleName)
                             status = Component.translatable(
                                 "permalan.setup.s3.error",
                                 "${e.javaClass.simpleName}: ${e.message ?: ""}".trim(),
                             )
-                            statusColor = UiStyle.ERROR
+                            statusColor = HoplineScreen.ERROR
                         }
                     }
                 }
@@ -262,7 +263,7 @@ class S3SetupScreen(
         attemptId++
         busy = false
         status = Component.translatable("permalan.setup.error.cancelled")
-        statusColor = UiStyle.ERROR
+        statusColor = HoplineScreen.ERROR
         rebuildWidgets()
     }
 

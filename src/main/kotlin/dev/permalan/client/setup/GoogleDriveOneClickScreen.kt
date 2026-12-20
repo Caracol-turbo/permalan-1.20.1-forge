@@ -1,6 +1,7 @@
 package dev.permalan.client.setup
 
-import dev.permalan.client.ui.UiStyle
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
 import dev.permalan.cloud.gdrive.DriveAuthException
 import dev.permalan.cloud.gdrive.DriveBackend
 import dev.permalan.cloud.gdrive.DriveFailure
@@ -73,7 +74,7 @@ class GoogleDriveOneClickScreen(
         brokerDown = false
         busy = true
         status = Component.translatable("permalan.setup.gdrive1.waiting")
-        statusColor = UiStyle.TEXT
+        statusColor = HoplineScreen.TEXT
         rebuildWidgets()
 
         Thread({
@@ -91,7 +92,7 @@ class GoogleDriveOneClickScreen(
                     connected = true
                     busy = false
                     status = Component.translatable("permalan.setup.gdrive1.connected")
-                    statusColor = UiStyle.SUCCESS
+                    statusColor = HoplineUi.SUCCESS
                     rebuildWidgets()
                 }
             } catch (e: Exception) {
@@ -110,7 +111,7 @@ class GoogleDriveOneClickScreen(
                             Component.translatable("permalan.setup.gdrive1.err_rate_limited")
                         else -> Component.translatable("permalan.setup.gdrive1.err_other", code)
                     }
-                    statusColor = UiStyle.ERROR
+                    statusColor = HoplineScreen.ERROR
                     rebuildWidgets()
                 }
             }
@@ -122,7 +123,7 @@ class GoogleDriveOneClickScreen(
         attemptId++
         busy = false
         status = Component.translatable("permalan.setup.error.cancelled")
-        statusColor = UiStyle.ERROR
+        statusColor = HoplineScreen.ERROR
         rebuildWidgets()
     }
 

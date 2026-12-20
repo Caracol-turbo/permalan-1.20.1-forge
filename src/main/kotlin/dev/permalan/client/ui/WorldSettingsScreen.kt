@@ -1,6 +1,12 @@
 package dev.permalan.client.ui
 
 import dev.hopline.HookRegistration
+import dev.hopline.client.ui.CachedLabel
+import dev.hopline.client.ui.HoplineConfirmScreen
+import dev.hopline.client.ui.HoplineScreen
+import dev.hopline.client.ui.HoplineUi
+import dev.hopline.client.ui.ellipsize
+import dev.hopline.client.ui.wrapLines
 import dev.hopline.compat.buildTabBar
 import dev.hopline.compat.currentScreen
 import dev.hopline.compat.show
@@ -60,7 +66,7 @@ class WorldSettingsScreen(
     private val cloudId: String?,
     private val server: IntegratedServer?,
     private val editable: Boolean,
-) : PermaLanScreen(Component.translatable("permalan.settings.title")) {
+) : HoplineScreen(Component.translatable("permalan.settings.title")) {
 
     private var loading: Boolean = true
     private var loadStarted: Boolean = false
@@ -625,7 +631,7 @@ class WorldSettingsScreen(
     private fun confirmRevokeInvites(account: CloudAccount) {
         val mc = Minecraft.getInstance()
         mc.show(
-            PermaLanConfirmScreen(
+            HoplineConfirmScreen(
                 { confirmed ->
                     mc.show(this)
                     if (confirmed) revokeAndSignIn(account)
@@ -684,7 +690,7 @@ class WorldSettingsScreen(
                         // An open session of this world still holds the revoked token: point it at the new one.
                         dev.permalan.cloud.gdrive.DriveTokenSource.replaceRefreshToken(account.refreshToken, newAccount.refreshToken)
                         statusMessage = Component.translatable("permalan.settings.revoke_done")
-                        statusColor = UiStyle.SUCCESS
+                        statusColor = HoplineUi.SUCCESS
                         Minecraft.getInstance().show(this@WorldSettingsScreen)
                     } else {
                         // Never bind the world to it; ask to try again with the account that holds the world.
@@ -698,7 +704,7 @@ class WorldSettingsScreen(
     private fun showRevokeWrongAccount(account: CloudAccount) {
         val mc = Minecraft.getInstance()
         mc.show(
-            PermaLanConfirmScreen(
+            HoplineConfirmScreen(
                 { retry ->
                     if (retry) {
                         openRevokeSignIn(account)
@@ -1300,7 +1306,7 @@ class WorldSettingsScreen(
         private const val COLUMN_WIDTH = 360
         private const val FOOTER_GAP = 8
         private const val COLUMN_GAP = 6
-        private const val BUTTON_HEIGHT = UiStyle.BUTTON_HEIGHT
+        private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val LINE_HEIGHT = 10
         private const val WARNING_HEIGHT = 20
         private const val PREVIEW_HEIGHT = 42
@@ -1312,15 +1318,15 @@ class WorldSettingsScreen(
         private const val TAB_TOP_OFFSET_READONLY = 16
         private const val PREVIEW_FAVICON_KEY = "permalan-settings-preview"
         private val SPACING_CANDIDATES = intArrayOf(8, 6, 4, 2, 0)
-        private const val COLOR_TITLE = UiStyle.TEXT
-        private const val COLOR_NAME = UiStyle.TEXT
+        private const val COLOR_TITLE = HoplineScreen.TEXT
+        private const val COLOR_NAME = HoplineScreen.TEXT
         private const val COLOR_MOTD = -8355712 // 0xFF808080, the vanilla server-list MOTD gray
-        private const val COLOR_MUTED = UiStyle.MUTED
+        private const val COLOR_MUTED = HoplineScreen.MUTED
         private const val COLOR_BORDER = 0xFF3A3A3A.toInt()
         private const val PREVIEW_BACKGROUND = 0x66000000
-        private const val COLOR_INFO = UiStyle.TEXT
-        private const val COLOR_WARN = UiStyle.WARN
-        private const val COLOR_ERROR = UiStyle.ERROR
-        private const val COLOR_NOTICE = UiStyle.AMBER
+        private const val COLOR_INFO = HoplineScreen.TEXT
+        private const val COLOR_WARN = HoplineUi.WARN
+        private const val COLOR_ERROR = HoplineScreen.ERROR
+        private const val COLOR_NOTICE = HoplineScreen.AMBER
     }
 }
