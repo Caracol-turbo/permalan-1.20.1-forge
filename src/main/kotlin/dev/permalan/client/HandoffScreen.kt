@@ -26,6 +26,8 @@ import net.minecraft.network.chat.Component
 
 class HandoffScreen(
     private val activeJoin: ActiveJoin.Session,
+    /** The host closed its server ("Server closed"): not a drop, so no host-online check and no rejoin. */
+    private val hostClosedServer: Boolean = false,
 ) : dev.permalan.client.ui.PermaLanScreen(Component.translatable("permalan.handoff.title")) {
 
     private enum class Phase { PROMPT, RUNNING, FAILED }
@@ -48,7 +50,7 @@ class HandoffScreen(
     private var connectingP2pClient: P2pClient? = null
 
     @Volatile
-    private var hostCheckStarted = false
+    private var hostCheckStarted = hostClosedServer
 
     override fun shouldCloseOnEsc(): Boolean = false
 

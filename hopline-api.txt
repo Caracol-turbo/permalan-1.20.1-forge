@@ -4,6 +4,9 @@
 dev.hopline.DevFlags
 dev.hopline.HookRegistration
 dev.hopline.HoplineHooks
+dev.hopline.client.HoplineClient
+dev.hopline.client.HoplineClient.lastDisconnectReasonKey
+dev.hopline.client.HoplineClient.openNextTick
 dev.hopline.client.InviteFields
 dev.hopline.compat.WireCompat
 dev.hopline.compat.mcVersionName

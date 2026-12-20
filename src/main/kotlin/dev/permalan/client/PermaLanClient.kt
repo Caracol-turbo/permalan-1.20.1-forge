@@ -213,7 +213,9 @@ object PermaLanClient {
                 if (screen is DisconnectedScreen && active.inWorld) {
                     ActiveJoin.markPrompting()
                     JoinFlow.closeActiveP2p()
-                    mc.show(HandoffScreen(active))
+                    val hostClosed = dev.hopline.client.HoplineClient.lastDisconnectReasonKey ==
+                        "multiplayer.disconnect.server_shutdown"
+                    mc.show(HandoffScreen(active, hostClosedServer = hostClosed))
                     return
                 } else if (screen is TitleScreen || screen is JoinMultiplayerScreen) {
                     ActiveJoin.clear()
@@ -292,7 +294,8 @@ object PermaLanClient {
             return Component.translatable("permalan.enable.busy")
         }
         lastEnableMillis = now
-        mc.execute { mc.show(SetupIntroScreen(null, id, store)) }
+        // Typed in chat: open after the chat screen has closed, or closing it would replace the wizard.
+        dev.hopline.client.HoplineClient.openNextTick { mc.show(SetupIntroScreen(null, id, store)) }
         return Component.translatable("permalan.enable.opening")
     }
 
@@ -307,7 +310,7 @@ object PermaLanClient {
     @JvmStatic
     fun openStatus() {
         val mc = Minecraft.getInstance()
-        mc.execute { mc.show(StatusScreen(null)) }
+        dev.hopline.client.HoplineClient.openNextTick { mc.show(StatusScreen(null)) }
     }
 
     @JvmStatic
