@@ -81,6 +81,10 @@ class HostSession(
     private val lease = LeaseManager(backend, leasePath, self, clock = clock)
 
     private val syncLock = ReentrantLock()
+    // Guarded by syncLock. Remote pack path -> size of the packs the cloud already holds from an
+    // attempt of [uploadedGeneration] that uploaded and verified them but did not finish the commit.
+    private val uploadedPacks = HashMap<String, Long>()
+    private var uploadedGeneration: Long? = null
     private val stopLock = Any()
     private val leaseLostEmitted = AtomicBoolean(false)
     private val transports = AtomicReference<List<Transport>>(emptyList())
@@ -363,6 +367,10 @@ class HostSession(
 
                 val prev = previous
                 val generation = nextGeneration(prev)
+                if (uploadedGeneration != generation) {
+                    uploadedPacks.clear()
+                    uploadedGeneration = null
+                }
                 val result = buildSnapshot(prev, generation)
                 val stats = result.stats
                 if (prev != null && stats.filesChanged == 0 && stats.chunksChanged == 0) {
@@ -383,6 +391,10 @@ class HostSession(
 
                 uploadPacks(allPacks, packSizes, progress::reportPackProgress, progress::markPackFinished)
                 verifyUploadedPacks(allPacks, packSizes)
+                uploadedGeneration = generation
+                for (i in allPacks.indices) {
+                    uploadedPacks["$root/packs/${allPacks[i].fileName}"] = packSizes[i]
+                }
 
                 val manifestPath = "$root/manifests/$generation.json"
                 val conflict = writeManifest(manifestPath, manifestBytes, allPacks, generation, runGc, attempt)
@@ -553,6 +565,8 @@ class HostSession(
     private fun adoptCommittedHead(manifestPath: String, finalManifest: Manifest, allPacks: List<Path>) {
         saveState(LocalState(lastHead = manifestPath))
         previous = finalManifest
+        uploadedPacks.clear()
+        uploadedGeneration = null
         movePacksToCache(allPacks)
         PackCache.prune(packsDir, finalManifest)
     }
@@ -830,6 +844,11 @@ class HostSession(
                 val pack = packs[i]
                 val size = packSizes[i]
                 val remotePath = "$root/packs/${pack.fileName}"
+                if (uploadedPacks[remotePath] == size) {
+                    // Verified in the cloud by an earlier attempt of this generation: no new upload.
+                    markFinished(i, size)
+                    continue
+                }
                 futures.add(
                     ecs.submit(
                         Callable {

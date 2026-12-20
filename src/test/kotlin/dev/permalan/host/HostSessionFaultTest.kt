@@ -171,6 +171,51 @@ class HostSessionFaultTest {
     }
 
     @Test
+    fun `final sync retry skips the packs the failed attempt already uploaded`() {
+        val local = LocalFolderBackend(tmp.resolve("cloud-d"), clock = { 1_000_000L })
+        val backend = FlakyBackend(local)
+        val worldDir = createTinyWorld(tmp.resolve("world-d"), seed = 4)
+        val cacheDir = tmp.resolve("cache-d")
+        val events = LinkedBlockingQueue<HostEvent>()
+        val session = newSession(backend, cacheDir, worldDir, events)
+        try {
+            assertTrue(session.start())
+            assertIs<HostEvent.Uploaded>(awaitNonProgressEvent(events))
+            assertEquals("worlds/$cloudId/manifests/1.json", assertNotNull(leaseHead(local)))
+
+            var failedManifest = false
+            var uploadsAtFailure = -1
+            backend.failWriteIfMatchMatching = { path ->
+                if (path == "worlds/$cloudId/manifests/2.json" && !failedManifest) {
+                    failedManifest = true
+                    uploadsAtFailure = backend.counter(FlakyBackend.Op.UPLOAD)
+                    true
+                } else {
+                    false
+                }
+            }
+            val uploadsAfterFirstUpload = backend.counter(FlakyBackend.Op.UPLOAD)
+            mutateLevel(worldDir, 96)
+
+            // The first attempt uploads the new snapshot and fails writing the manifest; the retry
+            // (after 3 s) finds every pack in the cloud and must not upload any of them again.
+            session.stop(finalSync = true, finalTimeoutMillis = 30_000)
+
+            assertTrue(failedManifest, "the manifest write should have failed once")
+            assertTrue(uploadsAtFailure > uploadsAfterFirstUpload, "the first attempt should upload the new packs")
+            assertEquals(uploadsAtFailure, backend.counter(FlakyBackend.Op.UPLOAD), "the retry re-uploaded packs")
+            assertEquals("worlds/$cloudId/manifests/2.json", leaseHead(local))
+            val results = generateSequence { events.poll() }.filter { it !is HostEvent.Progress && it !is HostEvent.SyncStarted }.toList()
+            assertTrue(results.any { it is HostEvent.Error }, "the failed attempt should report its error: $results")
+            val uploaded = assertIs<HostEvent.Uploaded>(results.last())
+            assertEquals(2L, uploaded.generation)
+            assertTrue(results.dropLast(1).none { it is HostEvent.Uploaded }, "only the committed generation is uploaded: $results")
+        } finally {
+            session.stop(finalSync = false)
+        }
+    }
+
+    @Test
     fun `commitHead failure keeps head and local state, next sync succeeds`() {
         val local = LocalFolderBackend(tmp.resolve("cloud-c"), clock = { 1_000_000L })
         val backend = FlakyBackend(local)
