@@ -740,7 +740,21 @@ class HostSession(
             active = false
             if (wasActive && !leaseLostEmitted.get()) {
                 try {
-                    lease.release()
+                    // A refused release leaves the lease HOSTING with a fresh heartbeat, and guests keep
+                    // trying to reach a host that is gone until the TTL runs out (B43): say so, and try once
+                    // more after a moment, since the refusal may be a storage hiccup rather than a takeover.
+                    if (!lease.release()) {
+                        PermaLan.LOG.warn("Lease release for {} was refused; retrying once", cloudId)
+                        Thread.sleep(RELEASE_RETRY_DELAY_MS)
+                        if (!lease.release()) {
+                            PermaLan.LOG.warn(
+                                "Lease release for {} refused again; guests will wait for the lease to expire",
+                                cloudId,
+                            )
+                        }
+                    }
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
                 } catch (e: Exception) {
                     PermaLan.LOG.warn("Failed to release lease for {}: {}", cloudId, e.message)
                 }
@@ -992,6 +1006,7 @@ class HostSession(
 
     companion object {
         private const val PROGRESS_INTERVAL_MS = 500L
+        private const val RELEASE_RETRY_DELAY_MS = 1_500L
         private const val FALLBACK_CHECK_INTERVAL_MILLIS = 30_000L
         private const val FALLBACK_EXTRA_MILLIS = 120_000L
         private const val MAX_BACKOFF_INTERVAL_MILLIS = 60 * 60_000L

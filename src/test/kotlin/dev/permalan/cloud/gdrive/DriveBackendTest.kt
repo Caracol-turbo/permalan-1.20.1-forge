@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -88,7 +89,8 @@ class DriveBackendTest {
         val first = b.writeIfMatch("w1/lease.json", "v1".toByteArray(), null)
         assertTrue(first is CasResult.Ok, "first: $first")
         val v1 = first.etag
-        assertEquals(v1, server.versionOf("lease.json"))
+        assertFalse(v1.startsWith("v:"), "etag should be the write nonce: $v1")
+        assertEquals(v1, server.appPropertyOf("lease.json", "plw"))
 
         val second = b.writeIfMatch("w1/lease.json", "v2".toByteArray(), null)
         assertEquals(CasResult.Conflict(v1), second)
@@ -101,7 +103,7 @@ class DriveBackendTest {
         assertTrue(update is CasResult.Ok, "update: $update")
         val v2 = update.etag
         assertNotEquals(v1, v2)
-        assertEquals(v2, server.versionOf("lease.json"))
+        assertEquals(v2, server.appPropertyOf("lease.json", "plw"))
         val read = b.readSmall("w1/lease.json")!!
         assertEquals(v2, read.etag)
         assertContentEquals("v4".toByteArray(), read.bytes)
@@ -123,7 +125,7 @@ class DriveBackendTest {
         assertTrue(updated is CasResult.Ok, "update: $updated")
         val v2 = updated.etag
         assertNotEquals(v1, v2)
-        assertEquals(v2, server.versionOf("cfg.json"))
+        assertEquals(v2, server.appPropertyOf("cfg.json", "plw"))
         val read = b.readSmall("w1/cfg.json")!!
         assertEquals(v2, read.etag)
         assertContentEquals("new".toByteArray(), read.bytes)
@@ -153,13 +155,15 @@ class DriveBackendTest {
         val result = b.writeIfMatch("wr/race.json", "mine".toByteArray(), null)
 
         assertNotNull(winnerVersion)
-        assertEquals(CasResult.Conflict(winnerVersion), result)
+        // The injected file has no PermaLAN nonce, so its token falls back to "v:" + version.
+        val winnerToken = "v:$winnerVersion"
+        assertEquals(CasResult.Conflict(winnerToken), result)
         assertEquals(listOf(2_000L), sleepCalls)
         // Our losing file was removed; only the older writer's file remains.
         assertEquals(1, server.fileCountNamed("race.json"))
         assertContentEquals("winner".toByteArray(), server.storedBytes("race.json"))
         val read = b.readSmall("wr/race.json")!!
-        assertEquals(winnerVersion, read.etag)
+        assertEquals(winnerToken, read.etag)
         assertContentEquals("winner".toByteArray(), read.bytes)
     }
 
@@ -184,8 +188,81 @@ class DriveBackendTest {
         val result = b.writeIfMatch("w1/lease.json", "v2".toByteArray(), v1)
 
         assertNotNull(foreignVersion)
-        assertEquals(CasResult.Conflict(foreignVersion), result)
+        // The foreign writer's appProperties.plw nonce is the conflict's current token.
+        assertEquals(CasResult.Conflict("foreign-writer"), result)
         assertEquals(listOf(2_000L), sleepCalls)
+    }
+
+    // ---------------------------------------------------------------- CAS with Drive's delayed version bump
+
+    @Test
+    fun backToBackCasWritesSucceedDespiteDrivesDelayedVersionBump() {
+        server.bumpVersionAfterWrite = true
+        val b = backend()
+
+        val first = b.writeIfMatch("w1/lease.json", "v1".toByteArray(), null)
+        assertTrue(first is CasResult.Ok, "create: $first")
+        val t1 = first.etag
+
+        val second = b.writeIfMatch("w1/lease.json", "v2".toByteArray(), t1)
+        assertTrue(second is CasResult.Ok, "second: $second")
+        val t2 = second.etag
+
+        val third = b.writeIfMatch("w1/lease.json", "v3".toByteArray(), t2)
+        assertTrue(third is CasResult.Ok, "third: $third")
+
+        val read = b.readSmall("w1/lease.json")!!
+        assertEquals(third.etag, read.etag)
+        assertContentEquals("v3".toByteArray(), read.bytes)
+    }
+
+    @Test
+    fun readThenCasWriteSucceedsAfterADelayedBump() {
+        server.bumpVersionAfterWrite = true
+        val b = backend()
+
+        val created = b.writeIfMatch("w1/cfg.json", "v1".toByteArray(), null)
+        assertTrue(created is CasResult.Ok, "create: $created")
+
+        val e = b.readSmall("w1/cfg.json")!!.etag
+        val updated = b.writeIfMatch("w1/cfg.json", "x".toByteArray(), e)
+        assertTrue(updated is CasResult.Ok, "update: $updated")
+        assertContentEquals("x".toByteArray(), b.readSmall("w1/cfg.json")!!.bytes)
+    }
+
+    @Test
+    fun plainUploadIsStampedSoAFollowingCasWriteSucceeds() {
+        server.bumpVersionAfterWrite = true
+        val b = backend()
+        val file = tempDir.resolve("pack.bin")
+        Files.write(file, "pack-bytes".toByteArray())
+        b.upload("w/blobs/pack.bin", file) {}
+
+        val e = b.readSmall("w/blobs/pack.bin")!!.etag
+        assertFalse(e.startsWith("v:"), "upload etag should be a write nonce: $e")
+        val updated = b.writeIfMatch("w/blobs/pack.bin", "y".toByteArray(), e)
+        assertTrue(updated is CasResult.Ok, "update: $updated")
+        assertContentEquals("y".toByteArray(), b.readSmall("w/blobs/pack.bin")!!.bytes)
+    }
+
+    @Test
+    fun aRealConcurrentChangeIsStillAConflict() {
+        server.bumpVersionAfterWrite = true
+        val b = backend()
+        val other = backend()
+
+        val created = b.writeIfMatch("w1/lease.json", "v1".toByteArray(), null)
+        assertTrue(created is CasResult.Ok, "create: $created")
+        val t1 = created.etag
+
+        val second = other.writeIfMatch("w1/lease.json", "v2".toByteArray(), t1)
+        assertTrue(second is CasResult.Ok, "second: $second")
+        val t2 = second.etag
+
+        val stale = b.writeIfMatch("w1/lease.json", "z".toByteArray(), t1)
+        assertEquals(CasResult.Conflict(t2), stale)
+        assertContentEquals("v2".toByteArray(), server.storedBytes("lease.json"))
+        assertContentEquals("v2".toByteArray(), b.readSmall("w1/lease.json")!!.bytes)
     }
 
     // ---------------------------------------------------------------- readSmall

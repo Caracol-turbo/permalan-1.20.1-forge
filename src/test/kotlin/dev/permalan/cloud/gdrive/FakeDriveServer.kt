@@ -50,6 +50,7 @@ class FakeDriveServer : AutoCloseable {
         var version: Long,
         var appProperties: Map<String, String>,
         var trashed: Boolean = false,
+        var bumpPending: Boolean = false,
     )
 
     private class UploadSession(
@@ -94,6 +95,14 @@ class FakeDriveServer : AutoCloseable {
 
     /** Access token value that will be rejected once with 401 (e.g. "at-1"). */
     @Volatile var rejectOnceToken: String? = null
+
+    /**
+     * When true, every write of a file (multipart or resumable create/update with media) marks it so
+     * that the NEXT metadata read of that file (a `GET files/<id>` or a `files.list` page that includes
+     * it) first bumps its `version` by 1 with no content change, like Drive's delayed version bump after
+     * a write. Default false keeps the old behaviour (version only changes on writes).
+     */
+    @Volatile var bumpVersionAfterWrite: Boolean = false
 
     private val executor = Executors.newCachedThreadPool { runnable ->
         Thread(runnable, "fake-drive").apply { isDaemon = true }
@@ -140,6 +149,11 @@ class FakeDriveServer : AutoCloseable {
 
     fun folderCountNamed(name: String): Int = synchronized(lock) {
         entries.count { !it.trashed && it.mimeType == FOLDER_MIME && it.name == name }
+    }
+
+    /** Value of one appProperties entry of the oldest live file named [name], or null. */
+    fun appPropertyOf(name: String, key: String): String? = synchronized(lock) {
+        oldestFileNamedLocked(name)?.appProperties?.get(key)
     }
 
     /**
@@ -270,7 +284,7 @@ class FakeDriveServer : AutoCloseable {
             val matching = entries.filter { matches(it, filter) }.sortedBy { it.createdOrder }
             val slice = matching.drop(offset).take(size)
             val token = if (offset + slice.size < matching.size) "pt-${offset + slice.size}" else null
-            Pair(slice.map { fileJson(it) }, token)
+            Pair(slice.map { bumpOnMetadataReadLocked(it); fileJson(it) }, token)
         }
         val json = JsonObject()
         val files = JsonArray()
@@ -288,7 +302,12 @@ class FakeDriveServer : AutoCloseable {
 
     private fun handleGetMetadata(id: String, fields: String?): Spec = synchronized(lock) {
         val entry = entries.find { it.id == id }
-        if (entry == null) errorSpec(404, "File not found: $id") else jsonSpec(200, filterFields(fileJson(entry), fields))
+        if (entry == null) {
+            errorSpec(404, "File not found: $id")
+        } else {
+            bumpOnMetadataReadLocked(entry)
+            jsonSpec(200, filterFields(fileJson(entry), fields))
+        }
     }
 
     private fun handleDelete(id: String): Spec = synchronized(lock) {
@@ -345,7 +364,9 @@ class FakeDriveServer : AutoCloseable {
         when (params["uploadType"]) {
             "multipart" -> {
                 val (metadata, media) = parseMultipart(contentType, body)
-                val entry = synchronized(lock) { entryFromMetadataLocked(metadata, media) }
+                val entry = synchronized(lock) {
+                    entryFromMetadataLocked(metadata, media).also { markWrittenLocked(it) }
+                }
                 jsonSpec(200, filterFields(fileJson(entry), params["fields"]))
             }
             "resumable" -> startResumable(null, params["fields"], body)
@@ -364,6 +385,7 @@ class FakeDriveServer : AutoCloseable {
                 synchronized(lock) {
                     val entry = entries.find { it.id == id } ?: return errorSpec(404, "File not found: $id")
                     applyPatchLocked(entry, metadata, media, replaceBytes = true)
+                    markWrittenLocked(entry)
                     jsonSpec(200, filterFields(fileJson(entry), params["fields"]))
                 }
             }
@@ -410,6 +432,7 @@ class FakeDriveServer : AutoCloseable {
                     }
                 }
                 if (entry == null) return errorSpec(404, "File not found: ${session.targetId}")
+                markWrittenLocked(entry)
                 return jsonSpec(200, filterFields(fileJson(entry), session.fields))
             }
             val size = session.buffer.size()
@@ -457,6 +480,19 @@ class FakeDriveServer : AutoCloseable {
             ?.mapNotNull { if (it.isJsonPrimitive) it.asString else null }
             ?: listOf("root")
         return createEntryLocked(name, mimeType, parents, bytes, appPropertiesOf(metadata))
+    }
+
+    /** Marks a just-written entry so its next metadata read bumps the version (see [bumpVersionAfterWrite]). */
+    private fun markWrittenLocked(entry: Entry) {
+        if (bumpVersionAfterWrite) entry.bumpPending = true
+    }
+
+    /** Applies a pending delayed version bump before rendering metadata (lock held). */
+    private fun bumpOnMetadataReadLocked(entry: Entry) {
+        if (entry.bumpPending) {
+            entry.bumpPending = false
+            entry.version = versionCounter.incrementAndGet()
+        }
     }
 
     private fun applyPatchLocked(entry: Entry, metadata: JsonObject, media: ByteArray?, replaceBytes: Boolean) {
