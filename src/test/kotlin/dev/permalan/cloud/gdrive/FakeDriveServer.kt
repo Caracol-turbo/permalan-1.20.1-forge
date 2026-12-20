@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicLong
  *  - `GET /drive/v3/files` (q filter, orderBy=createdTime, pageToken/nextPageToken pagination),
  *  - `POST /drive/v3/files` (JSON metadata create),
  *  - `GET /drive/v3/files/<id>` (metadata, or `alt=media` with Range support),
+ *  - `PATCH /drive/v3/files/<id>` (metadata-only: merges `appProperties` and bumps the version),
  *  - `GET|POST /drive/v3/files/<id>/permissions`, `DELETE /drive/v3/files/<id>/permissions/<pid>`,
  *  - `DELETE /drive/v3/files/<id>`,
  *  - `GET /drive/v3/about` (storageQuota),
@@ -166,6 +167,18 @@ class FakeDriveServer : AutoCloseable {
     }
 
     /**
+     * Bumps only the file's version, like Drive does asynchronously after a write without touching
+     * `appProperties`. Returns the new version string, or null when the file does not exist.
+     */
+    fun bumpVersionOnly(name: String): String? {
+        synchronized(lock) {
+            val entry = oldestFileNamedLocked(name) ?: return null
+            entry.version = versionCounter.incrementAndGet()
+            return entry.version.toString()
+        }
+    }
+
+    /**
      * Injects a file that is older (by createdTime) than every existing entry, as if a concurrent
      * writer had created it before the caller's own create reached Drive's listing.
      */
@@ -245,6 +258,7 @@ class FakeDriveServer : AutoCloseable {
                         method == "GET" && params["alt"] == "media" ->
                             handleMedia(id, exchange.requestHeaders.getFirst("Range"))
                         method == "GET" -> handleGetMetadata(id, params["fields"])
+                        method == "PATCH" -> handlePatchMetadata(id, params["fields"], rawBody)
                         method == "DELETE" -> handleDelete(id)
                         else -> errorSpec(405, "Method Not Allowed")
                     }
@@ -305,6 +319,19 @@ class FakeDriveServer : AutoCloseable {
     private fun handleGetMetadata(id: String, fields: String?): Spec = synchronized(lock) {
         val entry = entries.find { it.id == id }
         if (entry == null) errorSpec(404, "File not found: $id") else jsonSpec(200, filterFields(fileJson(entry), fields))
+    }
+
+    /** Metadata-only PATCH: merges the body's `appProperties` into the entry and bumps the version. */
+    private fun handlePatchMetadata(id: String, fields: String?, rawBody: ByteArray): Spec {
+        val metadata = parseJsonObject(rawBody)
+        synchronized(lock) {
+            val entry = entries.find { it.id == id } ?: return errorSpec(404, "File not found: $id")
+            if (metadata.has("appProperties")) {
+                entry.appProperties = entry.appProperties + appPropertiesOf(metadata)
+            }
+            entry.version = versionCounter.incrementAndGet()
+            return jsonSpec(200, filterFields(fileJson(entry), fields))
+        }
     }
 
     private fun handleDelete(id: String): Spec = synchronized(lock) {

@@ -63,8 +63,8 @@ class BoxedDriveBackendTest {
         val box = etag.substringBefore(':')
         val version = etag.substringAfter(':', "")
         assertTrue(box in index.boxes, "etag box should be a pool box: $etag")
-        assertTrue(version.isNotEmpty(), "etag should carry a version: $etag")
-        assertEquals(version, files.meta(box)?.version)
+        assertTrue(version.isNotEmpty(), "etag should carry a token: $etag")
+        assertEquals(version, files.meta(box)?.token)
 
         val read = b.readSmall("world/lease.json")!!
         assertContentEquals(bytes, read.bytes)

@@ -132,7 +132,7 @@ class BoxedDriveBackend(
         }
         if (reserved == null) {
             val e = visible(readDir().entries[path])
-            val cur = e?.let { box -> files.meta(box.box)?.let { etag(box.box, it.version) } }
+            val cur = e?.let { box -> files.meta(box.box)?.let { etag(box.box, it.token) } }
             return CasResult.Conflict(cur)
         }
         val version = write(reserved)
@@ -157,7 +157,7 @@ class BoxedDriveBackend(
         val e = visible(dirFor(path).entries[path]) ?: visible(readDir().entries[path]) ?: return CasResult.Conflict(null)
         val box = expectedEtag.substringBefore(':')
         val version = expectedEtag.substringAfter(':', "")
-        if (box != e.box) return CasResult.Conflict(files.meta(e.box)?.let { etag(e.box, it.version) })
+        if (box != e.box) return CasResult.Conflict(files.meta(e.box)?.let { etag(e.box, it.token) })
         return when (val r = files.casById(e.box, bytes, version)) {
             // The directory keeps the size from creation: small mutable files (lease.json) would otherwise
             // need a directory write per heartbeat. Only list() reports it, and callers list packs/manifests.

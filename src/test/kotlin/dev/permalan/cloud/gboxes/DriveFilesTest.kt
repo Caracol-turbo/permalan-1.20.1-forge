@@ -14,6 +14,7 @@ import java.nio.file.Path
 import kotlin.math.abs
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -87,7 +88,7 @@ class DriveFilesTest {
 
         val read = f.read(fileId)!!
         assertContentEquals(payload, read.first)
-        assertEquals(meta.version, read.second)
+        assertEquals(meta.token, read.second)
     }
 
     @Test
@@ -104,16 +105,16 @@ class DriveFilesTest {
         val f = files()
         val folder = f.createFolder("boxes")
         val id = f.createFile(folder, "box-000", "old".toByteArray())
-        val before = f.meta(id)!!.version
+        val before = f.meta(id)!!.token
 
         val payload = ByteArray(1200) { ((it * 17 + 5) % 249).toByte() }
-        val version = f.overwrite(id, payload)
+        val token = f.overwrite(id, payload)
 
-        assertNotEquals(before, version)
-        assertEquals(version, f.meta(id)!!.version)
+        assertNotEquals(before, token)
+        assertEquals(token, f.meta(id)!!.token)
         assertEquals(1, server.fileCountNamed("box-000"))
         val read = f.read(id)!!
-        assertEquals(version, read.second)
+        assertEquals(token, read.second)
         assertContentEquals(payload, read.first)
     }
 
@@ -125,13 +126,13 @@ class DriveFilesTest {
         val size = 13 * 1024 * 1024
         val payload = ByteArray(size) { ((it * 13 + 7) % 251).toByte() }
 
-        val version = f.overwrite(id, payload)
+        val token = f.overwrite(id, payload)
 
         assertEquals(2, server.requests.count { it.startsWith("PUT /upload-session/") })
-        assertEquals(version, f.meta(id)!!.version)
+        assertEquals(token, f.meta(id)!!.token)
         assertEquals(1, server.fileCountNamed("box-001"))
         val read = f.read(id)!!
-        assertEquals(version, read.second)
+        assertEquals(token, read.second)
         assertContentEquals(payload, read.first)
 
         val eight = 8L * 1024 * 1024
@@ -152,11 +153,11 @@ class DriveFilesTest {
         Files.write(source, payload)
 
         val progress = mutableListOf<Long>()
-        val version = f.overwriteFile(id, source) { progress.add(it) }
+        val token = f.overwriteFile(id, source) { progress.add(it) }
 
         val eight = 8L * 1024 * 1024
         assertEquals(listOf(eight, size.toLong()), progress)
-        assertEquals(version, f.meta(id)!!.version)
+        assertEquals(token, f.meta(id)!!.token)
         assertEquals(size.toLong(), f.meta(id)!!.size)
         assertContentEquals(payload, f.read(id)!!.first)
 
@@ -167,8 +168,9 @@ class DriveFilesTest {
         val second = f.overwriteFile(id, small) { smallProgress.add(it) }
 
         assertEquals(listOf(64L), smallProgress)
-        assertNotEquals(version, second)
-        assertEquals(second, f.meta(id)!!.version)
+        assertNotEquals(token, second)
+        assertEquals(second, f.meta(id)!!.token)
+        assertEquals(second, f.read(id)!!.second)
         assertContentEquals(smallPayload, f.read(id)!!.first)
     }
 
@@ -193,29 +195,30 @@ class DriveFilesTest {
         val f = files()
         val folder = f.createFolder("boxes")
         val id = f.createFile(folder, "dir.json", "{\"v\":1}".toByteArray())
-        val v1 = f.meta(id)!!.version
+        val t1 = f.meta(id)!!.token
 
         val payload = "{\"v\":1,\"files\":{}}".toByteArray()
-        val ok = f.casById(id, payload, v1)
+        val ok = f.casById(id, payload, t1)
         assertTrue(ok is BoxCas.Ok, "cas: $ok")
-        val v2 = ok.version
-        assertNotEquals(v1, v2)
-        assertEquals(v2, f.meta(id)!!.version)
+        val t2 = ok.version
+        assertNotEquals(t1, t2)
+        assertEquals(t2, f.meta(id)!!.token)
         val read = f.read(id)!!
-        assertEquals(v2, read.second)
+        assertEquals(t2, read.second)
         assertContentEquals(payload, read.first)
 
         // every successful CAS tags the file with a fresh 16-hex nonce
         val nonce = f.meta(id)!!.nonce!!
+        assertEquals(t2, nonce)
         assertTrue(Regex("[0-9a-f]{16}").matches(nonce), "nonce: $nonce")
 
-        // a stale expected version reports the current version and leaves the content alone
-        assertEquals(BoxCas.Conflict(v2), f.casById(id, "stale".toByteArray(), v1))
-        assertEquals(v2, f.meta(id)!!.version)
+        // a stale expected token reports the current token and leaves the content alone
+        assertEquals(BoxCas.Conflict(t2), f.casById(id, "stale".toByteArray(), t1))
+        assertEquals(t2, f.meta(id)!!.token)
         assertContentEquals(payload, f.read(id)!!.first)
 
-        // unknown id: conflict with no current version
-        assertEquals(BoxCas.Conflict(null), f.casById("no-such-id", "x".toByteArray(), v2))
+        // unknown id: conflict with no current token
+        assertEquals(BoxCas.Conflict(null), f.casById("no-such-id", "x".toByteArray(), t2))
     }
 
     @Test
@@ -229,18 +232,43 @@ class DriveFilesTest {
         val f = files(sleeper = sleeper, settleMs = 2_000L)
         val folder = f.createFolder("boxes")
         val id = f.createFile(folder, "dir.json", "v1".toByteArray())
-        val v1 = f.meta(id)!!.version
+        val t1 = f.meta(id)!!.token
         sleepCalls.clear()
 
         var foreignVersion: String? = null
         hook = {
             foreignVersion = server.setAppProperties("dir.json", mapOf("plw" to "foreign-writer"))
         }
-        val result = f.casById(id, "v2".toByteArray(), v1)
+        val result = f.casById(id, "v2".toByteArray(), t1)
 
         assertNotNull(foreignVersion)
-        assertEquals(BoxCas.Conflict(foreignVersion), result)
+        assertEquals(BoxCas.Conflict("foreign-writer"), result)
+        assertEquals("foreign-writer", f.meta(id)!!.token)
         assertEquals(listOf(2_000L), sleepCalls)
+    }
+
+    @Test
+    fun casByIdAcceptsReadTokenAfterVersionOnlyBump() {
+        val f = files()
+        val folder = f.createFolder("boxes")
+        val id = f.createFile(folder, "dir.json", "{\"v\":1}".toByteArray())
+
+        // an unconditional overwrite stamps a nonce, so read returns that nonce as token
+        f.overwrite(id, "{\"v\":2}".toByteArray())
+        val (_, token) = f.read(id)!!
+        val beforeVersion = f.meta(id)!!.version
+
+        // Drive bumps version asynchronously after a write, without touching appProperties
+        val bumpedVersion = server.bumpVersionOnly("dir.json")
+        assertNotNull(bumpedVersion)
+        assertNotEquals(beforeVersion, bumpedVersion)
+        assertEquals(bumpedVersion, f.meta(id)!!.version)
+        assertEquals(token, f.read(id)!!.second)
+
+        val payload = "{\"v\":3}".toByteArray()
+        val result = f.casById(id, payload, token)
+        assertIs<BoxCas.Ok>(result, "cas: $result")
+        assertContentEquals(payload, f.read(id)!!.first)
     }
 
     // ---------------------------------------------------------------- permissions

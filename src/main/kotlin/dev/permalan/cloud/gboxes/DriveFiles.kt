@@ -110,7 +110,7 @@ class DriveFiles(
                 .GET().build()
         }
         return when (response.statusCode()) {
-            200 -> Pair(response.body(), meta.version)
+            200 -> Pair(response.body(), meta.token)
             404 -> null
             else -> throw IOException(errorMessage("read", response))
         }
@@ -198,10 +198,9 @@ class DriveFiles(
                     .build()
             }
             if (response.statusCode() !in 200..299) throw IOException(errorMessage("overwrite", response))
-            val version = parseJson(response, "overwrite").str("version") ?: ""
-            return version.ifEmpty { requireVersion(id) }
+            return stamp(id)
         }
-        return resumableUpload(
+        resumableUpload(
             id = id,
             total = bytes.size.toLong(),
             readChunk = { offset, length ->
@@ -210,6 +209,7 @@ class DriveFiles(
             },
             progress = {},
         )
+        return stamp(id)
     }
 
     override fun overwriteFile(id: String, file: Path, progress: (Long) -> Unit): String {
@@ -226,15 +226,15 @@ class DriveFiles(
             }
             if (response.statusCode() !in 200..299) throw IOException(errorMessage("overwrite", response))
             progress(total)
-            val version = parseJson(response, "overwrite").str("version") ?: ""
-            return version.ifEmpty { requireVersion(id) }
+            return stamp(id)
         }
-        return resumableUpload(
+        resumableUpload(
             id = id,
             total = total,
             readChunk = { offset, length -> readChunk(file, offset, length) },
             progress = progress,
         )
+        return stamp(id)
     }
 
     /**
@@ -312,6 +312,22 @@ class DriveFiles(
         }
     }
 
+    /** Tags the current content with a fresh nonce (metadata-only PATCH) and returns it as the CAS token. */
+    private fun stamp(id: String): String {
+        val nonce = newNonce()
+        val body = JsonObject().apply { add("appProperties", JsonObject().apply { addProperty(NONCE_PROPERTY, nonce) }) }
+        val response = sendBytesWithRetry("stamp") { token ->
+            HttpRequest.newBuilder(URI.create("$apiRoot/files/$id?fields=id"))
+                .header("Authorization", "Bearer $token")
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .timeout(REQUEST_TIMEOUT)
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(gson.toJson(body), StandardCharsets.UTF_8))
+                .build()
+        }
+        if (response.statusCode() !in 200..299) throw IOException(errorMessage("stamp", response))
+        return nonce
+    }
+
     private fun requireVersion(id: String): String {
         val meta = meta(id) ?: throw IOException("Drive: file $id vanished after write")
         return meta.version
@@ -321,7 +337,7 @@ class DriveFiles(
 
     override fun casById(id: String, bytes: ByteArray, expectedVersion: String): BoxCas {
         val current = meta(id) ?: return BoxCas.Conflict(null)
-        if (current.version != expectedVersion) return BoxCas.Conflict(current.version)
+        if (current.token != expectedVersion) return BoxCas.Conflict(current.token)
         val nonce = newNonce()
         val metadata = JsonObject().apply {
             add("appProperties", JsonObject().apply { addProperty(NONCE_PROPERTY, nonce) })
@@ -335,7 +351,7 @@ class DriveFiles(
         )
         sleeper(settleMs)
         val after = meta(id) ?: return BoxCas.Conflict(null)
-        return if (after.nonce == nonce) BoxCas.Ok(after.version) else BoxCas.Conflict(after.version)
+        return if (after.nonce == nonce) BoxCas.Ok(nonce) else BoxCas.Conflict(after.token)
     }
 
     // ---------------------------------------------------------------- create / share

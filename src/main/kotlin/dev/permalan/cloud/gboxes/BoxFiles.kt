@@ -3,7 +3,13 @@ package dev.permalan.cloud.gboxes
 import java.nio.file.Path
 
 /** Metadata of one Drive file (a "box"): its version is Drive's `version` field. */
-data class BoxMeta(val id: String, val version: String, val size: Long, val nonce: String?)
+data class BoxMeta(val id: String, val version: String, val size: Long, val nonce: String?) {
+    /**
+     * CAS token for this content. Drive bumps `version` again a few seconds after a write (seen live:
+     * +1 within 1-4 s), so a version-based CAS reports false conflicts. The per-write nonce is stable.
+     */
+    val token: String get() = nonce ?: "v:$version"
+}
 
 /** Outcome of a compare-and-set write by file id. [Conflict.currentVersion] is null when the file is absent. */
 sealed class BoxCas {

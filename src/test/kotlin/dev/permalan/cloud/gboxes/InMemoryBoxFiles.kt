@@ -10,7 +10,8 @@ import java.security.SecureRandom
  * Thread-safe in-memory [BoxFiles] fake for tests.
  *
  * Every file id maps to (bytes, version, nonce). Versions are monotonically increasing integers
- * rendered as strings. [casById] is an atomic compare of the version under a lock (no settle wait).
+ * rendered as strings; the nonce is the per-write CAS token, returned by [read], [overwrite] and
+ * [casById]. [casById] is an atomic compare of the nonce under a lock (no settle wait).
  */
 class InMemoryBoxFiles : BoxFiles {
 
@@ -61,7 +62,7 @@ class InMemoryBoxFiles : BoxFiles {
 
     override fun read(id: String): Pair<ByteArray, String>? = synchronized(lock) {
         reads++
-        slots[id]?.let { it.bytes.copyOf() to it.version.toString() }
+        slots[id]?.let { it.bytes.copyOf() to it.nonce }
     }
 
     override fun readRange(id: String, offset: Long, length: Int): ByteArray = synchronized(lock) {
@@ -82,7 +83,7 @@ class InMemoryBoxFiles : BoxFiles {
         val current = requireSlotLocked(id)
         val next = Slot(bytes.copyOf(), current.version + 1, newNonceLocked())
         slots[id] = next
-        next.version.toString()
+        next.nonce
     }
 
     override fun overwriteFile(id: String, file: Path, progress: (Long) -> Unit): String {
@@ -95,12 +96,12 @@ class InMemoryBoxFiles : BoxFiles {
     override fun casById(id: String, bytes: ByteArray, expectedVersion: String): BoxCas = synchronized(lock) {
         casCalls++
         val current = slots[id] ?: return@synchronized BoxCas.Conflict(null)
-        if (current.version.toString() != expectedVersion) {
-            return@synchronized BoxCas.Conflict(current.version.toString())
+        if (current.nonce != expectedVersion) {
+            return@synchronized BoxCas.Conflict(current.nonce)
         }
         val next = Slot(bytes.copyOf(), current.version + 1, newNonceLocked())
         slots[id] = next
-        BoxCas.Ok(next.version.toString())
+        BoxCas.Ok(next.nonce)
     }
 
     override fun createFolder(name: String): String = synchronized(lock) {

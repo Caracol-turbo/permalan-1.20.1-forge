@@ -740,7 +740,7 @@ class HostSession(
             active = false
             if (wasActive && !leaseLostEmitted.get()) {
                 try {
-                    lease.release()
+                    if (!lease.release()) PermaLan.LOG.warn("Lease release for {} lost a write race: guests will see the host until the lease expires", cloudId)
                 } catch (e: Exception) {
                     PermaLan.LOG.warn("Failed to release lease for {}: {}", cloudId, e.message)
                 }
