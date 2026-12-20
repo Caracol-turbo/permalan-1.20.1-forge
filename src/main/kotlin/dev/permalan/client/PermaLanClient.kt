@@ -76,6 +76,11 @@ object PermaLanClient {
         val id = (server as MinecraftServerAccessor).storageSource.levelId
         lanPorts[id] = port
         PermaLan.LOG.info("LAN world '{}' opened on port {}", id, port)
+        // PermaLAN takes this world over (already permanent, or about to ask): hide vanilla's
+        // "Local game hosted on port N" line that the Open to LAN screen adds right after (B50).
+        if (!forHoplineInvite && (store.binding(id) != null || id !in declined)) {
+            dropPublishLineUntil = System.currentTimeMillis() + DROP_PUBLISH_LINE_MS
+        }
         val mc = Minecraft.getInstance()
         mc.execute {
             if (store.binding(id) != null) {
@@ -96,6 +101,8 @@ object PermaLanClient {
                     } else {
                         mc.show(null)
                         declined.add(id)
+                        // Plain LAN world after all: give back the port line we hid.
+                        mc.chatMessage(Component.translatable("commands.publish.started", port))
                         mc.chatMessage(Component.translatable("permalan.prompt.declined"))
                     }
                 },
@@ -105,6 +112,20 @@ object PermaLanClient {
                 Component.translatable("permalan.prompt.no")
             ))
         }
+    }
+
+    @Volatile
+    private var dropPublishLineUntil = 0L
+    private const val DROP_PUBLISH_LINE_MS = 5_000L
+
+    /** True once for vanilla's publish line right after PermaLAN took the world over (ChatPublishLineMixin). */
+    @JvmStatic
+    fun shouldDropPublishLine(message: Component): Boolean {
+        if (System.currentTimeMillis() > dropPublishLineUntil) return false
+        val contents = message.contents as? net.minecraft.network.chat.contents.TranslatableContents ?: return false
+        if (contents.key != "commands.publish.started") return false
+        dropPublishLineUntil = 0L
+        return true
     }
 
     @JvmStatic
