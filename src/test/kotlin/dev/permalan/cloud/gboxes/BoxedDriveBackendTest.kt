@@ -35,7 +35,8 @@ class BoxedDriveBackendTest {
         index: BoxIndex,
         creator: Boolean = true,
         clock: () -> Long = System::currentTimeMillis,
-    ) = BoxedDriveBackend(files, index, isCreator = creator, sleeper = {}, clock = clock)
+        sleeper: (Long) -> Unit = {},
+    ) = BoxedDriveBackend(files, index, isCreator = creator, sleeper = sleeper, clock = clock)
 
     private fun dirFiles(files: InMemoryBoxFiles, index: BoxIndex): JsonObject {
         val bytes = files.read(index.dir)?.first ?: error("dir file missing")
@@ -247,8 +248,11 @@ class BoxedDriveBackendTest {
     fun concurrentCreatesFromTwoPlayersAllExistWithDistinctBoxes() {
         val files = InMemoryBoxFiles()
         val index = files.newWorld()
-        val a = backend(files, index, creator = true)
-        val b = backend(files, index, creator = false)
+        // A real (scaled-down) backoff: with a no-op sleeper two tight retry loops can keep colliding
+        // until the retry limit, which the randomized delay prevents in real use.
+        val backoff: (Long) -> Unit = { ms -> Thread.sleep((ms / 10).coerceAtLeast(1)) }
+        val a = backend(files, index, creator = true, sleeper = backoff)
+        val b = backend(files, index, creator = false, sleeper = backoff)
         val perPlayer = 20
         val pool = Executors.newFixedThreadPool(2)
         val ready = CountDownLatch(2)

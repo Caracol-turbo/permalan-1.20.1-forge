@@ -343,7 +343,15 @@ object HandoffElection {
 
     /** Step 4. */
     private fun hostAsChosen(s: RunState, nowServerMs: Long): HandoffOutcome {
-        // 4. I am the chosen one: run Host path
+        // 4. I am the chosen one: run Host path. If another player already holds the world (for
+        // example one who joined from the server list meanwhile), join them without first saying
+        // "you are the new host".
+        val before = try { s.leaseManager.status() } catch (e: Exception) { null }
+        val holderNow = (before as? LeaseStatus.Alive)?.lease?.holder
+        if (holderNow != null && holderNow.id != s.self.id && holderNow.id != s.observedOldHolderId) {
+            PermaLan.LOG.info("Handoff: {} already took the host role; joining them", holderNow.name)
+            awaitChosenHost(s, HandoffEntry(holderNow.id, holderNow.name, 0L, 0L))?.let { return it }
+        }
         s.onStatus(HandoffStatus.YouHost)
         val head = extractHead(s.leaseManager.status())
         deleteOwnEntry(s.backend, s.cloudId, s.self.id)

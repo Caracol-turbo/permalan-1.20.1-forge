@@ -787,7 +787,7 @@ class HostSession(
      * Blocking (one lease write); false when the lease is no longer held or the write failed.
      */
     fun publishClosing(): Boolean = try {
-        active && lease.setStartPhase(LeaseManager.PHASE_CLOSING, 0)
+        active && lease.setStartPhase(LeaseManager.PHASE_CLOSING, null)
     } catch (e: Exception) {
         PermaLan.LOG.debug("Could not publish the closing phase for {}: {}", cloudId, e.javaClass.simpleName)
         false
@@ -861,7 +861,9 @@ class HostSession(
             synchronized(lock) {
                 lastSentAt = System.currentTimeMillis()
                 lastSentPct = 0
-                publish(0)
+                // No percent until the upload really moves: the save and pack step before it took ~12 s
+                // and guests read "0 %" all that time.
+                publish(null)
             }
         }
 
@@ -878,7 +880,7 @@ class HostSession(
             }
         }
 
-        private fun publish(pct: Int) {
+        private fun publish(pct: Int?) {
             try {
                 if (!lease.setStartPhase(LeaseManager.PHASE_CLOSING, pct)) {
                     PermaLan.LOG.debug("Closing phase {} not published for {}: lease no longer held", pct, cloudId)

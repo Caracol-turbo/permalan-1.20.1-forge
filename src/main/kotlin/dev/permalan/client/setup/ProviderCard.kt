@@ -27,6 +27,9 @@ internal fun pressAllowed(band: IntRange?): Boolean {
     val mc = Minecraft.getInstance()
     val screenH = mc.window.screenHeight
     if (screenH <= 0) return true
+    //? if >=26.4 {
+    /*val y = dev.hopline.compat.guiMouseY().toDouble()
+    *///?} else
     val y = mc.mouseHandler.ypos() * mc.window.guiScaledHeight / screenH
     return y.toInt() in band
 }

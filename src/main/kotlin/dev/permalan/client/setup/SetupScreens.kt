@@ -475,7 +475,7 @@ class ProviderScreen(
             val widget = build(y)
             addWidget(widget)
             scrollWidgets += widget
-            widget.visible = y + itemHeight > scrollTop && y < scrollBottom
+            widget.setShown(y + itemHeight > scrollTop && y < scrollBottom) // visible is protected in 26.4
             when (widget) {
                 is ProviderCard -> widget.clickBand = band
                 is ConnectedCloudCard -> widget.clickBand = band
@@ -521,6 +521,9 @@ class ProviderScreen(
             }
         }
         val listMouseY = if (mouseY in scrollTop until scrollBottom) mouseY else -1
+        //? if >=26.4 {
+        /*for (w in scrollWidgets) w.extractRenderState(guiGraphics)
+        *///?} else
         for (w in scrollWidgets) w.render(guiGraphics, mouseX, listMouseY, partialTick)
         guiGraphics.disableScissor()
         if (maxScroll > 0) drawScrollbar(guiGraphics, left)
