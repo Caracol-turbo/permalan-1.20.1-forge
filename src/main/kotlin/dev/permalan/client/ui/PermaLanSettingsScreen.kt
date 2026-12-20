@@ -32,6 +32,14 @@ class PermaLanSettingsScreen(private val parent: Screen?) :
         y += BUTTON_HEIGHT + GAP
 
         addRenderableWidget(
+            Button.builder(Component.translatable("permalan.worlds.button")) {
+                Minecraft.getInstance().show(PermanentWorldsScreen(this))
+            }.bounds(left, y, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .build(),
+        )
+        y += BUTTON_HEIGHT + GAP
+
+        addRenderableWidget(
             Button.builder(Component.translatable("permalan.backups.open")) {
                 dev.permalan.client.Backups.open(this)
             }.bounds(left, y, BUTTON_WIDTH, BUTTON_HEIGHT)
