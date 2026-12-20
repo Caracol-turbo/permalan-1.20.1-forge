@@ -681,6 +681,8 @@ class WorldSettingsScreen(
                 onConnected = { newAccount ->
                     if (newAccount.appKey == account.appKey) {
                         // Same Google account: store.addAccount already updated that account's token.
+                        // An open session of this world still holds the revoked token: point it at the new one.
+                        dev.permalan.cloud.gdrive.DriveTokenSource.replaceRefreshToken(account.refreshToken, newAccount.refreshToken)
                         statusMessage = Component.translatable("permalan.settings.revoke_done")
                         statusColor = UiStyle.SUCCESS
                         Minecraft.getInstance().show(this@WorldSettingsScreen)

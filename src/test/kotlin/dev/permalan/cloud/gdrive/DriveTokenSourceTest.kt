@@ -100,4 +100,16 @@ class DriveTokenSourceTest {
         assertEquals("at-ok", source.accessToken())
         assertNull(source.lastFailure)
     }
+
+    @Test
+    fun aReplacedRefreshTokenIsUsedOnTheNextRefresh() {
+        val source = source("rt-old-revoked")
+        assertEquals("at-1", source.accessToken())
+        DriveTokenSource.replaceRefreshToken("rt-old-revoked", "rt-new")
+        // The cached access token was issued for the revoked grant: it is dropped and the new refresh token is used.
+        assertEquals("at-2", source.accessToken())
+        val last = fake.requests.last { it.path == "/drive/refresh" }
+        kotlin.test.assertTrue(last.body.contains("rt-new"))
+        kotlin.test.assertFalse(last.body.contains("rt-old-revoked"))
+    }
 }
