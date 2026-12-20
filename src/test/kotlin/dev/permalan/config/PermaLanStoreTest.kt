@@ -155,4 +155,18 @@ class PermaLanStoreTest {
         assertEquals(1, store.worldsUsing("acc-1"))
         assertEquals(2, store.worldsUsing("acc-2"))
     }
+
+    @Test
+    fun `localLevelForCloud finds the bound world folder only when it exists (B48)`() {
+        val store = PermaLanStore(root.resolve("store"))
+        val saves = Files.createDirectories(root.resolve("saves"))
+        store.bindRemote("My World", "acc-1", "cloud-1")
+        assertNull(store.localLevelForCloud("cloud-1", saves), "no folder yet")
+        Files.createDirectories(saves.resolve("My World"))
+        assertEquals("My World", store.localLevelForCloud("cloud-1", saves))
+        assertNull(store.localLevelForCloud("cloud-other", saves))
+        store.bindRemote("../escape", "acc-1", "cloud-2")
+        Files.createDirectories(root.resolve("escape"))
+        assertNull(store.localLevelForCloud("cloud-2", saves), "never leaves the saves folder")
+    }
 }

@@ -24,6 +24,7 @@ data class HandoffEntry(
 sealed class HandoffStatus {
     data class WaitingRelease(val hostName: String? = null) : HandoffStatus()
     data class Rejoining(val hostName: String? = null) : HandoffStatus()
+    data class HostSaving(val hostName: String?, val progress: Int?) : HandoffStatus()
     object Collecting : HandoffStatus()
     object YouHost : HandoffStatus()
     data class WaitingHost(val hostName: String) : HandoffStatus()
@@ -261,6 +262,15 @@ object HandoffElection {
                         }
                     }
                     return null
+                }
+                if (status.lease.state == LeaseState.HOSTING && status.lease.startPhase == LeaseManager.PHASE_CLOSING) {
+                    // The old host stopped serving and is uploading the world before releasing: wait for it
+                    // instead of retrying P2P against a server that is gone. Alive means its heartbeat is
+                    // fresh, so the wait is bounded by the lease's own TTL rather than the release timeout.
+                    val savingHost = holder.name.trim().takeIf { it.isNotEmpty() }
+                    s.onStatus(HandoffStatus.HostSaving(savingHost, status.lease.startProgress))
+                    sleepInterruptibly(pollIntervalMs, s.isCancelled)
+                    continue
                 }
                 val nowMs = System.currentTimeMillis()
                 if (nowMs - releaseStartMs >= RELEASE_WAIT_TIMEOUT_MS) {

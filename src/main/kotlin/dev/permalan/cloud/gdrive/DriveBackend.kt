@@ -10,6 +10,7 @@ import dev.permalan.cloud.Quota
 import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.Versioned
+import dev.permalan.cloud.copyReporting
 import dev.hopline.util.arr
 import dev.permalan.util.bool
 import dev.hopline.util.obj
@@ -521,6 +522,10 @@ class DriveBackend(
     }
 
     override fun download(path: String, target: Path) {
+        download(path, target, onBytes = {})
+    }
+
+    override fun download(path: String, target: Path, onBytes: (Long) -> Unit) {
         val file = findFile(path) ?: throw IOException("Drive file not found: $path")
         val absoluteTarget = target.toAbsolutePath()
         val parent = absoluteTarget.parent
@@ -551,7 +556,7 @@ class DriveBackend(
         }
         try {
             response.body().use { stream ->
-                Files.copy(stream, temp, StandardCopyOption.REPLACE_EXISTING)
+                copyReporting(stream, temp, onBytes)
             }
             try {
                 Files.move(temp, absoluteTarget, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)

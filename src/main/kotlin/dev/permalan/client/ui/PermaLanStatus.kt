@@ -54,7 +54,6 @@ internal object PermaLanStatus {
         registered = true
         registrations.add(HostStatusSources.register(hostSource))
         registrations.add(StatusSections.register(worldSection))
-        registrations.add(StatusSections.register(p2pSection))
         registrations.add(SettingsPages.register(settingsPage))
     }
 
@@ -90,67 +89,58 @@ internal object PermaLanStatus {
 
         override fun title(): Component = Component.translatable("permalan.status.section.world")
 
+        // Shown while PermaLAN hosts, or when no mod shares the world at all; hidden when
+        // Hopline shares a plain world.
+        override fun visible(): Boolean =
+            HostController.statusSnapshot().hosting || HostStatusSources.active() == null
+
         override fun draw(cols: InfoColumns) {
             drawWorldSection(cols, HostController.statusSnapshot())
         }
 
-        override fun buttons(): List<StatusButton> = listOfNotNull(
+        override fun buttons(): List<StatusButton> {
+            val hosting = HostController.statusSnapshot().hosting
+            val result = ArrayList<StatusButton>(4)
             // Worlds on "each friend's own Google account": the creator adds or removes friends by e-mail here.
             gboxesCreatorAccount()?.let { account ->
-                StatusButton(label = { Component.translatable("permalan.status.gboxes_share") }) { parent ->
+                result.add(StatusButton(label = { Component.translatable("permalan.status.gboxes_share") }) { parent ->
                     Minecraft.getInstance().show(GboxesShareScreen(parent, account))
-                }
-            },
-            StatusButton(label = { Component.translatable("permalan.settings.open") }) { parent ->
-                val ctx = HostController.settingsContext()
-                Minecraft.getInstance().show(
-                    WorldSettingsScreen(
-                        parent,
-                        ctx.backend,
-                        ctx.cloudId,
-                        ctx.server,
-                        ctx.server != null && ctx.cloudId != null,
+                })
+            }
+            result.add(
+                StatusButton(label = { Component.translatable("permalan.settings.open") }) { parent ->
+                    val ctx = HostController.settingsContext()
+                    Minecraft.getInstance().show(
+                        WorldSettingsScreen(
+                            parent,
+                            ctx.backend,
+                            ctx.cloudId,
+                            ctx.server,
+                            ctx.server != null && ctx.cloudId != null,
+                        )
                     )
-                )
-            },
-            StatusButton(label = { Component.translatable("permalan.backups.open") }) { parent ->
-                dev.permalan.client.Backups.open(parent)
-            },
-            StatusButton(
-                label = { copyButtonLabel() },
-                active = { copyInviteActive() },
-            ) {
-                val invite = extractCopyValue(HostController.inviteChatLine())
-                if (invite != null) {
-                    Minecraft.getInstance().keyboardHandler.clipboard = invite
-                    copiedUntilMs = System.currentTimeMillis() + COPIED_FEEDBACK_MS
-                }
-            },
-            StatusButton(label = { debugButtonLabel() }) {
-                ClientSettings.debugMode = !ClientSettings.debugMode
-            },
-        )
-    }
-
-    /** The creator account of the current world when it lives on "gboxes" (each friend's own Google account). */
-    private fun gboxesCreatorAccount(): dev.permalan.config.CloudAccount? {
-        val cloudId = HostController.settingsContext().cloudId ?: return null
-        val store = dev.permalan.client.PermaLanClient.store
-        val account = store.bindingForCloud(cloudId)?.let { store.account(it.accountId) } ?: return null
-        return account.takeIf { it.provider == dev.permalan.cloud.gboxes.BoxWorld.PROVIDER && dev.permalan.cloud.gboxes.BoxWorld.isCreatorKey(it.appKey) }
-    }
-
-    private val p2pSection = object : StatusSectionProvider {
-        override val id: String = "permalan:p2p"
-        override val order: Int = 150
-        override val column: StatusColumn = StatusColumn.RIGHT
-
-        override fun visible(): Boolean = HostController.statusSnapshot().hosting
-
-        override fun title(): Component = Component.translatable("permalan.status.section.connection")
-
-        override fun draw(cols: InfoColumns) {
-            drawP2pSection(cols, HostController.statusSnapshot())
+                },
+            )
+            result.add(
+                StatusButton(label = { Component.translatable("permalan.backups.open_short") }) { parent ->
+                    dev.permalan.client.Backups.open(parent)
+                },
+            )
+            if (!hosting) return result
+            result.add(
+                StatusButton(
+                    label = { copyButtonLabel() },
+                    active = { copyInviteActive() },
+                ) {
+                    val invite = extractCopyValue(HostController.inviteChatLine())
+                    if (invite != null) {
+                        Minecraft.getInstance().keyboardHandler.clipboard = invite
+                        copiedUntilMs = System.currentTimeMillis() + COPIED_FEEDBACK_MS
+                    }
+                },
+            )
+            // Debug mode lives on the PermaLAN settings page (B47): one less button row here.
+            return result
         }
     }
 
@@ -159,7 +149,10 @@ internal object PermaLanStatus {
             // No hosting session: nothing to report, and the next one asks for the free space again.
             freeSpaceRequested = false
             freeSpaceState = FreeSpaceState.Loading
-            cols.plainLine(Component.translatable("permalan.status.not_hosting").string, COLOR_DIM)
+            // Right after opening a PermaLAN world the session is still starting (lease, settings):
+            // say so instead of "not hosted", which read as wrong until the first status arrived (B44).
+            val key = if (HostController.isHosting()) "permalan.status.starting" else "permalan.status.not_hosting"
+            cols.plainLine(Component.translatable(key).string, COLOR_DIM)
             return
         }
         if (!freeSpaceRequested) {
@@ -185,6 +178,9 @@ internal object PermaLanStatus {
             is FreeSpaceState.Loaded -> formatFreeSpace(st).string to if (st.freeBytes != null) COLOR_VALUE else COLOR_WARN
         }
         cols.item("permalan.status.label.free_space", freeText, freeColor)
+        // P2P state and notifications here, not in a second "direct connection" section beside
+        // Hopline's own (B47).
+        drawP2pSection(cols, snap)
         snap.lastError?.let { cols.item("permalan.status.error", it, COLOR_BAD) }
         dev.permalan.client.ExitSync.lastExitError?.let {
             cols.plainLine(Component.translatable("permalan.status.exit_error", it).string, COLOR_BAD)
@@ -316,4 +312,12 @@ internal object PermaLanStatus {
     private const val COLOR_BAD = HoplineScreen.ERROR
     private const val COLOR_GRAY = HoplineUi.GRAY
     private const val COLOR_DIM = 0xFFCCCCCC.toInt()
+    /** The creator account of the current world when it lives on "gboxes" (each friend's own Google account). */
+    private fun gboxesCreatorAccount(): dev.permalan.config.CloudAccount? {
+        val cloudId = HostController.settingsContext().cloudId ?: return null
+        val store = dev.permalan.client.PermaLanClient.store
+        val account = store.bindingForCloud(cloudId)?.let { store.account(it.accountId) } ?: return null
+        return account.takeIf { it.provider == dev.permalan.cloud.gboxes.BoxWorld.PROVIDER && dev.permalan.cloud.gboxes.BoxWorld.isCreatorKey(it.appKey) }
+    }
+
 }

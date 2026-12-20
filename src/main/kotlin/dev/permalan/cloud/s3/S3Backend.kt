@@ -7,6 +7,7 @@ import dev.permalan.cloud.Quota
 import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.Versioned
+import dev.permalan.cloud.copyReporting
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import org.xml.sax.ErrorHandler
@@ -145,6 +146,10 @@ class S3Backend(
     }
 
     override fun download(path: String, target: Path) {
+        download(path, target, onBytes = {})
+    }
+
+    override fun download(path: String, target: Path, onBytes: (Long) -> Unit) {
         val key = objectKey(path)
         val uri = objectUri(key)
         val absoluteTarget = target.toAbsolutePath()
@@ -172,7 +177,7 @@ class S3Backend(
         val temp = Files.createTempFile(parent, tempPrefix, ".tmp")
         try {
             response.body().use { stream ->
-                Files.copy(stream, temp, StandardCopyOption.REPLACE_EXISTING)
+                copyReporting(stream, temp, onBytes)
             }
             try {
                 Files.move(

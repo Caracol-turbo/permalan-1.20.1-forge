@@ -273,7 +273,7 @@ class CloudsScreen(
     private fun displayName(account: dev.permalan.config.CloudAccount): String {
         val twins = PermaLanClient.store.accounts().count { it.label == account.label }
         if (twins <= 1) return account.label
-        val date = java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm")
+        val date = java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", gameLocale())
             .format(java.time.Instant.ofEpochMilli(account.createdAt).atZone(java.time.ZoneId.systemDefault()))
         return Component.translatable("permalan.clouds.account_added", account.label, date).string
     }

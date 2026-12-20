@@ -103,6 +103,7 @@ class WorldDownloader(
 
         val progressLock = Any()
         var doneBytes = initialDoneBytes
+        var streamedBytes = 0L
 
         val parallelism = backend.uploadParallelism.coerceAtLeast(1)
         val threadCounter = AtomicInteger(1)
@@ -120,15 +121,29 @@ class WorldDownloader(
                                 throw InterruptedException("Download cancelled")
                             }
                             val tmp = packsDir.resolve(".tmp-${pack.name}-${UUID.randomUUID()}")
+                            var packStreamed = 0L
+                            var completed = false
                             try {
-                                backend.download(pack.remotePath, tmp)
+                                backend.download(pack.remotePath, tmp) { delta ->
+                                    synchronized(progressLock) {
+                                        packStreamed += delta
+                                        streamedBytes += delta
+                                        progress((doneBytes + streamedBytes).coerceIn(0L, totalBytes), totalBytes)
+                                    }
+                                }
                                 moveReplacing(tmp, pack.localFile)
+                                synchronized(progressLock) {
+                                    // Count the finished pack exactly, whatever its backend reported.
+                                    streamedBytes -= packStreamed
+                                    doneBytes += pack.size
+                                    completed = true
+                                    progress((doneBytes + streamedBytes).coerceIn(0L, totalBytes), totalBytes)
+                                }
                             } finally {
                                 Files.deleteIfExists(tmp)
-                            }
-                            synchronized(progressLock) {
-                                doneBytes += pack.size
-                                progress(doneBytes.coerceIn(0L, totalBytes), totalBytes)
+                                if (!completed) {
+                                    synchronized(progressLock) { streamedBytes -= packStreamed }
+                                }
                             }
                         },
                     ),

@@ -289,6 +289,19 @@ class PermaLanStore(private val baseDir: Path) {
 
     /** Worlds this PC can join again with one click: (levelId, cloudId) bindings with a valid account. */
     @Synchronized
+    /**
+     * The world folder in [savesDir] bound to [cloudId], if it still exists: the local copy of a
+     * permanent world. Used to open a world that was never uploaded (B48), so its creator is not
+     * locked out when it is reached from the server list.
+     */
+    fun localLevelForCloud(cloudId: String, savesDir: Path): String? {
+        val levelId = bindingForCloud(cloudId)?.levelId?.takeIf { it.isNotBlank() } ?: return null
+        val base = savesDir.toAbsolutePath().normalize()
+        val dir = base.resolve(levelId).normalize()
+        if (dir.parent != base || !Files.isDirectory(dir)) return null
+        return levelId
+    }
+
     fun knownRemoteWorlds(): List<Pair<String, String>> {
         if (!Files.isDirectory(worldsDir)) return emptyList()
         val result = mutableListOf<Pair<String, String>>()

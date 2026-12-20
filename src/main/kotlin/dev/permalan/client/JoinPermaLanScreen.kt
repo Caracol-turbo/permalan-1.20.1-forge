@@ -344,7 +344,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
             JoinStep.DOWNLOAD -> Component.translatable("permalan.joinui.step.download")
             JoinStep.OPEN -> Component.translatable("permalan.joinui.step.open")
         }
-        // Centre the step list as a block (its widest line), instead of pinning it to the bar's left edge.
+        // Centre the step list as a block; at the bar's left edge it looked left-aligned in narrow windows.
         val stepsWidth = markerCol + visibleSteps.maxOf { font.width(stepLabel(it)) }
         val stepsLeft = centerX - stepsWidth / 2
         for (step in visibleSteps) {
@@ -796,7 +796,10 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val myAttempt = state.myAttempt
         val invite = state.invite
         val head = JoinFlow.extractHead(state.leaseStatus)
+        // B48: a world reached from the server list carries no level id; if it was never uploaded,
+        // fall back to this PC's local copy bound to the same cloud id so its creator can open it.
         val localLevel = localLevelId ?: pendingLocalLevelId
+            ?: if (head == null) state.store.localLevelForCloud(invite.cloudId, mc.levelSource.baseDir) else null
         hostDecision = true
         downloadDone = 0L
         downloadTotal = 0L
@@ -814,6 +817,12 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                 PermaLanClient.allowOpenOnce(localLevel)
                 mc.openLocalWorld(localLevel, parent) { mc.show(parent) }
             }
+            return false
+        }
+        if (head == null) {
+            // Nothing in the cloud yet and no local copy here: the creator has to open the world once.
+            // Fail on the connect step (active now), not on the mod check.
+            failWithComponent(mc, myAttempt, Component.translatable("permalan.join.empty_world"))
             return false
         }
         setStep(JoinStep.MODS, STEP_ACTIVE)
@@ -959,6 +968,15 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         )
         "confirming" -> Component.translatable("permalan.join.wait_host.confirming", decision.holderName)
         "opening" -> Component.translatable("permalan.join.wait_host.opening", decision.holderName)
+        LeaseManager.PHASE_CLOSING -> if (decision.startProgress != null) {
+            Component.translatable(
+                "permalan.join.wait_host.host_saving",
+                decision.holderName,
+                decision.startProgress.toString(),
+            )
+        } else {
+            Component.translatable("permalan.join.wait_host.host_saving_noprogress", decision.holderName)
+        }
         else -> Component.translatable("permalan.join.waiting_host", decision.holderName)
     }
 

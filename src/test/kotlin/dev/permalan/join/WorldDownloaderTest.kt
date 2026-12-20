@@ -1,6 +1,7 @@
 package dev.permalan.join
 
 import dev.permalan.cloud.LocalFolderBackend
+import dev.permalan.cloud.StorageBackend
 import dev.permalan.host.HostEvent
 import dev.permalan.host.HostSession
 import dev.permalan.lease.Holder
@@ -16,6 +17,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -220,6 +222,79 @@ class WorldDownloaderTest {
         }
         assertFalse(Files.exists(targetDir3))
         assertDirectoriesEqualByteForByte(hostWorld, targetDir2)
+    }
+
+    /** Delegates to [delegate] but reports three byte deltas (3/4 of each pack) while downloading. */
+    private class DeltaBackend(private val delegate: LocalFolderBackend) : StorageBackend by delegate {
+        val reportedDeltas = AtomicInteger()
+        val completedDownloads = AtomicInteger()
+
+        override fun download(path: String, target: Path, onBytes: (Long) -> Unit) {
+            delegate.download(path, target)
+            val chunk = Files.size(target) / 4
+            repeat(3) {
+                onBytes(chunk)
+                reportedDeltas.incrementAndGet()
+            }
+            completedDownloads.incrementAndGet()
+        }
+    }
+
+    @Test
+    fun `download reports byte deltas before a pack completes and ends at totalBytes`() {
+        val cloudDir = tmp.resolve("cloud")
+        val hostWorld = createTinyWorld(tmp.resolve("host-world"), seed = 5)
+        val hostCache = tmp.resolve("host-cache")
+        val now = 1_000_000L
+        val local = LocalFolderBackend(cloudDir, clock = { now })
+
+        val events = LinkedBlockingQueue<HostEvent>()
+        val session = newSession(local, hostCache, hostWorld, events) { now }
+        val head: String
+        try {
+            assertTrue(session.start())
+            assertIs<HostEvent.Uploaded>(awaitNonProgressEvent(events))
+            head = assertNotNull(LeaseJson.fromJson(local.readSmall("worlds/$cloudId/lease.json")!!.bytes).head)
+        } finally {
+            session.stop(finalSync = false)
+        }
+
+        val fake = DeltaBackend(local)
+        val joinerCache = tmp.resolve("joiner-cache")
+        val targetDir = tmp.resolve("saves/downloaded-world")
+        val downloader = WorldDownloader(fake, cloudId, joinerCache)
+
+        val progress = ArrayList<Pair<Long, Long>>()
+        val completedWhenReported = ArrayList<Int>()
+        downloader.download(head, targetDir) { done, total ->
+            progress.add(done to total)
+            completedWhenReported.add(fake.completedDownloads.get())
+        }
+
+        assertDirectoriesEqualByteForByte(hostWorld, targetDir)
+        val last = progress.last()
+        assertEquals(last.second, last.first)
+        assertTrue(last.second > 0L)
+        val deltaCount = fake.reportedDeltas.get()
+        assertTrue(deltaCount >= 3 && deltaCount % 3 == 0, "fake reports three deltas per pack, got $deltaCount")
+
+        // Deltas are reported as increasing values while no pack has completed yet...
+        val beforeCompletion = progress.indices.filter {
+            completedWhenReported[it] == 0 && progress[it].first > 0L
+        }
+        assertTrue(beforeCompletion.size >= 3, "expected at least three byte-level updates before a pack completes: $progress")
+        for (i in 1 until beforeCompletion.size) {
+            assertTrue(
+                progress[beforeCompletion[i]].first > progress[beforeCompletion[i - 1]].first,
+                "streamed progress must increase: $progress",
+            )
+        }
+        assertTrue(progress[beforeCompletion.last()].first < last.second, "streamed progress must stay below the total")
+        // ...and progress never goes backwards, ending exactly at totalBytes.
+        for (i in 1 until progress.size) {
+            assertTrue(progress[i].first >= progress[i - 1].first, "progress must never go back: $progress")
+        }
+        assertEquals(last.second, last.first)
     }
 
     @Test

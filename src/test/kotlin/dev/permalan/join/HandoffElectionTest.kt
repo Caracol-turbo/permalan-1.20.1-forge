@@ -4,6 +4,7 @@ import dev.permalan.cloud.LocalFolderBackend
 import dev.permalan.lease.Holder
 import dev.permalan.lease.Lease
 import dev.permalan.lease.LeaseJson
+import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseState
 import dev.permalan.lease.Transport
 import org.junit.jupiter.api.io.TempDir
@@ -167,6 +168,64 @@ class HandoffElectionTest {
         HandoffElection.pollIntervalOverrideMs = null
         HandoffElection.rejoinFirstDelayOverrideMs = null
         HandoffElection.rejoinRetryOverrideMs = null
+    }
+
+    @Test
+    fun `waits as HostSaving while the old host closes instead of rejoining`() {
+        val backend = LocalFolderBackend(tempDir, 10_000_000L) { leaseNow }
+        val cloudId = "cloud-closing"
+        val leasePath = "worlds/$cloudId/lease.json"
+        writeHostingLease(backend, cloudId, listOf(Transport("lan", "192.168.1.5:25565")))
+        val initial = backend.readSmall(leasePath)!!
+        val closing = LeaseJson.fromJson(initial.bytes).copy(
+            startPhase = LeaseManager.PHASE_CLOSING,
+            startProgress = 40,
+        )
+        backend.writeIfMatch(leasePath, LeaseJson.toJson(closing), initial.etag)
+
+        val statuses = ArrayList<HandoffStatus>()
+        var connects = 0
+        var idle = false
+        HandoffElection.pollIntervalOverrideMs = 5L
+        HandoffElection.rejoinFirstDelayOverrideMs = 0L
+        HandoffElection.rejoinRetryOverrideMs = 5L
+        try {
+            val outcome = HandoffElection.run(
+                backend = backend,
+                cloudId = cloudId,
+                self = self,
+                oldHolderId = host.id,
+                isCancelled = { idle },
+                onStatus = { status ->
+                    statuses.add(status)
+                    if (
+                        status is HandoffStatus.HostSaving &&
+                        statuses.count { it is HandoffStatus.HostSaving } >= 3
+                    ) {
+                        val current = backend.readSmall(leasePath)!!
+                        val released = LeaseJson.fromJson(current.bytes).copy(
+                            state = LeaseState.IDLE,
+                            startPhase = null,
+                            startProgress = null,
+                        )
+                        backend.writeIfMatch(leasePath, LeaseJson.toJson(released), current.etag)
+                        idle = true
+                    }
+                },
+                onBecomeHost = { false },
+                onConnect = { _, _ ->
+                    connects += 1
+                    true
+                },
+            )
+            assertEquals(HandoffOutcome.Cancelled, outcome)
+            assertEquals(0, connects)
+            assertTrue(statuses.count { it is HandoffStatus.HostSaving } >= 3)
+            assertTrue(statuses.contains(HandoffStatus.HostSaving("Alice", 40)))
+            assertTrue(statuses.none { it is HandoffStatus.Rejoining })
+        } finally {
+            clearOverrides()
+        }
     }
 
     @Test

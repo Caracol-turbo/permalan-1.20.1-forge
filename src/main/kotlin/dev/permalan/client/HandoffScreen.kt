@@ -196,6 +196,16 @@ class HandoffScreen(
                                     Component.translatable("permalan.handoff.rejoining")
                                 }
                             }
+                            is HandoffStatus.HostSaving -> {
+                                heading = title
+                                val name = st.hostName?.trim().orEmpty()
+                                when {
+                                    name.isEmpty() -> Component.translatable("permalan.handoff.waiting_release")
+                                    st.progress != null ->
+                                        Component.translatable("permalan.handoff.host_saving", name, st.progress.toString())
+                                    else -> Component.translatable("permalan.handoff.host_saving_noprogress", name)
+                                }
+                            }
                             is HandoffStatus.Collecting -> Component.translatable("permalan.handoff.collecting")
                             is HandoffStatus.YouHost -> Component.translatable("permalan.handoff.you_host")
                             is HandoffStatus.WaitingHost -> Component.translatable("permalan.handoff.waiting_host", st.hostName)

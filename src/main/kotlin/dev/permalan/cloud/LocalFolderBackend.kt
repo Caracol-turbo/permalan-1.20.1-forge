@@ -87,9 +87,13 @@ class LocalFolderBackend(
     }
 
     override fun download(path: String, target: Path) {
+        download(path, target, onBytes = {})
+    }
+
+    override fun download(path: String, target: Path, onBytes: (Long) -> Unit) {
         val source = resolve(path)
         target.toAbsolutePath().parent?.let { Files.createDirectories(it) }
-        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
+        Files.newInputStream(source).use { input -> copyReporting(input, target, onBytes) }
     }
 
     // Walks run under the write lock: a concurrent write renames its temp file mid-walk otherwise.

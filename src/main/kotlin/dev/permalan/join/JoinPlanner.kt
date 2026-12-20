@@ -1,6 +1,7 @@
 package dev.permalan.join
 
 import dev.permalan.lease.Lease
+import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseState
 import dev.permalan.lease.LeaseStatus
 import dev.permalan.lease.Transport
@@ -53,6 +54,10 @@ object JoinPlanner {
             val transports = supported(lease.transports)
             if (holder?.id == selfId) {
                 JoinDecision.HostedBySelf(lease)
+            } else if (lease.state == LeaseState.HOSTING && lease.startPhase == LeaseManager.PHASE_CLOSING) {
+                // The host stopped serving and is uploading the world before releasing (B46): its old
+                // transports lead to a server that is gone, so wait instead of connecting.
+                JoinDecision.WaitHost(holder?.name ?: "?", startPhase = lease.startPhase, startProgress = lease.startProgress)
             } else if (lease.state == LeaseState.STARTING || transports.isEmpty()) {
                 val noRoutes = lease.state == LeaseState.HOSTING && transports.isEmpty() &&
                     lease.hostingSinceMillis != null && nowMillis - lease.hostingSinceMillis >= P2P_PUBLISH_GRACE_MILLIS

@@ -441,19 +441,22 @@ class GoogleScriptBackend(
      * Each bridge call has seconds of latency and moves base64 text, so big files are fetched as
      * DOWNLOAD_SLICE-sized ranges over several concurrent calls instead of one whole-file get.
      */
-    private fun downloadParallel(path: String): ByteArray {
+    private fun downloadParallel(path: String, onBytes: (Long) -> Unit = {}): ByteArray {
         val parent = path.substringBeforeLast('/', "")
         val size = runCatching { list(parent).firstOrNull { it.path.trim('/') == path.trim('/') }?.size }.getOrNull()
         if (size == null || size <= DOWNLOAD_SLICE) {
-            if (accessToken() != null) {
+            val bytes = if (accessToken() != null) {
                 val resp = driveMedia(driveFileId(path), null)
                 if (resp.status != 200 && resp.status != 206) {
                     throw IOException("Drive HTTP ${resp.status}")
                 }
-                return resp.body
+                resp.body
+            } else {
+                val res = call("get", mapOf("path" to path))
+                bridgeGetData(res)
             }
-            val res = call("get", mapOf("path" to path))
-            return bridgeGetData(res)
+            onBytes(bytes.size.toLong())
+            return bytes
         }
         val out = ByteArray(Math.toIntExact(size))
         val slices = (0 until size step DOWNLOAD_SLICE.toLong()).toList()
@@ -467,6 +470,7 @@ class GoogleScriptBackend(
                     val part = readRange(path, offset, len)
                     if (part.size != len) throw IOException("Google bridge: short range at $offset (${part.size}/$len)")
                     System.arraycopy(part, 0, out, offset.toInt(), len)
+                    onBytes(len.toLong())
                 }
             }
             for (f in futures) {
@@ -484,7 +488,11 @@ class GoogleScriptBackend(
     }
 
     override fun download(path: String, target: Path) {
-        val bytes = downloadParallel(path)
+        download(path, target, onBytes = {})
+    }
+
+    override fun download(path: String, target: Path, onBytes: (Long) -> Unit) {
+        val bytes = downloadParallel(path, onBytes)
 
         val absoluteTarget = target.toAbsolutePath()
         val parent = absoluteTarget.parent

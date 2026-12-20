@@ -29,6 +29,7 @@ logs/
 .env.*
 whitelist.json
 accounts.json
+!src/test/resources/**/accounts.json
 options.txt
 
 # Binaries (keep only the Gradle wrapper)

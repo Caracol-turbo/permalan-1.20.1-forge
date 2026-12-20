@@ -353,7 +353,12 @@ class HostSession(
     @Volatile
     private var minNextGeneration: Long = 0L
 
-    private fun syncNowAttempt(freshSave: Boolean, runGc: Boolean, attempt: Int): HostEvent {
+    private fun syncNowAttempt(
+        freshSave: Boolean,
+        runGc: Boolean,
+        attempt: Int,
+        closingProgress: ((doneBytes: Long, totalBytes: Long) -> Unit)? = null,
+    ): HostEvent {
         syncLock.withLock {
             if (!active) {
                 return HostEvent.Error("Session is not active")
@@ -387,7 +392,7 @@ class HostSession(
                 val packBytes = packSizes.sum()
                 val totalBytes = packBytes + manifestBytes.size.toLong()
 
-                val progress = UploadProgress(totalBytes, allPacks.size)
+                val progress = UploadProgress(totalBytes, allPacks.size, closingProgress)
 
                 uploadPacks(allPacks, packSizes, progress::reportPackProgress, progress::markPackFinished)
                 verifyUploadedPacks(allPacks, packSizes)
@@ -397,7 +402,7 @@ class HostSession(
                 }
 
                 val manifestPath = "$root/manifests/$generation.json"
-                val conflict = writeManifest(manifestPath, manifestBytes, allPacks, generation, runGc, attempt)
+                val conflict = writeManifest(manifestPath, manifestBytes, allPacks, generation, runGc, attempt, closingProgress)
                 if (conflict != null) return conflict
                 progress.emitFinal()
 
@@ -494,8 +499,16 @@ class HostSession(
         }
     }
 
-    /** Progress of the parallel pack uploads of one sync; every emit runs under [progressLock]. */
-    private inner class UploadProgress(private val totalBytes: Long, packCount: Int) {
+    /**
+     * Progress of the parallel pack uploads of one sync; every emit runs under [progressLock].
+     * [onProgress], when set, runs right after each emitted progress event (from the upload worker
+     * thread, never the render thread); the final sync uses it to publish the closing phase.
+     */
+    private inner class UploadProgress(
+        private val totalBytes: Long,
+        packCount: Int,
+        private val onProgress: ((doneBytes: Long, totalBytes: Long) -> Unit)? = null,
+    ) {
         private val progressLock = Any()
         private val finishedBytes = AtomicLong(0L)
         private val inFlight = LongArray(packCount)
@@ -505,7 +518,9 @@ class HostSession(
             val now = System.currentTimeMillis()
             if (force || now - lastProgressMs >= PROGRESS_INTERVAL_MS) {
                 lastProgressMs = now
-                events(HostEvent.Progress(done.coerceIn(0L, totalBytes), totalBytes))
+                val clamped = done.coerceIn(0L, totalBytes)
+                events(HostEvent.Progress(clamped, totalBytes))
+                onProgress?.invoke(clamped, totalBytes)
             }
         }
 
@@ -543,6 +558,7 @@ class HostSession(
         generation: Long,
         runGc: Boolean,
         attempt: Int,
+        closingProgress: ((doneBytes: Long, totalBytes: Long) -> Unit)? = null,
     ): HostEvent? {
         when (backend.writeIfMatch(manifestPath, manifestBytes, null)) {
             is CasResult.Ok -> Unit
@@ -551,7 +567,7 @@ class HostSession(
                 minNextGeneration = generation + 1L
                 if (attempt < 3) {
                     PermaLan.LOG.warn("Manifest {} already exists; retrying with a newer generation", generation)
-                    return syncNowAttempt(freshSave = false, runGc = runGc, attempt = attempt + 1)
+                    return syncNowAttempt(freshSave = false, runGc = runGc, attempt = attempt + 1, closingProgress = closingProgress)
                 }
                 val err = HostEvent.Error("manifest exists")
                 events(err)
@@ -773,6 +789,8 @@ class HostSession(
      * all attempts are over so the UI can surface one failure toast.
      */
     private fun runFinalSync(freshSave: Boolean, runGc: Boolean): HostEvent {
+        val closing = ClosingReporter()
+        closing.begin()
         val maxAttempts = FINAL_SYNC_RETRY_DELAYS.size + 1
         var failures = 0
         var lastError: String
@@ -780,7 +798,7 @@ class HostSession(
             val attempt = failures + 1
             ExitSync.beginAttempt(attempt, maxAttempts)
             val result = try {
-                syncNow(freshSave = freshSave, runGc = runGc)
+                syncNowAttempt(freshSave, runGc, 0, closing::onProgress)
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Final sync failed for {}: {}", cloudId, e.message)
                 HostEvent.Error(e.message ?: e.javaClass.simpleName)
@@ -810,6 +828,51 @@ class HostSession(
                     }
                 }
                 else -> return result
+            }
+        }
+    }
+
+    /**
+     * Publishes [LeaseManager.PHASE_CLOSING] with the upload percent to the held lease while the final
+     * sync runs, so guests wait instead of trying to reach a host that has stopped serving. Writes come
+     * from the upload progress callback (a worker thread, never the render thread), at most once every
+     * [CLOSING_PHASE_INTERVAL_MS] and only after the percent moved by at least [CLOSING_PHASE_MIN_STEP]
+     * points, whichever comes later. A false result means the lease is no longer held; exceptions are
+     * logged at DEBUG so they never abort the final sync.
+     */
+    private inner class ClosingReporter {
+        private val lock = Any()
+        private var lastSentAt = 0L
+        private var lastSentPct = 0
+
+        fun begin() {
+            synchronized(lock) {
+                lastSentAt = System.currentTimeMillis()
+                lastSentPct = 0
+                publish(0)
+            }
+        }
+
+        fun onProgress(doneBytes: Long, totalBytes: Long) {
+            if (totalBytes <= 0L) return
+            val pct = ((doneBytes.coerceIn(0L, totalBytes) * 100L) / totalBytes).toInt().coerceIn(0, 100)
+            synchronized(lock) {
+                val now = System.currentTimeMillis()
+                if (now - lastSentAt < CLOSING_PHASE_INTERVAL_MS) return
+                if (pct - lastSentPct < CLOSING_PHASE_MIN_STEP) return
+                lastSentAt = now
+                lastSentPct = pct
+                publish(pct)
+            }
+        }
+
+        private fun publish(pct: Int) {
+            try {
+                if (!lease.setStartPhase(LeaseManager.PHASE_CLOSING, pct)) {
+                    PermaLan.LOG.debug("Closing phase {} not published for {}: lease no longer held", pct, cloudId)
+                }
+            } catch (e: Exception) {
+                PermaLan.LOG.debug("Could not publish closing phase {} for {}: {}", pct, cloudId, e.javaClass.simpleName)
             }
         }
     }
@@ -1006,6 +1069,8 @@ class HostSession(
 
     companion object {
         private const val PROGRESS_INTERVAL_MS = 500L
+        private const val CLOSING_PHASE_INTERVAL_MS = 3_000L
+        private const val CLOSING_PHASE_MIN_STEP = 10
         private const val RELEASE_RETRY_DELAY_MS = 1_500L
         private const val FALLBACK_CHECK_INTERVAL_MILLIS = 30_000L
         private const val FALLBACK_EXTRA_MILLIS = 120_000L
