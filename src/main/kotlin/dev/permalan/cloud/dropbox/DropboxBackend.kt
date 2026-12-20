@@ -8,6 +8,7 @@ import dev.permalan.cloud.Quota
 import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.Versioned
+import dev.permalan.cloud.copyReporting
 import dev.permalan.util.boolLenient
 import dev.permalan.util.longLenient
 import dev.hopline.util.obj
@@ -426,6 +427,10 @@ class DropboxBackend(
     }
 
     override fun download(path: String, target: Path) {
+        download(path, target, onBytes = {})
+    }
+
+    override fun download(path: String, target: Path, onBytes: (Long) -> Unit) {
         val arg = asciiHeaderJson(JsonObject().apply { addProperty("path", dbPath(path)) })
         val absoluteTarget = target.toAbsolutePath()
         val parent = absoluteTarget.parent ?: throw IOException("Target has no parent directory: $target")
@@ -451,7 +456,7 @@ class DropboxBackend(
         val temp = Files.createTempFile(parent, absoluteTarget.fileName.toString() + ".", ".part")
         try {
             response.body().use { stream ->
-                Files.copy(stream, temp, StandardCopyOption.REPLACE_EXISTING)
+                copyReporting(stream, temp, onBytes)
             }
             try {
                 Files.move(

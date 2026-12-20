@@ -16,6 +16,27 @@ data class Versioned(val bytes: ByteArray, val etag: String) {
     override fun hashCode(): Int = 31 * bytes.contentHashCode() + etag.hashCode()
 }
 
+/**
+ * Copies [input] into [target] in 64 KiB chunks, calling [onBytes] with each chunk's length as it is written.
+ */
+internal fun copyReporting(input: java.io.InputStream, target: java.nio.file.Path, onBytes: (Long) -> Unit) {
+    java.nio.file.Files.newOutputStream(
+        target,
+        java.nio.file.StandardOpenOption.CREATE,
+        java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
+        java.nio.file.StandardOpenOption.WRITE,
+    ).use { out ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            if (n == 0) continue
+            out.write(buffer, 0, n)
+            onBytes(n.toLong())
+        }
+    }
+}
+
 sealed class CasResult {
     data class Ok(val etag: String) : CasResult()
     data class Conflict(val currentEtag: String?) : CasResult()   // currentEtag null = file absent
@@ -30,6 +51,14 @@ interface StorageBackend {
     fun upload(path: String, file: java.nio.file.Path, progress: (Long) -> Unit = {})   // unconditional, for immutable blobs
     fun readRange(path: String, offset: Long, length: Int): ByteArray
     fun download(path: String, target: java.nio.file.Path)
+    /**
+     * Like [download], reporting bytes as they arrive: [onBytes] receives each newly received byte count (a delta), possibly
+     * from several threads. The default reports the whole file once at the end.
+     */
+    fun download(path: String, target: java.nio.file.Path, onBytes: (Long) -> Unit) {
+        download(path, target)
+        onBytes(java.nio.file.Files.size(target))
+    }
     fun list(prefix: String): List<RemoteFile>
     /** Faster listing used by tight polling loops; backends with a direct API override this. */
     fun listQuick(prefix: String): List<RemoteFile> = list(prefix)

@@ -209,6 +209,10 @@ class StripedBackend(
         ownerOf(path).download(path, target)
     }
 
+    override fun download(path: String, target: Path, onBytes: (Long) -> Unit) {
+        ownerOf(path).download(path, target, onBytes)
+    }
+
     override fun list(prefix: String): List<RemoteFile> = listMerged(prefix) { it.list(prefix) }
 
     override fun listQuick(prefix: String): List<RemoteFile> = listMerged(prefix) { it.listQuick(prefix) }

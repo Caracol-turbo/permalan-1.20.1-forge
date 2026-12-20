@@ -23,6 +23,7 @@ import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
@@ -344,6 +345,36 @@ class GoogleScriptBackendTest {
         b.download("worlds/w1/packs/auth.pack", target)
         assertContentEquals(payload, Files.readAllBytes(target))
         assertEquals(tokensAfterUpload + 1, bridge.tokenCount.get(), "expected exactly one token refresh on 401")
+    }
+
+    @Test
+    fun downloadReportsBytesPerSliceAndOnceForSmallFiles() {
+        bridge.directEnabled = true
+        val b = directBackend()
+
+        // > 2 MiB and + 10 000 bytes: three DOWNLOAD_SLICE-sized ranges fetched in parallel.
+        val big = ByteArray((2 shl 21) + 10_000) { ((it * 7 + 1) % 256).toByte() }
+        val bigSrc = tempDir.resolve("stream.bin")
+        Files.write(bigSrc, big)
+        b.upload("worlds/w1/packs/stream.pack", bigSrc) { }
+        val bigDeltas = CopyOnWriteArrayList<Long>()
+        val bigTarget = tempDir.resolve("out/stream.pack")
+        b.download("worlds/w1/packs/stream.pack", bigTarget) { bigDeltas.add(it) }
+        assertContentEquals(big, Files.readAllBytes(bigTarget))
+        assertEquals(3, bigDeltas.size, "expected one delta per slice: $bigDeltas")
+        assertEquals(big.size.toLong(), bigDeltas.sum())
+        assertTrue(bigDeltas.all { it > 0L })
+
+        // Below the slice size: a single request reports the whole file once.
+        val small = ByteArray(10_000) { ((it * 3) % 256).toByte() }
+        val smallSrc = tempDir.resolve("small.bin")
+        Files.write(smallSrc, small)
+        b.upload("worlds/w1/packs/small.pack", smallSrc) { }
+        val smallDeltas = CopyOnWriteArrayList<Long>()
+        val smallTarget = tempDir.resolve("out/small.pack")
+        b.download("worlds/w1/packs/small.pack", smallTarget) { smallDeltas.add(it) }
+        assertContentEquals(small, Files.readAllBytes(smallTarget))
+        assertEquals(listOf(small.size.toLong()), smallDeltas.toList())
     }
 
     @Test
