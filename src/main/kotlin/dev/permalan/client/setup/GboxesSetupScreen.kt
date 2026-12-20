@@ -96,7 +96,7 @@ class GboxesSetupScreen(
         Thread({
             var preparing = false
             try {
-                val tokens = DriveSignIn(openBrowser = { url -> dev.hopline.compat.openLink(url) })
+                val tokens = DriveSignIn(openBrowser = { url -> dev.hopline.compat.openLink(url) }, spanish = net.minecraft.client.Minecraft.getInstance().options.languageCode.lowercase(java.util.Locale.ROOT).startsWith("es"))
                     .run(isCancelled = { cancelled })
                 val refreshToken = tokens.refreshToken
                     ?: throw DriveAuthException(DriveFailure.OTHER, "bad_response")

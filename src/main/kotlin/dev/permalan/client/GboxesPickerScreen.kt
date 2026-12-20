@@ -87,7 +87,7 @@ class GboxesPickerScreen(
                 // The Google Picker selects at most 100 files at a time: a retry offers only the files
                 // still missing, so each round is one Ctrl+A.
                 val offer = (pendingIds?.takeIf { it.isNotEmpty() } ?: ids).take(MAX_PICK)
-                val tokens = DriveSignIn(openBrowser = { dev.hopline.compat.openLink(it) })
+                val tokens = DriveSignIn(openBrowser = { dev.hopline.compat.openLink(it) }, spanish = net.minecraft.client.Minecraft.getInstance().options.languageCode.lowercase(java.util.Locale.ROOT).startsWith("es"))
                     .run(timeoutMs = PICK_TIMEOUT_MS, pickerFileIds = offer, isCancelled = { cancelled })
                 val refreshToken = tokens.refreshToken
                     ?: throw DriveAuthException(DriveFailure.OTHER, "bad_response")
