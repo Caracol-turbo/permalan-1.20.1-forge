@@ -265,4 +265,23 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
         PermaLan.LOG.warn("Could not add permanent worlds to the server list: {}", e.message)
         0
     }
+
+    /** Removes this PC's server-list entries of [cloudId] (B49). Returns how many were removed; saves if any. */
+    @JvmStatic
+    fun removePermanentEntries(mc: Minecraft, cloudId: String): Int = try {
+        val list = ServerList(mc).also { it.load() }
+        val toRemove = ArrayList<ServerData>()
+        for (i in 0 until list.size()) {
+            val data = list.get(i)
+            if (isPermaLan(data.ip) && InviteCodec.decode(data.ip)?.cloudId == cloudId) toRemove.add(data)
+        }
+        for (data in toRemove) list.remove(data)
+        if (toRemove.isNotEmpty()) list.save()
+        runCatching { PermaLanClient.store.setHiddenFromServerList(cloudId, false) }
+            .onFailure { PermaLan.LOG.warn("Could not forget the removed server entry: {}", it.message) }
+        toRemove.size
+    } catch (e: Exception) {
+        PermaLan.LOG.warn("Could not remove a world from the server list: {}", e.message)
+        0
+    }
 }
