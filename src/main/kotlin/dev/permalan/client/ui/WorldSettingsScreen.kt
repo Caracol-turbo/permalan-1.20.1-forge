@@ -586,15 +586,15 @@ class WorldSettingsScreen(
         checkUpdatesBtn.active = !forcedOff && !saving
         rows.add(listOf(Cell(checkUpdatesBtn, 1)))
 
-        val checkUpdatesNote = DrawWidget(columnWidth, LINE_HEIGHT) { g, x, y, w, _ ->
-            g.drawString(
-                font,
-                font.ellipsize(Component.translatable("permalan.update.check.global").string, w),
-                x,
-                y,
-                COLOR_MUTED,
-                false,
-            )
+        // The note wraps and its row grows with it instead of ellipsizing.
+        val checkUpdatesNoteLines = font.wrapLines(Component.translatable("permalan.update.check.global"), columnWidth)
+        val checkUpdatesNoteStep = font.lineHeight + 2
+        val checkUpdatesNote = DrawWidget(columnWidth, checkUpdatesNoteLines.size * checkUpdatesNoteStep) { g, x, y, _, _ ->
+            var lineY = y
+            for (line in checkUpdatesNoteLines) {
+                g.drawString(font, line, x, lineY, COLOR_MUTED, false)
+                lineY += checkUpdatesNoteStep
+            }
         }
         rows.add(listOf(Cell(checkUpdatesNote, 1)))
 

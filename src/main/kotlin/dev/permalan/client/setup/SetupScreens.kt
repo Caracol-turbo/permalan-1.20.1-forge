@@ -1,7 +1,7 @@
 package dev.permalan.client.setup
 
 import dev.permalan.client.ui.UiStyle
-import dev.permalan.client.ui.ellipsize
+import dev.permalan.client.ui.wrapLines
 import dev.hopline.compat.setShown
 import dev.hopline.compat.openLink
 import dev.hopline.compat.chatMessage
@@ -23,6 +23,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.util.FormattedCharSequence
 import java.util.Locale
 
 private const val COLUMN_WIDTH = 310
@@ -120,7 +121,7 @@ class SetupIntroScreen(
     }
 }
 
-/** Card for an already connected cloud, drawn like [ProviderCard] with two text lines. */
+/** Card for an already connected cloud, drawn like [ProviderCard] with the worlds description wrapped below the title. */
 class ConnectedCloudCard(
     x: Int,
     y: Int,
@@ -129,11 +130,25 @@ class ConnectedCloudCard(
     private val worldCount: Component,
     private val worldsLine: Component,
     private val onClick: () -> Unit,
-) : AbstractButton(x, y, width, HEIGHT, label) {
+) : AbstractButton(x, y, width, layoutHeight(width, worldsLine), label) {
 
     companion object {
-        const val HEIGHT = 30
+        private const val PAD_X = 6
+        private const val TITLE_Y = 6
+        private const val WORLDS_Y = 17
+        private const val LINE_SPACING = 2
+        private const val BOTTOM_PAD = 4
+
+        /** Height the card needs at [width]: the title row, then the worlds description on as many lines as it wraps to. */
+        fun layoutHeight(width: Int, worldsLine: Component): Int {
+            val font = Minecraft.getInstance().font
+            val lines = font.wrapLines(worldsLine, (width - 2 * PAD_X).coerceAtLeast(1)).size.coerceAtLeast(1)
+            return WORLDS_Y + lines * (font.lineHeight + LINE_SPACING) + BOTTOM_PAD - LINE_SPACING
+        }
     }
+
+    private val wrappedWorlds: List<FormattedCharSequence> =
+        Minecraft.getInstance().font.wrapLines(worldsLine, (width - 2 * PAD_X).coerceAtLeast(1))
 
     //? if >=1.21.9 {
     /*override fun onPress(input: net.minecraft.client.input.InputWithModifiers) {
@@ -162,12 +177,15 @@ class ConnectedCloudCard(
         g.renderOutline(x, y, width, height, outlineColor)
 
         val font = Minecraft.getInstance().font
-        g.drawString(font, label, x + 6, y + 6, 0xFFFFFFFF.toInt(), true)
-        g.drawString(font, worldCount, x + width - 6 - font.width(worldCount), y + 6, 0xFFA0A0A0.toInt(), true)
+        g.drawString(font, label, x + PAD_X, y + TITLE_Y, 0xFFFFFFFF.toInt(), true)
+        g.drawString(font, worldCount, x + width - PAD_X - font.width(worldCount), y + TITLE_Y, 0xFFA0A0A0.toInt(), true)
 
-        val maxLine2Width = width - 12
-        val shown = font.ellipsize(worldsLine.string, maxLine2Width)
-        g.drawString(font, shown, x + 6, y + 17, 0xFFA0A0A0.toInt(), true)
+        // The worlds description wraps and the card grows with it instead of ellipsizing.
+        var lineY = y + WORLDS_Y
+        for (line in wrappedWorlds) {
+            g.drawString(font, line, x + PAD_X, lineY, 0xFFA0A0A0.toInt(), false)
+            lineY += font.lineHeight + LINE_SPACING
+        }
     }
 }
 
@@ -275,11 +293,13 @@ class ProviderScreen(
                 1 -> Component.translatable("permalan.setup.provider2.world_one")
                 else -> Component.translatable("permalan.setup.provider2.worlds", names.size.toString())
             }
+            val line2 = Component.literal(line2Text)
+            val cardHeight = ConnectedCloudCard.layoutHeight(COLUMN_WIDTH, line2)
             val offset = cy
-            widgetItems += Triple(offset, ConnectedCloudCard.HEIGHT) { y ->
-                connectedCard(left, y, labelText, count, line2Text, account)
+            widgetItems += Triple(offset, cardHeight) { y ->
+                connectedCard(left, y, labelText, count, line2, account)
             }
-            cy += ConnectedCloudCard.HEIGHT + 4
+            cy += cardHeight + 4
         }
         cy += 2
         headers += cy to Component.translatable("permalan.setup.provider2.new")
@@ -292,7 +312,7 @@ class ProviderScreen(
         y: Int,
         labelText: String,
         count: Component,
-        line2Text: String,
+        line2: Component,
         account: CloudAccount,
     ): AbstractButton =
         ConnectedCloudCard(
@@ -301,7 +321,7 @@ class ProviderScreen(
             COLUMN_WIDTH,
             Component.literal(labelText),
             count,
-            Component.literal(line2Text),
+            line2,
         ) {
             store.bind(levelId, account.id)
             finish(levelId)

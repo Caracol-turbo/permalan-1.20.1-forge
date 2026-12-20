@@ -1,6 +1,8 @@
 package dev.permalan.client.ui
 
 import net.minecraft.client.gui.Font
+import net.minecraft.network.chat.Component
+import net.minecraft.util.FormattedCharSequence
 
 private const val ELLIPSIS = "…"
 
@@ -11,6 +13,10 @@ fun Font.ellipsize(text: String, maxWidth: Int): String =
     } else {
         plainSubstrByWidth(text, (maxWidth - width(ELLIPSIS)).coerceAtLeast(0)) + ELLIPSIS
     }
+
+/** [text] word-wrapped to [maxWidth] pixels: one entry per line, never ellipsized. Empty text has no lines. */
+fun Font.wrapLines(text: Component, maxWidth: Int): List<FormattedCharSequence> =
+    if (text.string.isEmpty()) emptyList() else split(text, maxWidth.coerceAtLeast(1))
 
 /**
  * A wrapped label that screens draw every frame but only rebuild (wrap) when its text, colour or

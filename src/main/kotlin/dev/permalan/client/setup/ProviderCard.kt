@@ -2,12 +2,14 @@ package dev.permalan.client.setup
 
 import dev.permalan.client.ui.UiStyle
 import dev.permalan.client.ui.ellipsize
+import dev.permalan.client.ui.wrapLines
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.AbstractButton
 import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.network.chat.Component
+import net.minecraft.util.FormattedCharSequence
 
 enum class Difficulty(val key: String, val color: Int) {
     EASY("permalan.setup.difficulty.easy", UiStyle.SUCCESS),
@@ -25,23 +27,47 @@ class ProviderCard(
     private val pros: Component,
     private val cons: Component,
     private val onClick: () -> Unit,
-) : AbstractButton(x, y, width, layoutHeight(width, title, difficulty, timeText), title) {
+) : AbstractButton(x, y, width, layoutHeight(width, title, difficulty, timeText, pros, cons), title) {
 
     companion object {
-        /** Title and pros/cons line; the time and difficulty sit right-aligned on the title line. */
-        const val TWO_LINE_HEIGHT = 36
-
-        /** Title, time/difficulty on its own line, then pros/cons (narrow cards). */
-        const val THREE_LINE_HEIGHT = 40
-
         private const val PAD_X = 6
         private const val HEADER_GAP = 4
+        private const val TITLE_Y = 5
+        private const val SECONDARY_Y = 16
+        private const val GAP_BELOW_ONE_LINE_HEADER = 6
+        private const val GAP_BELOW_TWO_LINE_HEADER = 2
+        private const val LINE_SPACING = 2
+        private const val BOTTOM_PAD = 4
 
-        /** Height the card needs at [width]: the secondary label moves to its own line when it does not fit. */
-        fun layoutHeight(width: Int, title: Component, difficulty: Difficulty, timeText: Component): Int {
+        /**
+         * Height the card needs at [width]: the header is one line, or two when the secondary label does not fit
+         * beside the title, and the pros and the cons each wrap on their own lines below it.
+         */
+        fun layoutHeight(
+            width: Int,
+            title: Component,
+            difficulty: Difficulty,
+            timeText: Component,
+            pros: Component,
+            cons: Component,
+        ): Int {
             val font = Minecraft.getInstance().font
-            return if (headerFits(font, width, title, difficulty, timeText)) TWO_LINE_HEIGHT else THREE_LINE_HEIGHT
+            val maxTextWidth = textWidth(width)
+            val bodyLines = font.wrapLines(pros, maxTextWidth).size + font.wrapLines(cons, maxTextWidth).size
+            return headerHeight(font, width, title, difficulty, timeText) + bodyLines * lineStep(font) + BOTTOM_PAD
         }
+
+        private fun textWidth(width: Int): Int = (width - 2 * PAD_X).coerceAtLeast(1)
+
+        private fun lineStep(font: Font): Int = font.lineHeight + LINE_SPACING
+
+        /** Y offset from the top of the card where the pros/cons block starts. */
+        private fun headerHeight(font: Font, width: Int, title: Component, difficulty: Difficulty, timeText: Component): Int =
+            if (headerFits(font, width, title, difficulty, timeText)) {
+                TITLE_Y + font.lineHeight + GAP_BELOW_ONE_LINE_HEADER
+            } else {
+                SECONDARY_Y + font.lineHeight + GAP_BELOW_TWO_LINE_HEADER
+            }
 
         private fun secondaryWidth(font: Font, difficulty: Difficulty, timeText: Component): Int =
             font.width(timeWithSep(timeText)) + font.width(Component.translatable(difficulty.key))
@@ -56,6 +82,10 @@ class ProviderCard(
 
         private fun timeWithSep(timeText: Component): Component = Component.empty().append(timeText).append(" · ")
     }
+
+    private val maxTextWidth: Int = textWidth(width)
+    private val wrappedPros: List<FormattedCharSequence> = Minecraft.getInstance().font.wrapLines(pros, maxTextWidth)
+    private val wrappedCons: List<FormattedCharSequence> = Minecraft.getInstance().font.wrapLines(cons, maxTextWidth)
 
     //? if >=1.21.9 {
     /*override fun onPress(input: net.minecraft.client.input.InputWithModifiers) {
@@ -98,70 +128,51 @@ class ProviderCard(
         val diffComp = Component.translatable(difficulty.key)
         val timeWithSep = timeWithSep(timeText)
         val timeColor = if (active) UiStyle.MUTED else 0xFF707070.toInt()
-        val maxTextWidth = width - 2 * PAD_X
         val diffWidth = font.width(diffComp)
         val timeWidth = font.width(timeWithSep)
 
         val prosColor = if (active) 0xFF7FD97F.toInt() else 0xFF707070.toInt()
         val consColor = if (active) 0xFFE07070.toInt() else 0xFF707070.toInt()
 
-        if (font.width(title) <= maxTextWidth - timeWidth - diffWidth - HEADER_GAP) {
+        if (headerFits(font, width, title, difficulty, timeText)) {
             // Compact: title on the left, time and difficulty right-aligned on the same line.
-            g.drawString(font, title, x + PAD_X, y + 5, titleColor, true)
+            g.drawString(font, title, x + PAD_X, y + TITLE_Y, titleColor, true)
             val diffX = x + width - PAD_X - diffWidth
-            g.drawString(font, diffComp, diffX, y + 5, difficulty.color, true)
-            g.drawString(font, timeWithSep, diffX - timeWidth, y + 5, timeColor, true)
-            drawProsCons(g, font, x, y + 20, maxTextWidth, prosColor, consColor)
+            g.drawString(font, diffComp, diffX, y + TITLE_Y, difficulty.color, true)
+            g.drawString(font, timeWithSep, diffX - timeWidth, y + TITLE_Y, timeColor, true)
         } else {
             // Narrow: the title stays on its own line and the whole time/difficulty label
             // ("~4 min · Medium") moves to the next line as one unit, never split across lines.
-            g.drawString(font, font.ellipsize(title.string, maxTextWidth), x + PAD_X, y + 5, titleColor, true)
+            g.drawString(font, font.ellipsize(title.string, maxTextWidth), x + PAD_X, y + TITLE_Y, titleColor, true)
             if (timeWidth + diffWidth <= maxTextWidth) {
-                g.drawString(font, timeWithSep, x + PAD_X, y + 16, timeColor, true)
-                g.drawString(font, diffComp, x + PAD_X + timeWidth, y + 16, difficulty.color, true)
+                g.drawString(font, timeWithSep, x + PAD_X, y + SECONDARY_Y, timeColor, true)
+                g.drawString(font, diffComp, x + PAD_X + timeWidth, y + SECONDARY_Y, difficulty.color, true)
             } else {
                 // Even the secondary label alone is wider than the card: ellipsize it whole.
                 val whole = Component.empty().append(timeWithSep).append(diffComp)
-                g.drawString(font, font.ellipsize(whole.string, maxTextWidth), x + PAD_X, y + 16, timeColor, true)
+                g.drawString(font, font.ellipsize(whole.string, maxTextWidth), x + PAD_X, y + SECONDARY_Y, timeColor, true)
             }
-            drawProsCons(g, font, x, y + 27, maxTextWidth, prosColor, consColor)
         }
+
+        // Pros and cons each get their own wrapped lines below the header: they are never ellipsized.
+        var textY = y + headerHeight(font, width, title, difficulty, timeText)
+        textY = drawWrapped(g, font, wrappedPros, textY, prosColor)
+        drawWrapped(g, font, wrappedCons, textY, consColor)
     }
 
-    /** Draws pros and cons on [lineY], both ellipsized inside [maxTextWidth] when they do not fit together. */
-    private fun drawProsCons(
+    /** Draws [lines] from [startY], one under the other; returns the Y after the last line. */
+    private fun drawWrapped(
         g: GuiGraphics,
         font: Font,
-        x: Int,
-        lineY: Int,
-        maxTextWidth: Int,
-        prosColor: Int,
-        consColor: Int,
-    ) {
-        val prosWidth = font.width(pros)
-        val consWidth = font.width(cons)
-        val gapWidth = font.width("  ")
-        if (prosWidth + gapWidth + consWidth <= maxTextWidth) {
-            g.drawString(font, pros, x + PAD_X, lineY, prosColor, true)
-            g.drawString(font, cons, x + PAD_X + prosWidth + gapWidth, lineY, consColor, true)
-            return
+        lines: List<FormattedCharSequence>,
+        startY: Int,
+        color: Int,
+    ): Int {
+        var lineY = startY
+        for (line in lines) {
+            g.drawString(font, line, x + PAD_X, lineY, color, false)
+            lineY += font.lineHeight + LINE_SPACING
         }
-        val budget = (maxTextWidth - gapWidth).coerceAtLeast(0)
-        val prosBudget: Int
-        val consBudget: Int
-        if (prosWidth <= budget / 2) {
-            prosBudget = prosWidth
-            consBudget = (budget - prosBudget).coerceAtLeast(0)
-        } else if (consWidth <= budget / 2) {
-            consBudget = consWidth
-            prosBudget = (budget - consBudget).coerceAtLeast(0)
-        } else {
-            prosBudget = budget * 3 / 5
-            consBudget = budget - prosBudget
-        }
-        val prosShown = font.ellipsize(pros.string, prosBudget)
-        val consShown = font.ellipsize(cons.string, consBudget)
-        g.drawString(font, prosShown, x + PAD_X, lineY, prosColor, true)
-        g.drawString(font, consShown, x + PAD_X + font.width(prosShown) + gapWidth, lineY, consColor, true)
+        return lineY
     }
 }
