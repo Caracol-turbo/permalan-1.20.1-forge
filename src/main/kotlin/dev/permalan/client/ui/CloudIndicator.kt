@@ -6,78 +6,69 @@ import dev.hopline.compat.overlayMessage
 import dev.hopline.compat.toastSink
 import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
+import dev.permalan.client.shortReason
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicReference
 
 object CloudIndicator {
-    private const val DONE_HOLD_MS = 2_000L
-    private const val FAIL_HOLD_MS = 5_000L
-    private const val FADE_MS = 500L
+    /** Toasts cut long text: the reason shown in the failure toast is kept to this many characters. */
+    private const val TOAST_REASON_MAX = 60
     private const val TOP_MARGIN = 26
     private const val RIGHT_MARGIN = 6
     private const val CLOUD_W = 16
     private const val CLOUD_H = 9
 
-    private enum class Phase { HIDDEN, UPLOADING, DONE, FAILED }
-
-    private data class Snapshot(
-        val phase: Phase,
-        val percent: Int,
-        val holdUntilMs: Long,
-        val fadeUntilMs: Long,
-    )
-
-    private val hiddenSnapshot = Snapshot(Phase.HIDDEN, 0, 0L, 0L)
-
-    // Immutable snapshot swapped atomically: writers replace it, the HUD frame reads it without a lock.
-    private val state = AtomicReference(hiddenSnapshot)
+    private val state = CloudIndicatorState()
 
     @JvmStatic
     fun begin() {
-        state.set(Snapshot(Phase.UPLOADING, 0, 0L, 0L))
+        state.begin()
     }
 
     @JvmStatic
     fun progress(doneBytes: Long, totalBytes: Long) {
-        val pct = if (totalBytes > 0L) {
-            ((doneBytes * 100L) / totalBytes).coerceIn(0L, 100L).toInt()
-        } else {
-            0
-        }
-        state.set(Snapshot(Phase.UPLOADING, pct, 0L, 0L))
+        state.progress(doneBytes, totalBytes)
     }
 
     @JvmStatic
     fun done() {
-        val now = System.currentTimeMillis()
-        state.set(Snapshot(Phase.DONE, 100, now + DONE_HOLD_MS, now + DONE_HOLD_MS + FADE_MS))
+        state.done()
+    }
+
+    /** Hides the icon: a failure belongs to the world session that showed it. */
+    @JvmStatic
+    fun reset() {
+        state.reset()
     }
 
     @JvmStatic
-    fun fail() {
-        // Red until the next upload starts (begin()); no fade.
-        state.set(Snapshot(Phase.FAILED, 0, Long.MAX_VALUE, Long.MAX_VALUE))
+    fun fail(reason: String? = null) {
+        val short = reason?.takeIf { it.isNotBlank() }?.let { shortReason(it, TOAST_REASON_MAX) }
+        state.fail(short)
         val mc = Minecraft.getInstance()
         mc.execute {
             if (mc.level != null) {
                 // The bar above the hotbar ("action bar").
                 mc.overlayMessage(Component.translatable("permalan.indicator.failed_bar"), false)
             } else {
-                // The world is already closed (final upload): a toast in the menus.
+                // The world is already closed (final upload): a toast in the menus, with the reason.
+                val body = if (short != null) {
+                    Component.translatable("permalan.indicator.failed_toast_body", short)
+                } else {
+                    Component.translatable("permalan.indicator.failed_toast")
+                }
                 net.minecraft.client.gui.components.toasts.SystemToast.add(
                     mc.toastSink,
                     dev.hopline.compat.TOAST_PERIODIC,
                     Component.translatable("permalan.indicator.failed_toast_title"),
-                    Component.translatable("permalan.indicator.failed_toast"),
+                    body,
                 )
             }
         }
     }
-
 
     @JvmStatic
     fun draw(guiGraphics: GuiGraphics) {
@@ -85,14 +76,7 @@ object CloudIndicator {
         if (mc.hudHidden || mc.currentScreen != null) return
 
         val now = System.currentTimeMillis()
-        val s = state.get()
-        val snap = if (s.phase == Phase.DONE && now >= s.fadeUntilMs) {
-            // Only hide the DONE we saw; if a writer replaced it meanwhile, show the writer's state.
-            state.compareAndSet(s, hiddenSnapshot)
-            state.get()
-        } else {
-            s
-        }
+        val snap = state.visible(now)
 
         val font = mc.font
         val screenWidth = guiGraphics.guiWidth()
@@ -100,11 +84,12 @@ object CloudIndicator {
 
         // Just a small cloud in the corner, no box and no text: it fills with green while uploading,
         // stays green for a moment when done, and turns (and stays) red on failure.
-        if (snap.phase != Phase.HIDDEN) {
+        if (snap.phase != CloudIndicatorState.Phase.HIDDEN) {
             val alpha = when (snap.phase) {
-                Phase.DONE -> when {
+                CloudIndicatorState.Phase.DONE -> when {
                     now <= snap.holdUntilMs -> 1f
-                    now < snap.fadeUntilMs -> ((snap.fadeUntilMs - now).toFloat() / FADE_MS.toFloat()).coerceIn(0f, 1f)
+                    now < snap.fadeUntilMs ->
+                        ((snap.fadeUntilMs - now).toFloat() / CloudIndicatorState.FADE_MS.toFloat()).coerceIn(0f, 1f)
                     else -> 0f
                 }
                 else -> 1f
@@ -113,8 +98,8 @@ object CloudIndicator {
             if (a > 4) {
                 val x = screenWidth - CLOUD_W - RIGHT_MARGIN
                 val y = nextY
-                val percent = if (snap.phase == Phase.UPLOADING) snap.percent else 100
-                drawCloud(guiGraphics, x, y, percent, snap.phase == Phase.FAILED, a)
+                val percent = if (snap.phase == CloudIndicatorState.Phase.UPLOADING) snap.percent else 100
+                drawCloud(guiGraphics, x, y, percent, snap.failed, a)
                 nextY = y + CLOUD_H + 4
             }
         }

@@ -340,6 +340,7 @@
   "permalan.indicator.failed_bar": "Could not save the cloud copy. Details in PermaLAN (pause menu).",
   "permalan.indicator.failed_toast_title": "PermaLAN: cloud save failed",
   "permalan.indicator.failed_toast": "Your latest changes are saved on this PC. Details in PermaLAN.",
+  "permalan.indicator.failed_toast_body": "%s — your world is safe on this PC; it will upload next time you open it",
   "permalan.status.p2p.ntfy": "Instant notifications: %s",
   "permalan.status.p2p.ntfy.connected": "connected",
   "permalan.status.p2p.ntfy.connecting": "connecting",

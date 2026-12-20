@@ -340,6 +340,7 @@
   "permalan.indicator.failed_bar": "No se ha podido guardar la copia en la nube. Más detalles en PermaLAN (menú de pausa).",
   "permalan.indicator.failed_toast_title": "PermaLAN: no se pudo guardar en la nube",
   "permalan.indicator.failed_toast": "Tus últimos cambios están guardados en este PC. Más detalles en PermaLAN.",
+  "permalan.indicator.failed_toast_body": "%s. El mundo está a salvo en este PC; se subirá la próxima vez que lo abras",
   "permalan.status.p2p.ntfy": "Avisos instantáneos: %s",
   "permalan.status.p2p.ntfy.connected": "conectado",
   "permalan.status.p2p.ntfy.connecting": "conectando",

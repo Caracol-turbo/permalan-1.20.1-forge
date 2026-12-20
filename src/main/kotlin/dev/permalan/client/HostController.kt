@@ -811,7 +811,7 @@ object HostController {
                 lastError = event.message
                 val errCount = consecutiveErrors.incrementAndGet()
                 PermaLan.LOG.warn("Host upload error: {}", event.message)
-                CloudIndicator.fail()
+                CloudIndicator.fail(shortReason(event.message, 60))
                 if (!exiting) {
                     if (debug) {
                         showChat(Component.translatable("permalan.host.error", event.message))
