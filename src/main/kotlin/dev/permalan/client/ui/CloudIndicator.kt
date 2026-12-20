@@ -1,9 +1,10 @@
 package dev.permalan.client.ui
 
+import dev.hopline.compat.TOAST_PERIODIC
 import dev.hopline.compat.currentScreen
 import dev.hopline.compat.hudHidden
+import dev.hopline.compat.longToast
 import dev.hopline.compat.overlayMessage
-import dev.hopline.compat.toastSink
 import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
 import dev.permalan.client.shortReason
@@ -14,7 +15,7 @@ import net.minecraft.network.chat.Component
 import java.util.Locale
 
 object CloudIndicator {
-    /** Toasts cut long text: the reason shown in the failure toast is kept to this many characters. */
+    /** The reason in the failure toast is kept to this many characters so the wrapped body stays short. */
     private const val TOAST_REASON_MAX = 60
     private const val TOP_MARGIN = 26
     private const val RIGHT_MARGIN = 6
@@ -46,7 +47,7 @@ object CloudIndicator {
 
     @JvmStatic
     fun fail(reason: String? = null) {
-        val short = reason?.takeIf { it.isNotBlank() }?.let { shortReason(it, TOAST_REASON_MAX) }
+        val short = shortFailure(reason)
         state.fail(short)
         val mc = Minecraft.getInstance()
         mc.execute {
@@ -55,19 +56,34 @@ object CloudIndicator {
                 mc.overlayMessage(Component.translatable("permalan.indicator.failed_bar"), false)
             } else {
                 // The world is already closed (final upload): a toast in the menus, with the reason.
-                val body = if (short != null) {
-                    Component.translatable("permalan.indicator.failed_toast_body", short)
-                } else {
-                    Component.translatable("permalan.indicator.failed_toast")
-                }
-                net.minecraft.client.gui.components.toasts.SystemToast.add(
-                    mc.toastSink,
-                    dev.hopline.compat.TOAST_PERIODIC,
-                    Component.translatable("permalan.indicator.failed_toast_title"),
-                    body,
-                )
+                showFailureToast(mc, short)
             }
         }
+    }
+
+    /**
+     * Final exit-sync failure, shown once when all attempts are over. Retried attempts stay silent;
+     * the world is already closing, so the reason always goes in a menu toast that wraps its body
+     * over several lines instead of overflowing a narrow window.
+     */
+    @JvmStatic
+    fun exitFailure(reason: String?) {
+        val short = shortFailure(reason)
+        state.fail(short)
+        val mc = Minecraft.getInstance()
+        mc.execute { showFailureToast(mc, short) }
+    }
+
+    private fun shortFailure(reason: String?): String? =
+        reason?.takeIf { it.isNotBlank() }?.let { shortReason(it, TOAST_REASON_MAX) }
+
+    private fun showFailureToast(mc: Minecraft, short: String?) {
+        val body = if (short != null) {
+            Component.translatable("permalan.indicator.failed_toast_body", short)
+        } else {
+            Component.translatable("permalan.indicator.failed_toast")
+        }
+        mc.longToast(TOAST_PERIODIC, Component.translatable("permalan.indicator.failed_toast_title"), body)
     }
 
     @JvmStatic

@@ -698,7 +698,13 @@ class HostSession(
         thread.start()
     }
 
-    fun stop(finalSync: Boolean, finalTimeoutMillis: Long = 120_000) {
+    /**
+     * Stops the session, optionally waiting for a final sync. The join timeout defaults to
+     * [FINAL_SYNC_BUDGET_MILLIS], the worst-case total of [ExitSync]'s budget (180 s base,
+     * each retry adding one per-attempt share plus its wait), so the caller waits exactly as
+     * long as the exit save screen can and the screen and the upload thread end together.
+     */
+    fun stop(finalSync: Boolean, finalTimeoutMillis: Long = FINAL_SYNC_BUDGET_MILLIS) {
         synchronized(stopLock) {
             heartbeatFuture?.cancel(false)
             uploadFuture?.cancel(false)
@@ -747,8 +753,10 @@ class HostSession(
 
     /**
      * Final sync on exit: retries transient errors (up to two more attempts, after 3 s and 8 s),
-     * publishes each attempt and any retry wait so the exit screen can explain it, and records a
-     * still-failing upload in [ExitSync.lastExitError] so the UI can surface it.
+     * publishes each attempt and any retry wait so the exit screen can explain it, tells
+     * [ExitSync] when each attempt starts and when a retry is pending (which keeps its timeout
+     * deadline alive), and records a still-failing upload in [ExitSync.lastExitError] only when
+     * all attempts are over so the UI can surface one failure toast.
      */
     private fun runFinalSync(freshSave: Boolean, runGc: Boolean): HostEvent {
         val maxAttempts = FINAL_SYNC_RETRY_DELAYS.size + 1
@@ -989,6 +997,10 @@ class HostSession(
         private const val MAX_BACKOFF_INTERVAL_MILLIS = 60 * 60_000L
         private const val GC_SHUTDOWN_TIMEOUT_MILLIS = 2_000L
         private val FINAL_SYNC_RETRY_DELAYS = longArrayOf(3_000L, 8_000L)
+
+        /** Same worst-case total as ExitSync's exit deadline, so [stop]'s join and the save screen end together. */
+        private val FINAL_SYNC_BUDGET_MILLIS: Long =
+            ExitSync.worstCaseBudgetMillis(FINAL_SYNC_RETRY_DELAYS.size + 1, FINAL_SYNC_RETRY_DELAYS.sum())
         private val gson = GsonBuilder().serializeNulls().disableHtmlEscaping().create()
     }
 }

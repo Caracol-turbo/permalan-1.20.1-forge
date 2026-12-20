@@ -523,7 +523,13 @@ object HostController {
         if (sessionToStop != null && sessionToStop.active) {
             ExitSync.begin()
             sessionToStop.stopAsync {
+                // Only the final outcome speaks: attempts that will be retried stayed silent,
+                // and the one toast is posted from here when all attempts failed.
+                val exitError = ExitSync.lastExitError
                 ExitSync.complete()
+                if (exitError != null) {
+                    CloudIndicator.exitFailure(exitError)
+                }
             }
         } else {
             // The session ended without an exit sync: nothing of it may outlive the world.
@@ -815,8 +821,10 @@ object HostController {
                 lastError = event.message
                 val errCount = consecutiveErrors.incrementAndGet()
                 PermaLan.LOG.warn("Host upload error: {}", event.message)
-                CloudIndicator.fail(shortReason(event.message, 60))
+                // While the exit sync runs, an attempt that will be retried must stay silent:
+                // the single failure toast is posted once when all attempts are over.
                 if (!exiting) {
+                    CloudIndicator.fail(shortReason(event.message, 60))
                     if (debug) {
                         showChat(Component.translatable("permalan.host.error", event.message))
                     } else if (errCount == 3) {
