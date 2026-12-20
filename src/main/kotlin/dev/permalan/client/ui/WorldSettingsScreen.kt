@@ -14,7 +14,11 @@ import dev.hopline.compat.cycleBuilder
 import dev.hopline.update.UpdateChecker
 import com.mojang.blaze3d.platform.NativeImage
 import dev.permalan.PermaLan
+import dev.permalan.client.PermaLanClient
+import dev.permalan.client.setup.GoogleDriveOneClickScreen
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.cloud.gdrive.revokeGoogleToken
+import dev.permalan.config.CloudAccount
 import dev.permalan.world.ServerAppearance
 import dev.permalan.world.WorldSettings
 import dev.permalan.world.WorldSettingsStore
@@ -569,6 +573,19 @@ class WorldSettingsScreen(
         cloudsBtn.active = striped != null && cloudId != null && !saving
         rows.add(listOf(Cell(cloudsBtn, 1)))
 
+        // A Google Drive one-click world carries the owner's refresh token in every invite: revoking it
+        // at Google makes all old invites stop working, then the owner signs in again for new ones.
+        val gdriveAccount = cloudId?.let { id ->
+            PermaLanClient.store.accountForCloud(id)?.let { PermaLanClient.store.account(it) }
+        }?.takeIf { it.provider == "gdrive" }
+        if (canEdit && gdriveAccount != null) {
+            val revokeBtn = Button.builder(Component.translatable("permalan.settings.revoke_invites")) {
+                confirmRevokeInvites(gdriveAccount)
+            }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
+            revokeBtn.active = canEdit
+            rows.add(listOf(Cell(revokeBtn, 1)))
+        }
+
         // Update check: a PC-wide setting (stored in <gameDir>/hopline/update-check.json), not part of the world's settings.
         val forcedOff = System.getProperty(UpdateChecker.ENABLED_PROPERTY) == "false"
         val checkUpdatesBtn = Button.builder(updateCheckLabel()) {
@@ -599,6 +616,100 @@ class WorldSettingsScreen(
         rows.add(listOf(Cell(checkUpdatesNote, 1)))
 
         return SettingsTab("permalan.settings.tab.cloud", 1, rows, topOffset)
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Revoke invite access (Google Drive one-click worlds)
+    // ---------------------------------------------------------------------------------------------
+
+    private fun confirmRevokeInvites(account: CloudAccount) {
+        val mc = Minecraft.getInstance()
+        mc.show(
+            PermaLanConfirmScreen(
+                { confirmed ->
+                    mc.show(this)
+                    if (confirmed) revokeAndSignIn(account)
+                },
+                Component.translatable("permalan.settings.revoke_confirm.title"),
+                Component.translatable("permalan.settings.revoke_confirm.body"),
+                Component.translatable("permalan.settings.revoke"),
+                Component.translatable("gui.cancel"),
+            )
+        )
+    }
+
+    /** Revokes the Drive refresh token off the render thread, then opens sign-in to get a new one. */
+    private fun revokeAndSignIn(account: CloudAccount) {
+        val mc = Minecraft.getInstance()
+        Thread({
+            val outcome = try {
+                Result.success(revokeGoogleToken(account.refreshToken))
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            mc.execute {
+                if (mc.currentScreen !== this@WorldSettingsScreen) return@execute
+                val error = outcome.exceptionOrNull()
+                if (error != null || outcome.getOrNull() != true) {
+                    // Only the failure kind is logged: the token and the request body never are.
+                    PermaLan.LOG.warn(
+                        "Google Drive token revoke failed: {}",
+                        error?.javaClass?.simpleName ?: "not confirmed",
+                    )
+                    val reason: Component = if (error != null) {
+                        Component.literal(error.message ?: error.javaClass.simpleName)
+                    } else {
+                        Component.translatable("permalan.settings.revoke_failed_http")
+                    }
+                    updateStatus(Component.translatable("permalan.settings.revoke_failed", reason), COLOR_ERROR)
+                    return@execute
+                }
+                openRevokeSignIn(account)
+            }
+        }, "PermaLAN-DriveRevoke").apply { isDaemon = true }.start()
+    }
+
+    /** Opens the one-click Google sign-in; only a new token for the same Drive root replaces this world's account. */
+    private fun openRevokeSignIn(account: CloudAccount) {
+        val store = PermaLanClient.store
+        val levelId = cloudId?.let { store.bindingForCloud(it)?.levelId } ?: ""
+        Minecraft.getInstance().show(
+            GoogleDriveOneClickScreen(
+                parentScreen = this,
+                levelId = levelId,
+                store = store,
+                onConnected = { newAccount ->
+                    if (newAccount.appKey == account.appKey) {
+                        // Same Google account: store.addAccount already updated that account's token.
+                        statusMessage = Component.translatable("permalan.settings.revoke_done")
+                        statusColor = UiStyle.SUCCESS
+                        Minecraft.getInstance().show(this@WorldSettingsScreen)
+                    } else {
+                        // Never bind the world to it; ask to try again with the account that holds the world.
+                        showRevokeWrongAccount(account)
+                    }
+                },
+            )
+        )
+    }
+
+    private fun showRevokeWrongAccount(account: CloudAccount) {
+        val mc = Minecraft.getInstance()
+        mc.show(
+            PermaLanConfirmScreen(
+                { retry ->
+                    if (retry) {
+                        openRevokeSignIn(account)
+                    } else {
+                        mc.show(this@WorldSettingsScreen)
+                    }
+                },
+                Component.translatable("permalan.settings.revoke_wrong_title"),
+                Component.translatable("permalan.settings.revoke_wrong_account"),
+                Component.translatable("permalan.settings.revoke_retry"),
+                Component.translatable("gui.cancel"),
+            )
+        )
     }
 
     private fun updateCheckLabel(): Component =
