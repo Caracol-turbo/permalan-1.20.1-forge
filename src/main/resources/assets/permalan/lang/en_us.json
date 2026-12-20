@@ -123,7 +123,7 @@
   "permalan.join.failed": "Could not connect: %s",
   "permalan.invite.ready": "[PermaLAN] Invite for your friends (in Multiplayer → \"Add Server\", paste it as the address):",
   "permalan.invite.copy": "[Copy invite]",
-  "permalan.invite.copy_hover": "Copies the invite. It acts like a password: share it only with your friends.",
+  "permalan.invite.copy_hover": "Copies the invite. It grants access to this world's cloud (whoever has it can host and change the world): share it only with friends you trust.",
   "permalan.join.reading": "Reading world state…",
   "permalan.join.connecting": "Connecting to %s…",
   "permalan.join.unreachable": "%s is hosting the world, but their game cannot be reached.",

@@ -108,6 +108,7 @@ The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works 
 3. **Accept "Make permanent"** when asked.
 4. **Pick your cloud** — Dropbox, Google Drive or S3/R2 — and connect your account.
 5. **Share the invite** once the first upload is done: the invite code starts with `permalan1:`. Friends paste it in **Multiplayer → Direct Connection** or **Add Server**.
+   The invite carries the access to the world's cloud folder, so whoever has it can host and change the world: share it only with friends you trust. It is used only for that world on their side (never offered for their own worlds). To revoke every invite, remove PermaLAN's access in your cloud account (Google account → Security → third-party access, or Dropbox → Connected apps) and connect the cloud again in PermaLAN.
 
 Step-by-step setup with screenshots: [docs/GUIDE.md](docs/GUIDE.md).
 

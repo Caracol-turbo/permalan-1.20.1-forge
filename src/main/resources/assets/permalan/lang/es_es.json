@@ -123,7 +123,7 @@
   "permalan.join.failed": "No se pudo conectar: %s",
   "permalan.invite.ready": "[PermaLAN] Invitación para tus amigos (en Multijugador → «Añadir servidor», pégala como dirección):",
   "permalan.invite.copy": "[Copiar invitación]",
-  "permalan.invite.copy_hover": "Copia la invitación. Es como una contraseña: pásala solo a tus amigos.",
+  "permalan.invite.copy_hover": "Copia la invitación. Da acceso a la nube de este mundo (quien la tenga puede alojarlo y modificarlo): pásala solo a amigos de confianza.",
   "permalan.join.reading": "Leyendo el estado del mundo…",
   "permalan.join.connecting": "Conectando con %s…",
   "permalan.join.unreachable": "%s está alojando el mundo, pero no se puede llegar a su partida.",
