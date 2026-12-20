@@ -52,7 +52,11 @@ class FakeDriveServer : AutoCloseable {
         var trashed: Boolean = false,
     )
 
-    private class UploadSession(val targetId: String?, val metadata: JsonObject) {
+    private class UploadSession(
+        val targetId: String?,
+        val metadata: JsonObject,
+        val fields: String?,
+    ) {
         val buffer = ByteArrayOutputStream()
     }
 
@@ -218,13 +222,13 @@ class FakeDriveServer : AutoCloseable {
 
             val spec: Spec = when {
                 path == "/drive/v3/files" && method == "GET" -> handleList(params)
-                path == "/drive/v3/files" && method == "POST" -> handleCreateMetadata(rawBody)
+                path == "/drive/v3/files" && method == "POST" -> handleCreateMetadata(params, rawBody)
                 path.startsWith("/drive/v3/files/") -> {
                     val id = path.removePrefix("/drive/v3/files/")
                     when {
                         method == "GET" && params["alt"] == "media" ->
                             handleMedia(id, exchange.requestHeaders.getFirst("Range"))
-                        method == "GET" -> handleGetMetadata(id)
+                        method == "GET" -> handleGetMetadata(id, params["fields"])
                         method == "DELETE" -> handleDelete(id)
                         else -> errorSpec(405, "Method Not Allowed")
                     }
@@ -273,18 +277,18 @@ class FakeDriveServer : AutoCloseable {
         page.forEach { files.add(it) }
         json.add("files", files)
         if (next != null) json.addProperty("nextPageToken", next)
-        return jsonSpec(200, json)
+        return jsonSpec(200, filterFields(json, params["fields"]))
     }
 
-    private fun handleCreateMetadata(rawBody: ByteArray): Spec {
+    private fun handleCreateMetadata(params: Map<String, String>, rawBody: ByteArray): Spec {
         val metadata = parseJsonObject(rawBody)
         val entry = synchronized(lock) { entryFromMetadataLocked(metadata, ByteArray(0)) }
-        return jsonSpec(200, fileJson(entry))
+        return jsonSpec(200, filterFields(fileJson(entry), params["fields"]))
     }
 
-    private fun handleGetMetadata(id: String): Spec = synchronized(lock) {
+    private fun handleGetMetadata(id: String, fields: String?): Spec = synchronized(lock) {
         val entry = entries.find { it.id == id }
-        if (entry == null) errorSpec(404, "File not found: $id") else jsonSpec(200, fileJson(entry))
+        if (entry == null) errorSpec(404, "File not found: $id") else jsonSpec(200, filterFields(fileJson(entry), fields))
     }
 
     private fun handleDelete(id: String): Spec = synchronized(lock) {
@@ -342,9 +346,9 @@ class FakeDriveServer : AutoCloseable {
             "multipart" -> {
                 val (metadata, media) = parseMultipart(contentType, body)
                 val entry = synchronized(lock) { entryFromMetadataLocked(metadata, media) }
-                jsonSpec(200, fileJson(entry))
+                jsonSpec(200, filterFields(fileJson(entry), params["fields"]))
             }
-            "resumable" -> startResumable(null, body)
+            "resumable" -> startResumable(null, params["fields"], body)
             else -> errorSpec(400, "unsupported uploadType")
         }
 
@@ -360,22 +364,22 @@ class FakeDriveServer : AutoCloseable {
                 synchronized(lock) {
                     val entry = entries.find { it.id == id } ?: return errorSpec(404, "File not found: $id")
                     applyPatchLocked(entry, metadata, media, replaceBytes = true)
-                    jsonSpec(200, fileJson(entry))
+                    jsonSpec(200, filterFields(fileJson(entry), params["fields"]))
                 }
             }
             "resumable" -> {
                 val missing = synchronized(lock) { entries.none { it.id == id } }
                 if (missing) return errorSpec(404, "File not found: $id")
-                startResumable(id, body)
+                startResumable(id, params["fields"], body)
             }
             else -> errorSpec(400, "unsupported uploadType")
         }
     }
 
-    private fun startResumable(targetId: String?, body: ByteArray): Spec {
+    private fun startResumable(targetId: String?, fields: String?, body: ByteArray): Spec {
         val metadata = if (body.isEmpty()) JsonObject() else parseJsonObject(body)
         val sid = "s-${sessionCounter.incrementAndGet()}"
-        synchronized(lock) { sessions[sid] = UploadSession(targetId, metadata) }
+        synchronized(lock) { sessions[sid] = UploadSession(targetId, metadata, fields) }
         return Spec(
             200,
             headers = mapOf("Location" to "$baseUrl/upload-session/$sid"),
@@ -406,7 +410,7 @@ class FakeDriveServer : AutoCloseable {
                     }
                 }
                 if (entry == null) return errorSpec(404, "File not found: ${session.targetId}")
-                return jsonSpec(200, fileJson(entry))
+                return jsonSpec(200, filterFields(fileJson(entry), session.fields))
             }
             val size = session.buffer.size()
             val rangeHeader = if (size > 0) "bytes=0-${size - 1}" else "bytes=0-0"
@@ -501,6 +505,73 @@ class FakeDriveServer : AutoCloseable {
 
     private fun createdTimeOf(order: Long): String =
         DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(1_700_000_000_000L + order * 1_000L))
+
+    // ---------------------------------------------------------------- fields= selection
+
+    private class FieldSpec(val name: String, val children: List<FieldSpec>?)
+
+    /**
+     * Applies a Drive `fields` selection to [json]: a comma list of top-level names, each optionally
+     * followed by one level of `name(sub,sub)` selecting keys inside an object value or inside every
+     * object of an array value. Keys absent from [json] are never added; a null or blank [fields]
+     * returns [json] unchanged (all fields, like Drive's default metadata response).
+     */
+    internal fun filterFields(json: JsonObject, fields: String?): JsonObject {
+        val spec = fields?.takeIf { it.isNotBlank() } ?: return json
+        return selectFields(json, parseFieldSpecs(spec))
+    }
+
+    private fun selectFields(json: JsonObject, specs: List<FieldSpec>): JsonObject {
+        val out = JsonObject()
+        for (spec in specs) {
+            val value = json.get(spec.name) ?: continue
+            when {
+                spec.children == null -> out.add(spec.name, value)
+                value.isJsonArray -> {
+                    val filtered = JsonArray()
+                    for (element in value.asJsonArray) {
+                        filtered.add(
+                            if (element.isJsonObject) selectFields(element.asJsonObject, spec.children) else element,
+                        )
+                    }
+                    out.add(spec.name, filtered)
+                }
+                value.isJsonObject -> out.add(spec.name, selectFields(value.asJsonObject, spec.children))
+                else -> out.add(spec.name, value)
+            }
+        }
+        return out
+    }
+
+    private fun parseFieldSpecs(text: String): List<FieldSpec> {
+        val out = ArrayList<FieldSpec>()
+        var i = 0
+        val n = text.length
+        while (i < n) {
+            while (i < n && (text[i] == ',' || text[i].isWhitespace())) i++
+            if (i >= n) break
+            val nameStart = i
+            while (i < n && text[i] != ',' && text[i] != '(' && !text[i].isWhitespace()) i++
+            val name = text.substring(nameStart, i)
+            while (i < n && text[i].isWhitespace()) i++
+            var children: List<FieldSpec>? = null
+            if (i < n && text[i] == '(') {
+                var depth = 1
+                val childStart = i + 1
+                i++
+                while (i < n && depth > 0) {
+                    if (text[i] == '(') depth++
+                    if (text[i] == ')') depth--
+                    if (depth > 0) i++
+                }
+                val childText = text.substring(childStart, minOf(i, n))
+                if (i < n && text[i] == ')') i++
+                children = parseFieldSpecs(childText)
+            }
+            if (name.isNotEmpty()) out.add(FieldSpec(name, children))
+        }
+        return out
+    }
 
     // ---------------------------------------------------------------- q filter parsing
 

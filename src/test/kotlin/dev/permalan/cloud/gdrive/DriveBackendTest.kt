@@ -112,6 +112,30 @@ class DriveBackendTest {
     }
 
     @Test
+    fun casUpdateWithCurrentVersionSucceedsAndStaleVersionConflicts() {
+        val b = backend()
+        val created = b.writeIfMatch("w1/cfg.json", "old".toByteArray(), null)
+        assertTrue(created is CasResult.Ok, "create: $created")
+        val v1 = created.etag
+
+        // The fake now honours fields=: the verify re-read must request everything parseFile reads.
+        val updated = b.writeIfMatch("w1/cfg.json", "new".toByteArray(), v1)
+        assertTrue(updated is CasResult.Ok, "update: $updated")
+        val v2 = updated.etag
+        assertNotEquals(v1, v2)
+        assertEquals(v2, server.versionOf("cfg.json"))
+        val read = b.readSmall("w1/cfg.json")!!
+        assertEquals(v2, read.etag)
+        assertContentEquals("new".toByteArray(), read.bytes)
+        assertContentEquals("new".toByteArray(), server.storedBytes("cfg.json"))
+
+        val stale = b.writeIfMatch("w1/cfg.json", "stale".toByteArray(), v1)
+        assertEquals(CasResult.Conflict(v2), stale)
+        assertContentEquals("new".toByteArray(), server.storedBytes("cfg.json"))
+        assertContentEquals("new".toByteArray(), b.readSmall("w1/cfg.json")!!.bytes)
+    }
+
+    @Test
     fun casCreateLosesToOlderConcurrentFileDuringSettle() {
         var hook: (() -> Unit)? = null
         val sleeper: (Long) -> Unit = { ms ->
