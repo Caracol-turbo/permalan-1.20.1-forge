@@ -7,6 +7,7 @@ import dev.hopline.compat.show
 import dev.hopline.compat.leaveWorld
 import dev.permalan.PermaLan
 import dev.permalan.client.setup.SetupIntroScreen
+import dev.permalan.client.ui.CloudIndicator
 import dev.permalan.client.ui.StatusScreen
 import dev.permalan.config.PermaLanStore
 import dev.permalan.mixin.MinecraftServerAccessor
@@ -45,6 +46,9 @@ object PermaLanClient {
 
     @Volatile
     private var allowingStop: Boolean = false
+
+    // True while the exit-sync screen of a world being left is up, so its failure is reset once it closes.
+    private var wasExitSyncing: Boolean = false
 
     val store by lazy {
         PermaLanStore(Minecraft.getInstance().gameDirectory.toPath().resolve("config").resolve("permalan")).also { s ->
@@ -162,6 +166,7 @@ object PermaLanClient {
             Backups.startupMaintenance(mc)
         }
         if (ExitSync.running) {
+            wasExitSyncing = true
             if (ExitSync.checkTimeout()) {
                 if (ExitSync.quitAfterSync) {
                     ExitSync.quitAfterSync = false
@@ -184,12 +189,19 @@ object PermaLanClient {
                     mc.show(CloudSaveScreen(next))
                 }
             }
-        } else if (ExitSync.quitAfterSync) {
-            ExitSync.quitAfterSync = false
-            ExitSync.consumeFinished()
-            allowStopNow()
-            mc.stop()
-            return
+        } else {
+            if (wasExitSyncing) {
+                // The exit-sync screen closed: the world it belonged to is gone.
+                wasExitSyncing = false
+                resetWorldSession()
+            }
+            if (ExitSync.quitAfterSync) {
+                ExitSync.quitAfterSync = false
+                ExitSync.consumeFinished()
+                allowStopNow()
+                mc.stop()
+                return
+            }
         }
 
         val active = ActiveJoin.current()
@@ -206,6 +218,14 @@ object PermaLanClient {
                 } else if (screen is TitleScreen || screen is JoinMultiplayerScreen) {
                     ActiveJoin.clear()
                 }
+            }
+        }
+
+        if (mc.level == null && mc.singleplayerServer == null && !ExitSync.running) {
+            val screen = mc.currentScreen
+            if (screen is TitleScreen || screen is JoinMultiplayerScreen) {
+                // Back at the menus: no world session owns the cloud icon or the last exit error.
+                resetWorldSession()
             }
         }
 
@@ -316,6 +336,13 @@ object PermaLanClient {
         }
     }
 
+    /** Drops the cloud icon and the last exit error of the world session that showed them. */
+    @JvmStatic
+    fun resetWorldSession() {
+        CloudIndicator.reset()
+        ExitSync.lastExitError = null
+    }
+
     @JvmStatic
     fun allowStopNow() {
         allowingStop = true
@@ -419,6 +446,8 @@ object PermaLanClient {
      */
     @JvmStatic
     fun onIntegratedServerCreated(server: IntegratedServer) {
+        // Any world opened locally starts a new session.
+        resetWorldSession()
         try {
             val levelId = (server as MinecraftServerAccessor).storageSource.levelId
             val binding = store.binding(levelId) ?: return

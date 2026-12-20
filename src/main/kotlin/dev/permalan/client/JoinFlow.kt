@@ -124,6 +124,7 @@ object JoinFlow {
                 }
                 setActiveP2p(p2pClient)
                 onBeforeConnect()
+                PermaLanClient.resetWorldSession()
                 ActiveJoin.set(
                     cloudId = cloudId,
                     accountId = accountId,
@@ -709,6 +710,7 @@ object JoinFlow {
                 return@execute
             }
             onBeforeConnect()
+            PermaLanClient.resetWorldSession()
             ActiveJoin.set(
                 cloudId = cloudId,
                 accountId = accountId,

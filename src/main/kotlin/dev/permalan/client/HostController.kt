@@ -115,6 +115,8 @@ object HostController {
     )
 
     fun startFor(server: IntegratedServer, levelId: String) {
+        // Opening a world starts a new session: the cloud icon and the last exit error belong to the previous one.
+        PermaLanClient.resetWorldSession()
         val resolved = resolveCloudAccount(levelId) ?: return
         val cloudId = resolved.first
         val start = buildHostSession(server, levelId, cloudId, resolved.second)
@@ -524,7 +526,9 @@ object HostController {
                 ExitSync.complete()
             }
         } else {
+            // The session ended without an exit sync: nothing of it may outlive the world.
             sessionToStop?.stop(finalSync = false)
+            PermaLanClient.resetWorldSession()
         }
     }
 

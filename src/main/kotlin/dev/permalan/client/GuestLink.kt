@@ -37,6 +37,7 @@ object GuestLink {
                 PermaLan.LOG.info("Joined permanent world '{}' without its invite on this PC: no handoff", p.worldName)
                 return@execute
             }
+            PermaLanClient.resetWorldSession()
             ActiveJoin.set(
                 cloudId = p.cloudId,
                 accountId = accountId,
