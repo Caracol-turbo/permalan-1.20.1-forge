@@ -17,6 +17,8 @@ object ModList {
         val version: Int = 1,
         val mods: List<String>? = null,
         val nested: List<String>? = null,
+        /** Client-only mods the writer had (B56); absent in older records. Never compared. */
+        val client: List<String>? = null,
     )
 
     /** Entries are "id@version". Splits at the FIRST '@'. Entries without '@' have version "". */
@@ -48,12 +50,13 @@ object ModList {
         return ModDiff(missing, extra, changed)
     }
 
-    fun toJson(mods: List<String>, nested: Set<String> = emptySet()): ByteArray =
+    fun toJson(mods: List<String>, nested: Set<String> = emptySet(), client: Set<String> = emptySet()): ByteArray =
         gson.toJson(
             Payload(
                 version = 1,
                 mods = mods.sorted(),
                 nested = if (nested.isEmpty()) null else nested.sorted(),
+                client = if (client.isEmpty()) null else client.sorted(),
             ),
         ).toByteArray(Charsets.UTF_8)
 
@@ -65,6 +68,14 @@ object ModList {
     fun nestedFromJson(bytes: ByteArray): Set<String> = try {
         val payload = gson.fromJson(String(bytes, Charsets.UTF_8), Payload::class.java)
         payload?.nested?.toSet() ?: emptySet()
+    } catch (e: Exception) {
+        emptySet()
+    }
+
+    /** Client-only mod ids recorded with the world; empty for older records. */
+    fun clientFromJson(bytes: ByteArray): Set<String> = try {
+        val payload = gson.fromJson(String(bytes, Charsets.UTF_8), Payload::class.java)
+        payload?.client?.toSet() ?: emptySet()
     } catch (e: Exception) {
         emptySet()
     }

@@ -186,7 +186,8 @@ class HostSession(
             var blocking = false
             if (existing != null) {
                 val cloudMods = ModList.fromJson(existing.bytes)
-                val hidden = ModList.nestedFromJson(existing.bytes) + localNested
+                val hidden = ModList.nestedFromJson(existing.bytes) + localNested +
+                    ModList.clientFromJson(existing.bytes) + PermaLan.clientOnlyModIds()
                 val diff = ModList.diff(
                     cloudMods.filter { it.substringBefore('@') !in hidden },
                     modList.filter { it.substringBefore('@') !in hidden },
@@ -205,7 +206,7 @@ class HostSession(
                 }
             }
             if (!blocking) {
-                val res = backend.writeIfMatch(modsPath, ModList.toJson(modList, nestedToWrite), existing?.etag)
+                val res = backend.writeIfMatch(modsPath, ModList.toJson(modList, nestedToWrite, PermaLan.detectedClientOnlyModIds()), existing?.etag)
                 if (res is CasResult.Conflict) {
                     PermaLan.LOG.warn("Conflict writing {} for {}: {}", modsPath, cloudId, res.currentEtag)
                 }

@@ -111,4 +111,19 @@ class ModListTest {
         assertEquals(emptySet(), ModList.nestedFromJson(bytes))
         assertEquals(emptySet(), ModList.nestedFromJson("not json".toByteArray()))
     }
+
+    @Test
+    fun `client-only mods are recorded and read back (B56)`() {
+        val bytes = ModList.toJson(listOf("create@6.0"), client = setOf("xaerominimap", "sodium"))
+        assertEquals(listOf("create@6.0"), ModList.fromJson(bytes))
+        assertEquals(setOf("sodium", "xaerominimap"), ModList.clientFromJson(bytes))
+    }
+
+    @Test
+    fun `older records without the client field read as no client mods (B56)`() {
+        val old = """{"version":1,"mods":["create@6.0"]}""".toByteArray()
+        assertEquals(emptySet(), ModList.clientFromJson(old))
+        assertEquals(emptySet(), ModList.clientFromJson("not json".toByteArray()))
+        assertFalse(String(ModList.toJson(listOf("a@1")), Charsets.UTF_8).contains("client"))
+    }
 }

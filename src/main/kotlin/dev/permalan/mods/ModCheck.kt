@@ -18,7 +18,7 @@ sealed class ModVerdict {
     ) : ModVerdict()
 }
 
-data class CloudMods(val mods: List<String>, val nested: Set<String>)
+data class CloudMods(val mods: List<String>, val nested: Set<String>, val client: Set<String> = emptySet())
 
 object ModCheck {
     private val DROPPED_IDS = setOf("java", "minecraft", "fabricloader", "mixinextras", "neoforge")
@@ -58,7 +58,7 @@ object ModCheck {
     private fun readCloudNow(backend: StorageBackend, cloudId: String): CloudMods? =
         try {
             backend.readSmall("worlds/$cloudId/mods.json")?.let {
-                CloudMods(ModList.fromJson(it.bytes), ModList.nestedFromJson(it.bytes))
+                CloudMods(ModList.fromJson(it.bytes), ModList.nestedFromJson(it.bytes), ModList.clientFromJson(it.bytes))
             }
         } catch (e: Exception) {
             PermaLan.LOG.warn("Could not read mods.json: {}", e.message)
@@ -71,7 +71,8 @@ object ModCheck {
             val cur = backend.readSmall(path) ?: return
             val mods = ModList.fromJson(cur.bytes).filter { it.substringBefore('@') !in ids }
             val nested = ModList.nestedFromJson(cur.bytes) - ids
-            val result = backend.writeIfMatch(path, ModList.toJson(mods, nested), cur.etag)
+            val client = ModList.clientFromJson(cur.bytes)
+            val result = backend.writeIfMatch(path, ModList.toJson(mods, nested, client), cur.etag)
             if (result !is CasResult.Conflict) return
         }
         throw IOException("mods.json changed concurrently")

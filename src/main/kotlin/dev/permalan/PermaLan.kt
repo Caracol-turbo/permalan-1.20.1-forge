@@ -23,8 +23,33 @@ object PermaLan {
         "itemscroller", "tweakeroo", "minihud", "litematica", "malilib",
         "worldedit-cui", "replaymod", "voicechat",
         // Menu mods (their packets are optional; a guest without them can still join).
-        "dreamsmenu"
+        "dreamsmenu",
+        // B56: more client-side mods that declare "*" (maps, rendering, HUD, sound, config UIs).
+        "voxelmap", "xaeroplus", "bobby", "distanthorizons", "nvidium", "moreculling",
+        "entity_texture_features", "entity_model_features", "cit-resewn", "chat_heads",
+        "betterpingdisplay", "fallingleaves", "soundphysics", "sound_physics_remastered",
+        "ambientsounds", "presencefootsteps", "dynamic_fps", "dynamicfps", "modernfix",
+        "ferritecore", "lithium", "c2me", "starlight", "fabricskyboxes", "puzzle",
+        "yet_another_config_lib_v3", "cloth-config", "cloth_config", "catalogue", "configured",
     )
+
+    /** Loader-detected client-only mods (Fabric `environment: client`, NeoForge client-side displayTest). */
+    @JvmField
+    var clientOnlyModIdsProvider: () -> Set<String> = { emptySet() }
+
+    /** Mods left out of the world's mod list and of every mod comparison: the built-in list plus the loader's. */
+    fun clientOnlyModIds(): Set<String> = try {
+        CLIENT_ONLY_MODS + clientOnlyModIdsProvider()
+    } catch (_: Exception) {
+        CLIENT_ONLY_MODS
+    }
+
+    /** Only the loader-detected client-only mods (recorded in the world's mods.json for other players). */
+    fun detectedClientOnlyModIds(): Set<String> = try {
+        clientOnlyModIdsProvider()
+    } catch (_: Exception) {
+        emptySet()
+    }
 
     @JvmStatic
     var modListProvider: () -> List<String> = { emptyList() }
@@ -53,9 +78,12 @@ object PermaLan {
         "?"
     }
 
-    fun worldModList(): List<String> = modListProvider().filter { entry ->
-        val id = entry.substringBefore('@')
-        id != "java" && id !in CLIENT_ONLY_MODS
+    fun worldModList(): List<String> {
+        val clientOnly = clientOnlyModIds()
+        return modListProvider().filter { entry ->
+            val id = entry.substringBefore('@')
+            id != "java" && id !in clientOnly
+        }
     }
 
     // Hopline hook registrations, kept for the lifetime of the game (never closed).

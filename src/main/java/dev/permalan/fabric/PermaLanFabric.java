@@ -20,6 +20,10 @@ public class PermaLanFabric implements ClientModInitializer {
             .filter(mod -> mod.getMetadata().getEnvironment() != ModEnvironment.CLIENT)
             .map(mod -> mod.getMetadata().getId() + "@" + mod.getMetadata().getVersion().getFriendlyString())
             .toList());
+        PermaLan.clientOnlyModIdsProvider = () -> FabricLoader.getInstance().getAllMods().stream()
+            .filter(mod -> mod.getMetadata().getEnvironment() == ModEnvironment.CLIENT)
+            .map(mod -> mod.getMetadata().getId())
+            .collect(java.util.stream.Collectors.toSet());
         PermaLan.nestedModIdsProvider = () -> FabricLoader.getInstance().getAllMods().stream()
             .filter(mod -> mod.getContainingMod().isPresent())
             .map(mod -> mod.getMetadata().getId())

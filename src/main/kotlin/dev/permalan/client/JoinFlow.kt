@@ -570,7 +570,9 @@ object JoinFlow {
         onBeforeConfirm: () -> Unit = {},
     ): Set<String>? {
         val cloud = ModCheck.readCloud(backend, cloudId)
-        val hidden = (cloud?.nested ?: emptySet()) + PermaLan.nestedModIds()
+        // Client-only mods (minimaps, shaders, HUD…) never need to match, either way (B56).
+        val hidden = (cloud?.nested ?: emptySet()) + (cloud?.client ?: emptySet()) +
+            PermaLan.nestedModIds() + PermaLan.clientOnlyModIds()
         val local = PermaLan.worldModList()
         val verdict = if (forHost) ModCheck.forHost(cloud?.mods, local, hidden) else ModCheck.forJoin(cloud?.mods, local, hidden)
         if (verdict is ModVerdict.Ok) return emptySet()

@@ -18,6 +18,22 @@ public class PermaLanNeoForge {
         PermaLan.setModList(() -> ModList.get().getMods().stream()
             .map(mod -> mod.getModId() + "@" + mod.getVersion())
             .toList());
+        // B56: a mod whose displayTest ignores the server's version is client-side (minimaps, shaders, HUD…).
+        PermaLan.clientOnlyModIdsProvider = () -> ModList.get().getMods().stream()
+            .filter(mod -> {
+                try {
+                    return mod.getConfig().getConfigElement("displayTest")
+                        .map(v -> {
+                            String s = String.valueOf(v);
+                            return s.equals("IGNORE_ALL_VERSION") || s.equals("IGNORE_SERVER_VERSION");
+                        })
+                        .orElse(false);
+                } catch (RuntimeException e) {
+                    return false;
+                }
+            })
+            .map(mod -> mod.getModId())
+            .collect(java.util.stream.Collectors.toSet());
         PermaLan.versionProvider = () -> ModList.get().getModContainerById(PermaLan.MOD_ID)
             .map(c -> c.getModInfo().getVersion().toString()).orElse(null);
         PermaLan.INSTANCE.init("neoforge");

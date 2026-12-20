@@ -206,4 +206,26 @@ class ModCheckTest {
         assertEquals(ModVerdict.Ok, ModCheck.forJoin(null, local))
         assertEquals(ModVerdict.Ok, ModCheck.forHost(null, local))
     }
+
+    @Test
+    fun `client-only mods never warn on join, missing or extra (B56)`() {
+        val clientOnly = setOf("xaerominimap", "voxelmap", "iris")
+        val cloud = listOf("create@6.0", "xaerominimap@25.0", "voxelmap@1.0")
+        val local = listOf("create@6.0", "iris@1.8")
+        assertIs<ModVerdict.Ok>(ModCheck.forJoin(cloud, local, clientOnly))
+        assertIs<ModVerdict.Ok>(ModCheck.forHost(cloud, local, clientOnly))
+    }
+
+    @Test
+    fun `content mods still warn when client-only ones are hidden (B56)`() {
+        val clientOnly = setOf("xaerominimap")
+        val verdict = ModCheck.forJoin(listOf("create@6.0", "xaerominimap@25.0"), listOf("xaerominimap@25.0"), clientOnly)
+        assertFalse(verdict is ModVerdict.Ok)
+    }
+
+    @Test
+    fun `the built-in client-only list covers common minimaps (B56)`() {
+        val ids = dev.permalan.PermaLan.clientOnlyModIds()
+        assertTrue(listOf("xaerominimap", "xaeroworldmap", "journeymap", "voxelmap", "sodium", "iris", "modmenu").all { it in ids })
+    }
 }
