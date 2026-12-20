@@ -78,6 +78,20 @@ class JoinPlannerTest {
     }
 
     @Test
+    fun `a host that is closing makes joiners wait even with transports`() {
+        val lease = sampleLease(
+            holder = alice,
+            transports = listOf(Transport("p2p", "p2p-peer-1")),
+            startPhase = "closing",
+            startProgress = 30,
+        )
+        val wait = assertIs<JoinDecision.WaitHost>(JoinPlanner.decide(LeaseStatus.Alive(lease), selfId))
+        assertEquals("Alice", wait.holderName)
+        assertEquals("closing", wait.startPhase)
+        assertEquals(30, wait.startProgress)
+    }
+
+    @Test
     fun `alive hosted by other produces Connect with ordered transports`() {
         val transports = listOf(
             Transport("lan", "192.168.1.5:25565"),

@@ -22,8 +22,8 @@ data class Lease(
     val mcVersion: String,
     val coordinator: String? = null,
     val hostingSinceMillis: Long? = null,   // when state became HOSTING (server clock); null on old leases
-    val startPhase: String? = null,         // "downloading" | "confirming" | "opening" while the host starts; null on old leases
-    val startProgress: Int? = null,         // 0-100, only while startPhase == "downloading"
+    val startPhase: String? = null,         // "downloading" | "confirming" | "opening" while the host starts, "closing" while a HOSTING host saves before leaving; null on old leases
+    val startProgress: Int? = null,         // 0-100 while startPhase is "downloading", "closing" or null
 )
 
 object LeaseJson {

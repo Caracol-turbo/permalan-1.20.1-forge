@@ -939,6 +939,15 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         )
         "confirming" -> Component.translatable("permalan.join.wait_host.confirming", decision.holderName)
         "opening" -> Component.translatable("permalan.join.wait_host.opening", decision.holderName)
+        LeaseManager.PHASE_CLOSING -> if (decision.startProgress != null) {
+            Component.translatable(
+                "permalan.join.wait_host.host_saving",
+                decision.holderName,
+                decision.startProgress.toString(),
+            )
+        } else {
+            Component.translatable("permalan.join.wait_host.host_saving_noprogress", decision.holderName)
+        }
         else -> Component.translatable("permalan.join.waiting_host", decision.holderName)
     }
 

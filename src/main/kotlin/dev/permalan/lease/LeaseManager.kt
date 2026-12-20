@@ -115,11 +115,12 @@ class LeaseManager(
 
     @Synchronized
     fun heartbeat(transports: List<Transport>? = null): Boolean = withHeldLease { current, etag ->
+        val keepPhase = current.state != LeaseState.HOSTING || current.startPhase == PHASE_CLOSING
         val next = current.copy(
             heartbeatMillis = clock(),
             transports = transports ?: current.transports,
-            startPhase = if (current.state == LeaseState.HOSTING) null else current.startPhase,
-            startProgress = if (current.state == LeaseState.HOSTING) null else current.startProgress,
+            startPhase = if (keepPhase) current.startPhase else null,
+            startProgress = if (keepPhase) current.startProgress else null,
         )
         writeCas(next, etag)
     }
@@ -214,5 +215,13 @@ class LeaseManager(
     private fun forget() {
         heldLease = null
         heldEtag = null
+    }
+
+    companion object {
+        /**
+         * startPhase of a HOSTING lease whose host has stopped serving and is uploading the world before
+         * releasing; startProgress = upload percent.
+         */
+        const val PHASE_CLOSING = "closing"
     }
 }

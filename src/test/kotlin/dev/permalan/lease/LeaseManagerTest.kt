@@ -424,6 +424,32 @@ class LeaseManagerTest {
     }
 
     @Test
+    fun `heartbeat keeps closing phase on a HOSTING lease and clears other phases`() {
+        val m = manager(a)
+        assertIs<AcquireResult.Acquired>(acquire(m))
+
+        now += 1_000L
+        assertTrue(m.setStartPhase(LeaseManager.PHASE_CLOSING, 35))
+        now += 1_000L
+        assertTrue(m.heartbeat())
+        val closing = storedLease()
+        assertEquals(LeaseState.HOSTING, closing.state)
+        assertEquals(LeaseManager.PHASE_CLOSING, closing.startPhase)
+        assertEquals(35, closing.startProgress)
+        assertEquals(now, closing.heartbeatMillis)
+
+        // Any other phase written while HOSTING is still cleared by the next heartbeat.
+        assertTrue(m.setStartPhase("confirming", 20))
+        now += 1_000L
+        assertTrue(m.heartbeat())
+        val cleared = storedLease()
+        assertEquals(LeaseState.HOSTING, cleared.state)
+        assertNull(cleared.startPhase)
+        assertNull(cleared.startProgress)
+        assertEquals(now, cleared.heartbeatMillis)
+    }
+
+    @Test
     fun `old lease JSON without startPhase and startProgress parses to nulls`() {
         val json = """
             {"epoch":1,"head":null,"holder":{"id":"id-a","name":"Alice"},"state":"HOSTING",
