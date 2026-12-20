@@ -1,5 +1,6 @@
 package dev.permalan.sync
 
+import dev.permalan.sync.region.ChunkPosCheck
 import dev.permalan.util.AtomicFiles
 import java.nio.file.Files
 import java.nio.file.Path
@@ -7,13 +8,31 @@ import java.nio.file.StandardCopyOption
 import java.util.Comparator
 
 object StagingMirror {
-    data class MirrorStats(val copied: Int, val deleted: Int, val unchanged: Int, val bytesCopied: Long)
+    data class MirrorStats(
+        val copied: Int,
+        val deleted: Int,
+        val unchanged: Int,
+        val bytesCopied: Long,
+        val warnings: List<String> = emptyList(),
+    )
+
+    /** Test hook: runs after each copy attempt, before the source is checked again. */
+    @Volatile internal var afterCopyHook: ((src: Path, attempt: Int) -> Unit)? = null
+
+    internal const val MAX_COPY_ATTEMPTS = 5
+    private const val VERIFIED_MARKER_SUFFIX = ".verified-b53"
 
     /** Makes `staging` an exact copy of `world` (recursively), copying only files whose size or
      *  lastModifiedTime differ, deleting files/dirs in staging that no longer exist in world.
-     *  Skips `session.lock`. Copies with COPY_ATTRIBUTES + REPLACE_EXISTING so mtimes match next time. */
+     *  Skips `session.lock`. Copies with a stable-copy loop (B53) and keeps the source mtime so mtimes
+     *  match next time. On the first mirror against a new staging dir, region files are always
+     *  re-copied and verified (heals torn copies staged by older versions); a sibling marker file
+     *  records that the one-time verification is done. */
     fun mirror(world: Path, staging: Path): MirrorStats {
         Files.createDirectories(staging)
+        val marker = staging.resolveSibling(staging.fileName.toString() + VERIFIED_MARKER_SUFFIX)
+        val verifyAll = !Files.exists(marker)
+        val warnings = ArrayList<String>()
 
         val worldDirs = HashSet<Path>()
         val worldFiles = HashSet<Path>()
@@ -54,13 +73,11 @@ object StagingMirror {
                     // (Linux stores microseconds), and exact equality would recopy every file each time.
                     Files.getLastModifiedTime(dst).toMillis() == srcMtime.toMillis()
 
-                if (same) {
+                if (same && !(verifyAll && ChunkPosCheck.kindOf(rel) != null)) {
                     unchanged++
                 } else {
-                    dst.parent?.let { Files.createDirectories(it) }
-                    Files.copy(src, dst, StandardCopyOption.COPY_ATTRIBUTES, StandardCopyOption.REPLACE_EXISTING)
+                    bytesCopied += copyStable(src, dst, rel, warnings)
                     copied++
-                    bytesCopied += srcSize
                 }
             }
         }
@@ -85,6 +102,45 @@ object StagingMirror {
             }
         }
 
-        return MirrorStats(copied = copied, deleted = deleted, unchanged = unchanged, bytesCopied = bytesCopied)
+        if (verifyAll) {
+            Files.writeString(marker, "1")
+        }
+
+        return MirrorStats(
+            copied = copied,
+            deleted = deleted,
+            unchanged = unchanged,
+            bytesCopied = bytesCopied,
+            warnings = warnings,
+        )
+    }
+
+    /** B53: copies [src] to [dst] so that torn region files are never accepted. Returns bytes copied. */
+    private fun copyStable(src: Path, dst: Path, rel: Path, warnings: MutableList<String>): Long {
+        val kind = ChunkPosCheck.kindOf(rel)
+        var lastProblems: List<String>? = null
+        for (attempt in 1..MAX_COPY_ATTEMPTS) {
+            val beforeSize = Files.size(src)
+            val beforeMtime = Files.getLastModifiedTime(src)
+            dst.parent?.let { Files.createDirectories(it) }
+            Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING) // NO COPY_ATTRIBUTES
+            Files.setLastModifiedTime(dst, beforeMtime) // the mtime of the content we started from
+            afterCopyHook?.invoke(src, attempt)
+            val stable = Files.size(src) == beforeSize &&
+                Files.getLastModifiedTime(src).toMillis() == beforeMtime.toMillis() &&
+                Files.size(dst) == beforeSize
+            val problems = if (kind != null) ChunkPosCheck.problems(dst, kind) else emptyList()
+            if (stable && problems.isEmpty()) return beforeSize
+            if (stable && problems.isNotEmpty() && problems == lastProblems) {
+                // The world file itself is like this (two identical stable copies): upload it as it is, but say so.
+                warnings.add("$rel: ${problems.size} misplaced/corrupt chunk(s) in the world itself: ${problems.take(3)}")
+                return beforeSize
+            }
+            lastProblems = if (stable) problems else null
+            Thread.sleep(100L * attempt)
+        }
+        // Make sure an incomplete copy can never look current next time.
+        Files.deleteIfExists(dst)
+        throw java.io.IOException("World file kept changing while copying: $rel")
     }
 }

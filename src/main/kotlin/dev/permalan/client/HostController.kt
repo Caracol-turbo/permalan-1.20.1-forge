@@ -667,9 +667,14 @@ object HostController {
         return true
     }
 
+    /** World files that are damaged on disk themselves (B53): uploaded as they are, but logged. */
+    private fun logMirrorWarnings(stats: StagingMirror.MirrorStats) {
+        for (w in stats.warnings) PermaLan.LOG.warn("World snapshot: {}", w)
+    }
+
     private fun prepareStaging(server: IntegratedServer, worldDir: Path, staging: Path, freshSave: Boolean) {
         if (!server.isRunning) {
-            StagingMirror.mirror(worldDir, staging)
+            logMirrorWarnings(StagingMirror.mirror(worldDir, staging))
             return
         }
         val previousNoSave = IdentityHashMap<ServerLevel, Boolean>()
@@ -688,7 +693,7 @@ object HostController {
             }
         }.get(15, java.util.concurrent.TimeUnit.SECONDS)
         try {
-            StagingMirror.mirror(worldDir, staging)
+            logMirrorWarnings(StagingMirror.mirror(worldDir, staging))
         } finally {
             if (previousNoSave.isNotEmpty() && server.isRunning) {
                 server.submit {
