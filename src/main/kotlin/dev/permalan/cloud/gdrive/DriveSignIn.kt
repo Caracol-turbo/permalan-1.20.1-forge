@@ -24,6 +24,8 @@ class DriveSignIn(
     private val broker: DriveBroker = DriveBroker(),
     private val openBrowser: (String) -> Unit,
     private val portRange: IntRange = 49152..65000,
+    /** Language of the page the browser shows at the end (the game's language, from the caller). */
+    private val spanish: Boolean = java.util.Locale.getDefault().language == "es",
 ) {
 
     /** Blocks until the browser comes back (or [timeoutMs], or [isCancelled]); returns the tokens. */
@@ -113,7 +115,8 @@ class DriveSignIn(
             val outcome = parseOutcome(exchange.requestURI.rawQuery)
             try {
                 val code = outcome.error
-                val html = if (code == null) SUCCESS_PAGE else errorPage(code)
+                val html = if (code == null) dev.permalan.cloud.SignInPage.success("Google Drive", spanish)
+                else dev.permalan.cloud.SignInPage.failure(code, spanish)
                 val bytes = html.toByteArray(StandardCharsets.UTF_8)
                 exchange.responseHeaders.set("Content-Type", "text/html; charset=utf-8")
                 exchange.responseHeaders.set("Cache-Control", "no-store")
@@ -175,14 +178,6 @@ class DriveSignIn(
         // Explicit IPv4: NeoForge sets preferIPv6Addresses=system, so getLoopbackAddress() can be ::1
         // while the broker redirects to 127.0.0.1.
         val LOOPBACK_V4: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
-
-        const val SUCCESS_PAGE =
-            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>PermaLAN</title></head>" +
-                "<body><p>PermaLAN: Google Drive connected. You can close this tab and go back to Minecraft.</p></body></html>"
-
-        fun errorPage(code: String): String =
-            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>PermaLAN</title></head>" +
-                "<body><p>PermaLAN: sign-in did not finish (${escapeHtml(code)}). Go back to Minecraft and try again.</p></body></html>"
 
         fun escapeHtml(text: String): String = buildString(text.length) {
             for (ch in text) {

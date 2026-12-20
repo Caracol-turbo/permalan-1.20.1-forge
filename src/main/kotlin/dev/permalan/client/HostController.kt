@@ -72,6 +72,7 @@ data class StatusSnapshot(
 
 object HostController {
     private const val LEASE_LOST_KICK_DELAY_MILLIS = 3_000L
+    private const val KOFI_URL = "https://ko-fi.com/lxgnzlz05"
     private val lock = Any()
     private val ignoringOwnSave = ThreadLocal.withInitial { false }
 
@@ -745,7 +746,11 @@ object HostController {
                     // The invite is posted once, when the world first becomes permanent (its first
                     // upload); afterwards it comes from the PermaLAN panel or /permalan invite.
                     if (event.generation == 1L) {
-                        buildInviteComponent(levelId, worldName)?.let { showChat(it) }
+                        buildInviteComponent(levelId, worldName)?.let {
+                            showChat(it)
+                            // A separate, one-off support line (B50): only here, after the first invite.
+                            showChat(kofiLine())
+                        }
                     }
                 }
             }
@@ -987,6 +992,18 @@ object HostController {
                 mc.chatMessage(component)
             }
         }
+    }
+
+    /** "PermaLAN is free… [Ko-fi]" with a clickable link (B50). */
+    private fun kofiLine(): Component {
+        val link = Component.translatable("permalan.kofi.link").withStyle { style ->
+            style
+                .withColor(ChatFormatting.AQUA)
+                .withUnderlined(true)
+                .withClickEvent(dev.hopline.compat.openUrlClick(KOFI_URL))
+                .withHoverEvent(showTextHover(Component.literal(KOFI_URL)))
+        }
+        return Component.translatable("permalan.kofi.line", link)
     }
 
     private fun buildInviteComponent(levelId: String, worldName: String): Component? {

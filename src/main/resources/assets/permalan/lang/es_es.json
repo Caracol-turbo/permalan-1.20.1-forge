@@ -121,6 +121,8 @@
   "permalan.join.known_worlds": "Tus mundos PermaLAN",
   "permalan.join.connect": "Conectar",
   "permalan.join.failed": "No se pudo conectar: %s",
+  "permalan.kofi.line": "☕ PermaLAN es gratis. Si te resulta útil, invitarme a un café en Ko-fi sería un gran apoyo: %s",
+  "permalan.kofi.link": "[Ko-fi]",
   "permalan.invite.ready": "[PermaLAN] Invitación para tus amigos (en Multijugador → «Añadir servidor», pégala como dirección):",
   "permalan.invite.copy": "[Copiar invitación]",
   "permalan.invite.copy_hover": "Copia la invitación. Da acceso a la nube de este mundo (quien la tenga puede alojarlo y modificarlo): pásala solo a amigos de confianza.",
