@@ -198,6 +198,8 @@
   "permalan.exit.title": "Guardando mundo en la nube…",
   "permalan.exit.progress": "%s / %s MB",
   "permalan.exit.timeout": "La nube no responde; se cerrará igualmente.",
+  "permalan.exit_sync.attempt": "Intento %1$s de %2$s (último error: %3$s)",
+  "permalan.exit_sync.retry_wait": "Falló el intento %1$s de %2$s; se reintenta en %3$s s (%4$s)",
   "permalan.host.sync_failed_repeat": "[PermaLAN] La subida a la nube ha fallado 3 veces seguidas: %s",
   "permalan.join.p2p": "Estableciendo conexión directa con %s…",
   "permalan.p2p.peer": "%s — directo (%s) · %s ms",

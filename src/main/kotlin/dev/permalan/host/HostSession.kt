@@ -3,6 +3,7 @@ package dev.permalan.host
 import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
 import dev.permalan.client.ExitSync
+import dev.permalan.client.shortReason
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.lease.AcquireResult
@@ -731,13 +732,17 @@ class HostSession(
     }
 
     /**
-     * Final sync on exit: retries transient errors (up to two more attempts, after 3 s and 8 s)
-     * and records a still-failing upload in [ExitSync.lastExitError] so the UI can surface it.
+     * Final sync on exit: retries transient errors (up to two more attempts, after 3 s and 8 s),
+     * publishes each attempt and any retry wait so the exit screen can explain it, and records a
+     * still-failing upload in [ExitSync.lastExitError] so the UI can surface it.
      */
     private fun runFinalSync(freshSave: Boolean, runGc: Boolean): HostEvent {
-        var attempt = 0
+        val maxAttempts = FINAL_SYNC_RETRY_DELAYS.size + 1
+        var failures = 0
         var lastError: String
         while (true) {
+            val attempt = failures + 1
+            ExitSync.beginAttempt(attempt, maxAttempts)
             val result = try {
                 syncNow(freshSave = freshSave, runGc = runGc)
             } catch (e: Exception) {
@@ -753,12 +758,13 @@ class HostSession(
                     lastError = result.message
                     PermaLan.LOG.warn("Final sync failed for {}: {}", cloudId, lastError)
                     if (lastError == "Session is not active") return result
-                    if (attempt >= FINAL_SYNC_RETRY_DELAYS.size) {
+                    if (failures >= FINAL_SYNC_RETRY_DELAYS.size) {
                         ExitSync.lastExitError = lastError
                         return result
                     }
-                    val delay = FINAL_SYNC_RETRY_DELAYS[attempt]
-                    attempt++
+                    val delay = FINAL_SYNC_RETRY_DELAYS[failures]
+                    failures++
+                    ExitSync.awaitRetry(attempt, maxAttempts, shortReason(lastError), System.currentTimeMillis() + delay)
                     try {
                         Thread.sleep(delay)
                     } catch (_: InterruptedException) {

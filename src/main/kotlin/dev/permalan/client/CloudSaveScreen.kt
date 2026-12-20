@@ -1,8 +1,12 @@
 package dev.permalan.client
 
+import dev.hopline.compat.colored
+import dev.hopline.compat.drawCentered
 import dev.hopline.compat.show
+import dev.permalan.client.ui.UiStyle
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.MultiLineLabel
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import java.util.Locale
@@ -47,6 +51,7 @@ class CloudSaveScreen(
         guiGraphics.fill(barX, barY, barX + barWidth, barY + barHeight, 0xFF1A1A1A.toInt())
 
         val sync = ExitSync.snapshot()
+        val now = System.currentTimeMillis()
         val done = sync.doneBytes
         val total = sync.totalBytes
         if (total > 0L) {
@@ -58,7 +63,7 @@ class CloudSaveScreen(
             guiGraphics.drawCenteredString(font, progressText, centerX, barY + barHeight + 10, 0xFFCCCCCC.toInt())
         } else {
             val span = 40
-            val pos = ((System.currentTimeMillis() / 20L) % (barWidth + span).toLong()).toInt() - span
+            val pos = ((now / 20L) % (barWidth + span).toLong()).toInt() - span
             val x0 = (barX + pos).coerceIn(barX, barX + barWidth)
             val x1 = (barX + pos + span).coerceIn(barX, barX + barWidth)
             if (x1 > x0) {
@@ -66,12 +71,40 @@ class CloudSaveScreen(
             }
         }
 
+        var infoY = barY + barHeight + 24
+        val lineHeight = font.lineHeight + 2
+        val retryText: Component? = when {
+            sync.retryAtMillis > now -> {
+                val secs = ((sync.retryAtMillis - now + 999L) / 1000L).coerceAtLeast(1L)
+                Component.translatable(
+                    "permalan.exit_sync.retry_wait",
+                    sync.attempt,
+                    sync.maxAttempts,
+                    secs,
+                    sync.attemptError ?: "",
+                )
+            }
+            sync.attempt > 1 -> Component.translatable(
+                "permalan.exit_sync.attempt",
+                sync.attempt,
+                sync.maxAttempts,
+                sync.attemptError ?: "",
+            )
+            else -> null
+        }
+        if (retryText != null) {
+            val wrapWidth = (width - 40).coerceAtLeast(80)
+            val label = MultiLineLabel.create(font, colored(retryText, UiStyle.WARN), wrapWidth)
+            label.drawCentered(guiGraphics, centerX, infoY, lineHeight)
+            infoY += label.lineCount * lineHeight
+        }
+
         if (sync.timedOut) {
             guiGraphics.drawCenteredString(
                 font,
                 Component.translatable("permalan.exit.timeout"),
                 centerX,
-                barY + barHeight + 24,
+                infoY,
                 0xFFFF5555.toInt(),
             )
         }

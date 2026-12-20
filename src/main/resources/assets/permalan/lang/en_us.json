@@ -198,6 +198,8 @@
   "permalan.exit.title": "Saving world to cloud…",
   "permalan.exit.progress": "%s / %s MB",
   "permalan.exit.timeout": "Cloud is not responding; closing anyway.",
+  "permalan.exit_sync.attempt": "Attempt %1$s of %2$s (last error: %3$s)",
+  "permalan.exit_sync.retry_wait": "Attempt %1$s of %2$s failed — retrying in %3$s s (%4$s)",
   "permalan.host.sync_failed_repeat": "[PermaLAN] Cloud upload failed 3 times in a row: %s",
   "permalan.join.p2p": "Establishing direct connection with %s…",
   "permalan.p2p.peer": "%s — direct (%s) · %s ms",

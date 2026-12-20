@@ -16,6 +16,10 @@ object ExitSync {
         val quitAfterSync: Boolean = false,
         val startedAtMillis: Long = 0L,
         val lastExitError: String? = null,
+        val attempt: Int = 1,
+        val maxAttempts: Int = 1,
+        val retryAtMillis: Long = 0L,
+        val attemptError: String? = null,
     )
 
     private val state = AtomicReference(State())
@@ -55,7 +59,29 @@ object ExitSync {
                 timedOut = false,
                 startedAtMillis = now,
                 running = true,
+                attempt = 1,
+                maxAttempts = 1,
+                retryAtMillis = 0L,
+                attemptError = null,
             )
+        }
+    }
+
+    /** An exit-sync attempt starts now: records its 1-based number and clears any pending retry wait. */
+    fun beginAttempt(attempt: Int, maxAttempts: Int) {
+        state.updateAndGet {
+            if (it.running) it.copy(attempt = attempt, maxAttempts = maxAttempts, retryAtMillis = 0L) else it
+        }
+    }
+
+    /** An attempt failed and a retry follows at [retryAtMillis]; keeps the short [error] as the reason. */
+    fun awaitRetry(attempt: Int, maxAttempts: Int, error: String, retryAtMillis: Long) {
+        state.updateAndGet {
+            if (it.running) {
+                it.copy(attempt = attempt, maxAttempts = maxAttempts, attemptError = error, retryAtMillis = retryAtMillis)
+            } else {
+                it
+            }
         }
     }
 
@@ -83,6 +109,24 @@ object ExitSync {
     }
 
     fun consumeFinished() {
-        state.updateAndGet { it.copy(finished = false, timedOut = false, doneBytes = 0L, totalBytes = 0L) }
+        state.updateAndGet {
+            it.copy(
+                finished = false,
+                timedOut = false,
+                doneBytes = 0L,
+                totalBytes = 0L,
+                attempt = 1,
+                maxAttempts = 1,
+                retryAtMillis = 0L,
+                attemptError = null,
+            )
+        }
     }
+}
+
+/** First line of [msg], trimmed and shortened to at most [maxChars] characters with a trailing "…". */
+internal fun shortReason(msg: String?, maxChars: Int = 80): String {
+    val first = msg.orEmpty().lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: "error"
+    if (maxChars <= 1) return "…"
+    return if (first.length <= maxChars) first else first.take(maxChars - 1).trimEnd() + "…"
 }
