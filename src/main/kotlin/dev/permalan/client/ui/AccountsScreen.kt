@@ -45,7 +45,7 @@ class AccountsScreen(private val parent: Screen?) :
         rows = loadRows()
         val centerX = width / 2
 
-        listTop = maxOf(LIST_TOP, HINT_Y + hintLines().size * (font.lineHeight + 1) + 4)
+        listTop = maxOf(LIST_TOP, TITLE_Y + 12, HINT_Y + hintLines().size * (font.lineHeight + 1) + 4)
         listBottom = (height - 56).coerceAtLeast(listTop + MIN_LIST_HEIGHT)
 
         val list = AccountList(Minecraft.getInstance(), width, listBottom - listTop, listTop, ROW_HEIGHT)
@@ -121,7 +121,7 @@ class AccountsScreen(private val parent: Screen?) :
     /** The account's label, plus the date it was connected when another account shares the same label. */
     private fun displayName(account: CloudAccount, all: List<CloudAccount>): String {
         if (all.count { it.label == account.label } <= 1) return account.label
-        val date = TWIN_DATE_FORMAT.format(Instant.ofEpochMilli(account.createdAt).atZone(ZoneId.systemDefault()))
+        val date = twinDateFormat().format(Instant.ofEpochMilli(account.createdAt))
         return Component.translatable("permalan.clouds.account_added", account.label, date).string
     }
 
@@ -258,6 +258,9 @@ class AccountsScreen(private val parent: Screen?) :
         override fun narratables(): List<NarratableEntry> = listOf(removeBtn)
     }
 
+    private fun twinDateFormat(): DateTimeFormatter =
+        DateTimeFormatter.ofPattern("d MMM HH:mm", gameLocale()).withZone(ZoneId.systemDefault())
+
     private companion object {
         private const val MAX_ROW_WIDTH = 368
         private const val BUTTON_WIDTH = 200
@@ -270,8 +273,6 @@ class AccountsScreen(private val parent: Screen?) :
         private const val LIST_TOP = 36
         private const val MIN_LIST_HEIGHT = 40
         private const val COLOR_MUTED = HoplineScreen.MUTED
-        private val TWIN_DATE_FORMAT: DateTimeFormatter =
-            DateTimeFormatter.ofPattern("d MMM HH:mm").withZone(ZoneId.systemDefault())
     }
 }
 

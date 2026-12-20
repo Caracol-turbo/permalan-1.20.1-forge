@@ -331,6 +331,20 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val markerCol = font.width("...") + 4
         val hosting = hostDecision
         val visibleSteps = if (hosting) JoinStep.entries else HOSTLESS_STEPS
+        fun stepLabel(step: JoinStep): Component = when (step) {
+            JoinStep.CLOUD -> Component.translatable("permalan.joinui.step.cloud")
+            JoinStep.MODS -> Component.translatable("permalan.joinui.step.mods")
+            JoinStep.CONNECT -> if (hosting) {
+                Component.translatable("permalan.joinui.step.host")
+            } else {
+                Component.translatable("permalan.joinui.step.connect", hostName ?: "…")
+            }
+            JoinStep.DOWNLOAD -> Component.translatable("permalan.joinui.step.download")
+            JoinStep.OPEN -> Component.translatable("permalan.joinui.step.open")
+        }
+        // Centre the step list as a block; at the bar's left edge it looked left-aligned in narrow windows.
+        val stepsWidth = markerCol + visibleSteps.maxOf { font.width(stepLabel(it)) }
+        val stepsLeft = centerX - stepsWidth / 2
         for (step in visibleSteps) {
             val state = states[step.ordinal]
             val marker = when (state) {
@@ -350,19 +364,9 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                 STEP_FAILED -> COLOR_STEP_FAILED
                 else -> 0xFFA0A0A0.toInt()
             }
-            val label = when (step) {
-                JoinStep.CLOUD -> Component.translatable("permalan.joinui.step.cloud")
-                JoinStep.MODS -> Component.translatable("permalan.joinui.step.mods")
-                JoinStep.CONNECT -> if (hosting) {
-                    Component.translatable("permalan.joinui.step.host")
-                } else {
-                    Component.translatable("permalan.joinui.step.connect", hostName ?: "…")
-                }
-                JoinStep.DOWNLOAD -> Component.translatable("permalan.joinui.step.download")
-                JoinStep.OPEN -> Component.translatable("permalan.joinui.step.open")
-            }
-            guiGraphics.drawString(font, marker, left, y, markerColor, false)
-            guiGraphics.drawString(font, label, left + markerCol, y, textColor, false)
+            val label = stepLabel(step)
+            guiGraphics.drawString(font, marker, stepsLeft, y, markerColor, false)
+            guiGraphics.drawString(font, label, stepsLeft + markerCol, y, textColor, false)
             y += lineHeight
             if (step == JoinStep.DOWNLOAD && state == STEP_ACTIVE) {
                 y = renderDownloadBar(guiGraphics, left, centerX, y)

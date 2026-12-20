@@ -150,7 +150,7 @@ internal object PermaLanStatus {
 
         override fun visible(): Boolean = HostController.statusSnapshot().hosting
 
-        override fun title(): Component = Component.translatable("permalan.status.section.connection")
+        override fun title(): Component = Component.translatable("permalan.status.section.p2p_state")
 
         override fun draw(cols: InfoColumns) {
             drawP2pSection(cols, HostController.statusSnapshot())

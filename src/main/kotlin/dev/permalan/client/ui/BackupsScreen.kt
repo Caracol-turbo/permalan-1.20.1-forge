@@ -64,7 +64,7 @@ class BackupsScreen(
 
         reloadEntries()
 
-        listTop = maxOf(LIST_TOP, SUBTITLE_Y + subtitleLines().size * (font.lineHeight + 1) + 6)
+        listTop = maxOf(LIST_TOP, TITLE_Y + 12, SUBTITLE_Y + subtitleLines().size * (font.lineHeight + 1) + 6)
         listBottom = (height - 58).coerceAtLeast(listTop + ROW_HEIGHT)
 
         val list = BackupSelectionList(
@@ -131,7 +131,7 @@ class BackupsScreen(
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
-        guiGraphics.drawCenteredString(font, title, centerX, 8, HoplineScreen.TEXT)
+        guiGraphics.drawCenteredString(font, title, centerX, TITLE_Y, HoplineScreen.TEXT)
 
         val status = statusMessage
         if (status != null) {
@@ -358,7 +358,9 @@ class BackupsScreen(
     // ---- Rendering helpers ----
 
     private fun formatDate(millis: Long): String =
-        DATE_FORMAT.format(Instant.ofEpochMilli(millis))
+        DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", gameLocale())
+            .withZone(ZoneId.systemDefault())
+            .format(Instant.ofEpochMilli(millis))
 
     private fun formatSize(bytes: Long): String =
         if (bytes >= 1_048_576L) {
@@ -522,6 +524,7 @@ class BackupsScreen(
         private const val LABEL_PAD = 12
         private const val ROW_MARGIN = 8
         private const val ROW_HEIGHT = 36
+        private const val TITLE_Y = 8
         private const val LIST_TOP = 40
         private const val SUBTITLE_Y = 22
         private const val COLOR_INFO = HoplineScreen.TEXT
@@ -532,9 +535,13 @@ class BackupsScreen(
         private const val COLOR_LINE2 = HoplineScreen.MUTED
         private const val COLOR_SUBTITLE = HoplineScreen.MUTED
         private val RETENTION_OPTIONS = intArrayOf(7, 15, 30, 60, 90, 0)
-        private val DATE_FORMAT: DateTimeFormatter =
-            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault())
     }
+}
+
+/** Locale of the language the game is shown in, so months follow it. */
+internal fun gameLocale(): Locale {
+    val code = Minecraft.getInstance().options.languageCode.orEmpty()
+    return if (code.isBlank()) Locale.getDefault() else Locale.forLanguageTag(code.replace('_', '-'))
 }
 
 /** A backup row's text, already fitted to [maxWidth]. */
