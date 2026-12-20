@@ -1,5 +1,6 @@
 package dev.permalan.client.ui
 
+import dev.hopline.client.ui.wrapLines
 import dev.hopline.client.ui.HoplineConfirmScreen
 import dev.hopline.client.ui.HoplineScreen
 import dev.hopline.client.ui.HoplineUi
@@ -66,13 +67,11 @@ class PermanentWorldsScreen(private val parent: Screen?) :
         guiGraphics.drawCenteredString(font, title, centerX, TITLE_Y, HoplineScreen.TEXT)
         if (rows.isEmpty()) {
             val emptyY = (listTop + listBottom - font.lineHeight) / 2
-            guiGraphics.drawCenteredString(
-                font,
-                Component.translatable("permalan.worlds.empty"),
-                centerX,
-                emptyY,
-                COLOR_MUTED,
-            )
+            // Wrapped: the hint is a sentence, wider than small windows.
+            val lines = font.wrapLines(Component.translatable("permalan.worlds.empty"), (width - 40).coerceAtLeast(80))
+            lines.forEachIndexed { i, line ->
+                guiGraphics.drawString(font, line, centerX - font.width(line) / 2, emptyY + i * (font.lineHeight + 2), COLOR_MUTED)
+            }
         }
     }
 
