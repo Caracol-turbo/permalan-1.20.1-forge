@@ -114,6 +114,7 @@ class AccountsScreen(private val parent: Screen?) :
                 name = displayName(account, all),
                 meta = metaLine(account, worlds),
                 worlds = worlds,
+                canShare = account.provider == "gboxes" && account.appKey.startsWith("c:"),
             )
         }
     }
@@ -127,6 +128,7 @@ class AccountsScreen(private val parent: Screen?) :
 
     private fun providerName(provider: String): String = when (provider) {
         "gdrive", "gscript" -> "Google Drive"
+        "gboxes" -> "Google Drive"
         "dropbox" -> "Dropbox"
         "s3" -> "S3"
         else -> provider
@@ -213,6 +215,11 @@ class AccountsScreen(private val parent: Screen?) :
             builder.build().apply { active = row.worlds == 0 }
         }
 
+        /** Only the creator of a gboxes world manages who has access to its folder. */
+        private val shareBtn: Button = Button.builder(Component.translatable("permalan.gboxes.share.action")) {
+            Minecraft.getInstance().show(GboxesShareScreen(this@AccountsScreen, row.account))
+        }.bounds(0, 0, SHARE_BTN_WIDTH, ITEM_BTN_HEIGHT).build()
+
         //? if >=1.21.9 {
         /*override fun renderContent(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) {
             drawRow(guiGraphics, contentY, contentX, contentWidth, contentHeight, mouseX, mouseY, hovering, partialTick)
@@ -244,18 +251,26 @@ class AccountsScreen(private val parent: Screen?) :
             hovering: Boolean,
             partialTick: Float,
         ) {
-            val maxTextWidth = width - REMOVE_BTN_WIDTH - 12
+            val buttonsWidth = REMOVE_BTN_WIDTH + if (row.canShare) SHARE_BTN_WIDTH + 4 else 0
+            val maxTextWidth = width - buttonsWidth - 12
             guiGraphics.drawString(font, font.ellipsize(row.name, maxTextWidth), left + 4, top + 4, HoplineScreen.TEXT, false)
             guiGraphics.drawString(font, font.ellipsize(row.meta, maxTextWidth), left + 4, top + 16, COLOR_MUTED, false)
             removeBtn.x = left + width - REMOVE_BTN_WIDTH - 2
             removeBtn.y = top + (height - ITEM_BTN_HEIGHT) / 2
             removeBtn.active = row.worlds == 0
             removeBtn.render(guiGraphics, mouseX, mouseY, partialTick)
+            if (row.canShare) {
+                shareBtn.x = removeBtn.x - SHARE_BTN_WIDTH - 4
+                shareBtn.y = removeBtn.y
+                shareBtn.render(guiGraphics, mouseX, mouseY, partialTick)
+            }
         }
 
-        override fun children(): List<GuiEventListener> = listOf(removeBtn)
+        override fun children(): List<GuiEventListener> =
+            if (row.canShare) listOf(removeBtn, shareBtn) else listOf(removeBtn)
 
-        override fun narratables(): List<NarratableEntry> = listOf(removeBtn)
+        override fun narratables(): List<NarratableEntry> =
+            if (row.canShare) listOf(removeBtn, shareBtn) else listOf(removeBtn)
     }
 
     private fun twinDateFormat(): DateTimeFormatter =
@@ -266,6 +281,7 @@ class AccountsScreen(private val parent: Screen?) :
         private const val BUTTON_WIDTH = 200
         private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val REMOVE_BTN_WIDTH = 60
+        private const val SHARE_BTN_WIDTH = 64
         private const val ITEM_BTN_HEIGHT = 18
         private const val ROW_HEIGHT = 32
         private const val TITLE_Y = 8
@@ -282,4 +298,5 @@ private data class AccountRow(
     val name: String,
     val meta: String,
     val worlds: Int,
+    val canShare: Boolean = false,
 )

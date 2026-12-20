@@ -150,15 +150,18 @@ class ConnectedCloudCard(
     private val wrappedWorlds: List<FormattedCharSequence> =
         Minecraft.getInstance().font.wrapLines(worldsLine, (width - 2 * PAD_X).coerceAtLeast(1))
 
+    /** Rows of the scrolling list where a press counts; the rest of the card is scrolled out of view. */
+    var clickBand: IntRange? = null
+
     //? if >=1.21.9 {
     /*override fun onPress(input: net.minecraft.client.input.InputWithModifiers) {
-        onClick()
+        if (pressAllowed(clickBand)) onClick()
     }
 
     override fun renderContents(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
     *///?} else {
     override fun onPress() {
-        onClick()
+        if (pressAllowed(clickBand)) onClick()
     }
 
     override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
@@ -196,7 +199,11 @@ class ProviderScreen(
     private val parent: Screen?,
     private val levelId: String,
     private val store: PermaLanStore,
-) : WizardScreen(Component.translatable("permalan.setup.provider2.title")) {
+    /** Second level: only the Google Drive ways, each explained, under the single "Google Drive" card. */
+    private val googleOnly: Boolean = false,
+) : WizardScreen(
+    Component.translatable(if (googleOnly) "permalan.setup.gchoice.title" else "permalan.setup.provider2.title")
+) {
 
     private var titleY: Int = 12
     private var subtitleY: Int = 24
@@ -206,13 +213,16 @@ class ProviderScreen(
     private var contentHeight: Int = 0
     private var viewHeight: Int = 0
     private var scrollOffset: Int = 0
+    /** Cards of the scrolling list: drawn by [render] clipped to the list, not by the screen. */
+    private val scrollWidgets = mutableListOf<AbstractButton>()
     private var maxScroll: Int = 0
     private var baseY: Int = 0
     private var sectionHeaders: List<Pair<Int, Component>> = emptyList()
 
     override fun init() {
         // Only the player's own clouds: an invite's credential belongs to that one world.
-        val accounts = store.ownAccounts()
+        // "gboxes" accounts belong to one world too: never offered here to reuse for another world.
+        val accounts = store.ownAccounts().filterNot { it.provider == "gboxes" }
         val subtitleHeight = layoutTitle()
 
         val left = width / 2 - COLUMN_WIDTH / 2
@@ -230,17 +240,26 @@ class ProviderScreen(
         val widgetItems = mutableListOf<ScrollItem>()
         var cy = 0
 
+        if (googleOnly) {
+            cy = addCard(widgetItems, cy) { y -> googleDriveOneClickCard(left, y) }
+            cy = addCard(widgetItems, cy) { y -> gboxesCard(left, y) }
+            cy = addCard(widgetItems, cy) { y -> googleDriveCard(left, y) }
+            layoutScroll(cy, headers, widgetItems)
+            placeScrollItems(widgetItems)
+            addBackButton(backY)
+            return
+        }
+
         if (accounts.isNotEmpty()) {
             cy = addConnectedSection(accounts, worldsByAccount, left, headers, widgetItems, cy)
         }
 
-        cy = addCard(widgetItems, cy) { y -> googleDriveOneClickCard(left, y) }
-        cy = addCard(widgetItems, cy) { y -> googleDriveCard(left, y) }
+        cy = addCard(widgetItems, cy) { y -> googleGroupCard(left, y) }
         cy = addCard(widgetItems, cy) { y -> dropboxCard(left, y) }
         cy = addCard(widgetItems, cy) { y -> s3Card(left, y) }
         cy = addCard(widgetItems, cy) { y -> oneDriveCard(left, y) }
 
-        layoutScroll(cy, headers)
+        layoutScroll(cy, headers, widgetItems)
         placeScrollItems(widgetItems)
         addBackButton(backY)
     }
@@ -249,7 +268,10 @@ class ProviderScreen(
     private fun layoutTitle(): Int {
         subtitleLabel = MultiLineLabel.create(
             font,
-            colored(Component.translatable("permalan.setup.provider2.subtitle"), 0xFFA0A0A0.toInt()),
+            colored(
+                Component.translatable(if (googleOnly) "permalan.setup.gchoice.subtitle" else "permalan.setup.provider2.subtitle"),
+                0xFFA0A0A0.toInt(),
+            ),
             COLUMN_WIDTH,
         )
         val subtitleHeight = subtitleLabel.lineCount * (font.lineHeight + 1)
@@ -330,6 +352,21 @@ class ProviderScreen(
             it.setTooltip(Tooltip.create(Component.translatable("permalan.setup.provider2.reuse_tooltip")))
         }
 
+    /** One card for every Google Drive way; it opens the second level that explains each. */
+    private fun googleGroupCard(left: Int, y: Int): ProviderCard =
+        ProviderCard(
+            left,
+            y,
+            COLUMN_WIDTH,
+            Component.translatable("permalan.setup.gchoice.card.name"),
+            Difficulty.EASY,
+            Component.translatable("permalan.setup.gchoice.card.time"),
+            Component.translatable("permalan.setup.gchoice.card.pros"),
+            Component.translatable("permalan.setup.gchoice.card.cons"),
+        ) {
+            Minecraft.getInstance().show(ProviderScreen(this, levelId, store, googleOnly = true))
+        }
+
     private fun googleDriveOneClickCard(left: Int, y: Int): ProviderCard =
         ProviderCard(
             left,
@@ -342,6 +379,21 @@ class ProviderScreen(
             Component.translatable("permalan.setup.provider.gdrive1.cons"),
         ) {
             Minecraft.getInstance().show(GoogleDriveOneClickScreen(this, levelId, store))
+        }
+
+    /** Google Drive where each friend uses their own account and the creator shares by e-mail. */
+    private fun gboxesCard(left: Int, y: Int): ProviderCard =
+        ProviderCard(
+            left,
+            y,
+            COLUMN_WIDTH,
+            Component.translatable("permalan.gboxes.card.name"),
+            Difficulty.EASY,
+            Component.translatable("permalan.gboxes.card.time"),
+            Component.translatable("permalan.gboxes.card.pros"),
+            Component.translatable("permalan.gboxes.card.cons"),
+        ) {
+            Minecraft.getInstance().show(GboxesSetupScreen(this, levelId, store))
         }
 
     private fun googleDriveCard(left: Int, y: Int): ProviderCard =
@@ -403,7 +455,7 @@ class ProviderScreen(
         return oneDrive
     }
 
-    private fun layoutScroll(cy: Int, headers: List<Pair<Int, Component>>) {
+    private fun layoutScroll(cy: Int, headers: List<Pair<Int, Component>>, widgetItems: List<ScrollItem>) {
         contentHeight = cy
         maxScroll = maxOf(0, contentHeight - viewHeight)
         scrollOffset = scrollOffset.coerceIn(0, maxScroll)
@@ -411,13 +463,23 @@ class ProviderScreen(
         sectionHeaders = headers
     }
 
-    /** Adds the scrolling widgets in order, hiding those outside the visible band. */
+    /**
+     * Adds the scrolling widgets for input only; [render] draws them clipped to the list band, so a card
+     * half out of view shows its visible half instead of disappearing.
+     */
     private fun placeScrollItems(widgetItems: List<ScrollItem>) {
+        scrollWidgets.clear()
+        val band = scrollTop until scrollBottom
         for ((offset, itemHeight, build) in widgetItems) {
             val y = baseY + offset
             val widget = build(y)
-            addRenderableWidget(widget)
-            widget.setShown(y >= scrollTop && y + itemHeight <= scrollBottom)
+            addWidget(widget)
+            scrollWidgets += widget
+            widget.visible = y + itemHeight > scrollTop && y < scrollBottom
+            when (widget) {
+                is ProviderCard -> widget.clickBand = band
+                is ConnectedCloudCard -> widget.clickBand = band
+            }
         }
     }
 
@@ -458,6 +520,8 @@ class ProviderScreen(
                 guiGraphics.drawString(font, text, left + 2, y, 0xFFD966.toInt(), true)
             }
         }
+        val listMouseY = if (mouseY in scrollTop until scrollBottom) mouseY else -1
+        for (w in scrollWidgets) w.render(guiGraphics, mouseX, listMouseY, partialTick)
         guiGraphics.disableScissor()
         if (maxScroll > 0) drawScrollbar(guiGraphics, left)
     }

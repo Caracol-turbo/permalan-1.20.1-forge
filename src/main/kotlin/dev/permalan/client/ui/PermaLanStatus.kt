@@ -101,6 +101,12 @@ internal object PermaLanStatus {
         override fun buttons(): List<StatusButton> {
             val hosting = HostController.statusSnapshot().hosting
             val result = ArrayList<StatusButton>(4)
+            // Worlds on "each friend's own Google account": the creator adds or removes friends by e-mail here.
+            gboxesCreatorAccount()?.let { account ->
+                result.add(StatusButton(label = { Component.translatable("permalan.status.gboxes_share") }) { parent ->
+                    Minecraft.getInstance().show(GboxesShareScreen(parent, account))
+                })
+            }
             result.add(
                 StatusButton(label = { Component.translatable("permalan.settings.open") }) { parent ->
                     val ctx = HostController.settingsContext()
@@ -238,6 +244,7 @@ internal object PermaLanStatus {
     private fun formatProvider(provider: String?): String = when (provider) {
         "gdrive" -> "Google Drive"
         "gscript" -> "Google Drive"
+        "gboxes" -> "Google Drive"
         "dropbox" -> "Dropbox"
         null -> "-"
         else -> provider
@@ -305,4 +312,12 @@ internal object PermaLanStatus {
     private const val COLOR_BAD = HoplineScreen.ERROR
     private const val COLOR_GRAY = HoplineUi.GRAY
     private const val COLOR_DIM = 0xFFCCCCCC.toInt()
+    /** The creator account of the current world when it lives on "gboxes" (each friend's own Google account). */
+    private fun gboxesCreatorAccount(): dev.permalan.config.CloudAccount? {
+        val cloudId = HostController.settingsContext().cloudId ?: return null
+        val store = dev.permalan.client.PermaLanClient.store
+        val account = store.bindingForCloud(cloudId)?.let { store.account(it.accountId) } ?: return null
+        return account.takeIf { it.provider == dev.permalan.cloud.gboxes.BoxWorld.PROVIDER && dev.permalan.cloud.gboxes.BoxWorld.isCreatorKey(it.appKey) }
+    }
+
 }

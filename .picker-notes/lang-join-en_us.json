@@ -1,0 +1,15 @@
+{
+  "permalan.gboxes.join.title": "Google Drive — join with your account",
+  "permalan.gboxes.join.body": "This world is saved in its creator's Google Drive. To play, allow YOUR Google account to use this world's files once:\n1. Choose your Google account in the browser window.\n2. Press Allow on the access request.\n3. In the Google file window, press Ctrl+A, then Insert.",
+  "permalan.gboxes.join.note": "The creator must have shared the world with your Google e-mail first (PermaLAN → Share).",
+  "permalan.gboxes.join.open": "Open Google",
+  "permalan.gboxes.join.waiting": "Waiting for Google (the browser should have opened)…",
+  "permalan.gboxes.join.err_index": "Could not read the world's index (the creator may have deleted it).",
+  "permalan.gboxes.join.err_missing": "%s of %s world files are missing. Press Open Google again and, in the file window, press Ctrl+A before Insert.",
+  "permalan.gboxes.join.err_not_shared": "The creator has not shared this world with %s yet. Ask them to add that e-mail in PermaLAN → Share, then press Open Google again.",
+  "permalan.gboxes.join.err_signin_again": "Google did not finish the sign-in. Press Open Google and try again.",
+  "permalan.gboxes.join.err_broker_down": "PermaLAN's sign-in service is unreachable. Try again in a few minutes.",
+  "permalan.gboxes.join.err_rate_limited": "Google is asking us to slow down. Wait a minute and press Open Google again.",
+  "permalan.gboxes.join.err_other": "Google sign-in failed (%s).",
+  "permalan.gboxes.join.ping_no_account": "Join once to sign in with your Google account."
+}

@@ -24,9 +24,11 @@ import java.util.concurrent.atomic.AtomicLong
  *  - `GET /drive/v3/files` (q filter, orderBy=createdTime, pageToken/nextPageToken pagination),
  *  - `POST /drive/v3/files` (JSON metadata create),
  *  - `GET /drive/v3/files/<id>` (metadata, or `alt=media` with Range support),
+ *  - `PATCH /drive/v3/files/<id>` (metadata-only: merges `appProperties` and bumps the version),
+ *  - `GET|POST /drive/v3/files/<id>/permissions`, `DELETE /drive/v3/files/<id>/permissions/<pid>`,
  *  - `DELETE /drive/v3/files/<id>`,
  *  - `GET /drive/v3/about` (storageQuota),
- *  - `POST|PATCH /upload/drive/v3/files[/<id>]` (multipart upload, resumable init),
+ *  - `POST|PATCH /upload/drive/v3/files[/<id>]` (media, multipart and resumable uploads),
  *  - `PUT /upload-session/<sid>` (resumable chunks; 308 while incomplete, 200 with metadata at the end).
  *
  * Every request requires `Authorization: Bearer <token>`; versions are a global counter bumped on
@@ -51,6 +53,13 @@ class FakeDriveServer : AutoCloseable {
         var appProperties: Map<String, String>,
         var trashed: Boolean = false,
         var bumpPending: Boolean = false,
+    )
+
+    private data class Permission(
+        val id: String,
+        val role: String,
+        val type: String,
+        val emailAddress: String?,
     )
 
     private class UploadSession(
@@ -78,12 +87,14 @@ class FakeDriveServer : AutoCloseable {
 
     private val lock = Any()
     private val entries = ArrayList<Entry>()
+    private val permissions = HashMap<String, MutableList<Permission>>()
     private val sessions = HashMap<String, UploadSession>()
     private val idCounter = AtomicLong(0)
     private val versionCounter = AtomicLong(0)
     private val orderCounter = AtomicLong(0)
     private var olderCounter = 0L
     private val sessionCounter = AtomicLong(0)
+    private val permissionCounter = AtomicLong(0)
     private val forcedFailures = ArrayDeque<Int>()
     private val requestLog = CopyOnWriteArrayList<String>()
 
@@ -170,6 +181,18 @@ class FakeDriveServer : AutoCloseable {
     }
 
     /**
+     * Bumps only the file's version, like Drive does asynchronously after a write without touching
+     * `appProperties`. Returns the new version string, or null when the file does not exist.
+     */
+    fun bumpVersionOnly(name: String): String? {
+        synchronized(lock) {
+            val entry = oldestFileNamedLocked(name) ?: return null
+            entry.version = versionCounter.incrementAndGet()
+            return entry.version.toString()
+        }
+    }
+
+    /**
      * Injects a file that is older (by createdTime) than every existing entry, as if a concurrent
      * writer had created it before the caller's own create reached Drive's listing.
      */
@@ -237,12 +260,19 @@ class FakeDriveServer : AutoCloseable {
             val spec: Spec = when {
                 path == "/drive/v3/files" && method == "GET" -> handleList(params)
                 path == "/drive/v3/files" && method == "POST" -> handleCreateMetadata(params, rawBody)
+                path.startsWith("/drive/v3/files/") && path.endsWith("/permissions") && method == "GET" ->
+                    handleListPermissions(path, params)
+                path.startsWith("/drive/v3/files/") && path.endsWith("/permissions") && method == "POST" ->
+                    handleCreatePermission(path, params, rawBody)
+                path.startsWith("/drive/v3/files/") && path.contains("/permissions/") && method == "DELETE" ->
+                    handleDeletePermission(path)
                 path.startsWith("/drive/v3/files/") -> {
                     val id = path.removePrefix("/drive/v3/files/")
                     when {
                         method == "GET" && params["alt"] == "media" ->
                             handleMedia(id, exchange.requestHeaders.getFirst("Range"))
                         method == "GET" -> handleGetMetadata(id, params["fields"])
+                        method == "PATCH" -> handlePatchMetadata(id, params["fields"], rawBody)
                         method == "DELETE" -> handleDelete(id)
                         else -> errorSpec(405, "Method Not Allowed")
                     }
@@ -310,9 +340,77 @@ class FakeDriveServer : AutoCloseable {
         }
     }
 
+    /** Metadata-only PATCH: merges the body's `appProperties` into the entry and bumps the version. */
+    private fun handlePatchMetadata(id: String, fields: String?, rawBody: ByteArray): Spec {
+        val metadata = parseJsonObject(rawBody)
+        synchronized(lock) {
+            val entry = entries.find { it.id == id } ?: return errorSpec(404, "File not found: $id")
+            if (metadata.has("appProperties")) {
+                entry.appProperties = entry.appProperties + appPropertiesOf(metadata)
+            }
+            entry.version = versionCounter.incrementAndGet()
+            return jsonSpec(200, filterFields(fileJson(entry), fields))
+        }
+    }
+
     private fun handleDelete(id: String): Spec = synchronized(lock) {
         val removed = entries.removeAll { it.id == id }
-        if (removed) Spec(204) else errorSpec(404, "File not found: $id")
+        if (removed) {
+            permissions.remove(id)
+            Spec(204)
+        } else {
+            errorSpec(404, "File not found: $id")
+        }
+    }
+
+    // ---------------------------------------------------------------- permissions
+
+    private fun handleListPermissions(path: String, params: Map<String, String>): Spec {
+        val id = path.removePrefix("/drive/v3/files/").removeSuffix("/permissions")
+        synchronized(lock) {
+            if (entries.none { it.id == id }) return errorSpec(404, "File not found: $id")
+            val array = JsonArray()
+            permissions[id].orEmpty().forEach { array.add(permissionJson(it)) }
+            val json = JsonObject().apply { add("permissions", array) }
+            return jsonSpec(200, filterFields(json, params["fields"]))
+        }
+    }
+
+    private fun handleCreatePermission(path: String, params: Map<String, String>, rawBody: ByteArray): Spec {
+        val id = path.removePrefix("/drive/v3/files/").removeSuffix("/permissions")
+        val metadata = parseJsonObject(rawBody)
+        synchronized(lock) {
+            if (entries.none { it.id == id }) return errorSpec(404, "File not found: $id")
+            val type = metadata.get("type")?.takeIf { it.isJsonPrimitive }?.asString ?: "user"
+            val role = metadata.get("role")?.takeIf { it.isJsonPrimitive }?.asString ?: "reader"
+            val email = metadata.get("emailAddress")?.takeIf { it.isJsonPrimitive }?.asString
+            val permission = Permission(
+                id = "perm-${permissionCounter.incrementAndGet()}",
+                role = role,
+                type = type,
+                emailAddress = email,
+            )
+            permissions.getOrPut(id) { ArrayList() }.add(permission)
+            return jsonSpec(200, filterFields(permissionJson(permission), params["fields"]))
+        }
+    }
+
+    private fun handleDeletePermission(path: String): Spec {
+        val rest = path.removePrefix("/drive/v3/files/")
+        val id = rest.substringBefore("/permissions/")
+        val permissionId = rest.substringAfter("/permissions/")
+        synchronized(lock) {
+            if (entries.none { it.id == id }) return errorSpec(404, "File not found: $id")
+            val removed = permissions[id]?.removeAll { it.id == permissionId } ?: false
+            return if (removed) Spec(204) else errorSpec(404, "Permission not found: $permissionId")
+        }
+    }
+
+    private fun permissionJson(permission: Permission): JsonObject = JsonObject().apply {
+        addProperty("id", permission.id)
+        addProperty("type", permission.type)
+        addProperty("role", permission.role)
+        permission.emailAddress?.let { addProperty("emailAddress", it) }
     }
 
     private fun handleAbout(): Spec = synchronized(lock) {
@@ -380,6 +478,12 @@ class FakeDriveServer : AutoCloseable {
         contentType: String?,
     ): Spec {
         return when (params["uploadType"]) {
+            "media" -> synchronized(lock) {
+                val entry = entries.find { it.id == id } ?: return errorSpec(404, "File not found: $id")
+                entry.bytes = body
+                entry.version = versionCounter.incrementAndGet()
+                jsonSpec(200, filterFields(fileJson(entry), params["fields"]))
+            }
             "multipart" -> {
                 val (metadata, media) = parseMultipart(contentType, body)
                 synchronized(lock) {

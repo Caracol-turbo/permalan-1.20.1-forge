@@ -56,6 +56,24 @@ class InviteCodecTest {
     }
 
     @Test
+    fun `gboxes invite needs no token and rejects the creator key`() {
+        val gboxes = Invite(
+            provider = "gboxes",
+            appKey = "m:index-1a2B3c4D5e",
+            refreshToken = "",
+            cloudId = validUuid,
+            name = "Boxes World",
+        )
+        val encoded = InviteCodec.encode(gboxes)
+        assertTrue(encoded.startsWith(InviteCodec.PREFIX))
+        assertEquals(gboxes, InviteCodec.decode(encoded))
+
+        // An invite never carries the creator key ("c:"): it is the world owner's own credential.
+        val creatorKey = Invite("gboxes", "c:index-1a2B3c4D5e", "", validUuid, "Boxes World")
+        assertNull(InviteCodec.decode(InviteCodec.encode(creatorKey)))
+    }
+
+    @Test
     fun `whitespace and newlines around token are tolerated`() {
         val invite = Invite("dropbox", "key", "tok", validUuid, "My World")
         val encoded = InviteCodec.encode(invite)
