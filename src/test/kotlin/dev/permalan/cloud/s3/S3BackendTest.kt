@@ -353,7 +353,8 @@ class S3BackendTest {
         val b2 = System.currentTimeMillis()
         val got2 = offline.serverTimeMillis()
         val a2 = System.currentTimeMillis()
-        assertTrue(got2 in b2..a2, "offline fallback time $got2 not within [$b2, $a2]")
+        // An offset learned from an earlier Date header (whole seconds) may still apply: allow 1 s.
+        assertTrue(got2 in (b2 - 1_000)..(a2 + 1_000), "offline fallback time $got2 not within [$b2, $a2] ± 1 s")
     }
 
     @Test
