@@ -180,7 +180,7 @@ The mod has been heavily tested by me, my group of friends and automated AI-driv
 
 PermaLAN is free and open source. If it saves you a server bill, you can buy me a coffee on [Ko-fi](https://ko-fi.com/lxgnzlz05). Thank you!
 
-Questions, bugs or ideas: open an [issue](https://github.com/Gnevoo/permalan/issues) or write to me on Discord: [**lex05**](https://discord.com/users/461604931489628164).
+Questions, bugs or ideas: open an [issue](https://github.com/Gnevoo/permalan/issues) or join the [Discord server](https://discord.gg/bYCJXYBxtj) for help, news and beta builds.
 
 ## Acknowledgements
 

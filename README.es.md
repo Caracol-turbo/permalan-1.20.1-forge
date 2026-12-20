@@ -179,7 +179,7 @@ El mod ha sido probado a fondo por mí, por mi grupo de amigos y con pruebas aut
 
 PermaLAN es gratuito y de código abierto. Si te ahorra pagar un servidor, puedes invitarme a un café en [Ko-fi](https://ko-fi.com/lxgnzlz05). ¡Gracias!
 
-Dudas, fallos o ideas: abre una [issue](https://github.com/Gnevoo/permalan/issues) o escríbeme por Discord: [**lex05**](https://discord.com/users/461604931489628164).
+Dudas, fallos o ideas: abre una [issue](https://github.com/Gnevoo/permalan/issues) o entra en el [servidor de Discord](https://discord.gg/bYCJXYBxtj) para ayuda, novedades y versiones beta.
 
 ## Agradecimientos
 
