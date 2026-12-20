@@ -101,22 +101,28 @@ class BackupsScreen(
         deleteButton = delete
         addRenderableWidget(delete)
 
+        val retentionWidth = retentionButtonWidth()
+        val row2Total = retentionWidth + 2 * buttonWidth + 2 * GAP
+        val row2Left = ((width - row2Total) / 2).coerceAtLeast(ROW_MARGIN)
+        val row2Col2 = row2Left + retentionWidth + GAP
+        val row2Col3 = row2Col2 + buttonWidth + GAP
+
         val retention = Button.builder(retentionText()) {
             cycleRetention()
-        }.bounds(left, row2Y, buttonWidth, BUTTON_HEIGHT).build()
+        }.bounds(row2Left, row2Y, retentionWidth, BUTTON_HEIGHT).build()
         retentionButton = retention
         addRenderableWidget(retention)
 
         val openFolder = Button.builder(Component.translatable("permalan.backups.open_folder")) {
             openBackupsFolder()
-        }.bounds(col2, row2Y, buttonWidth, BUTTON_HEIGHT).build()
+        }.bounds(row2Col2, row2Y, buttonWidth, BUTTON_HEIGHT).build()
         openFolderButton = openFolder
         addRenderableWidget(openFolder)
 
         addRenderableWidget(
             Button.builder(Component.translatable("gui.back")) {
                 onClose()
-            }.bounds(col3, row2Y, buttonWidth, BUTTON_HEIGHT).build()
+            }.bounds(row2Col3, row2Y, buttonWidth, BUTTON_HEIGHT).build()
         )
 
         updateActions()
@@ -187,13 +193,8 @@ class BackupsScreen(
             Component.translatable("permalan.backups.keep")
         }
 
-    private fun retentionText(): Component {
-        val days = try {
-            store.retentionDays
-        } catch (t: Exception) {
-            return Component.literal(t.message ?: t.javaClass.simpleName)
-        }
-        return if (days <= 0) {
+    private fun retentionLabel(days: Int): Component =
+        if (days <= 0) {
             Component.translatable("permalan.backups.never")
         } else {
             Component.translatable(
@@ -201,6 +202,25 @@ class BackupsScreen(
                 Component.translatable("permalan.backups.days", days),
             )
         }
+
+    private fun retentionText(): Component {
+        val days = try {
+            store.retentionDays
+        } catch (t: Exception) {
+            return Component.literal(t.message ?: t.javaClass.simpleName)
+        }
+        return retentionLabel(days)
+    }
+
+    /**
+     * Width of the retention button: wide enough for its longest label, at least the width of
+     * the other buttons, and never so wide that its row would leave the screen.
+     */
+    private fun retentionButtonWidth(): Int {
+        val widest = RETENTION_OPTIONS.maxOf { font.width(retentionLabel(it)) }
+        val preferred = maxOf(buttonWidth, widest + LABEL_PAD)
+        val room = width - 2 * ROW_MARGIN - 2 * buttonWidth - 2 * GAP
+        return preferred.coerceAtMost(maxOf(buttonWidth, room))
     }
 
     private fun updateActions() {
@@ -499,6 +519,8 @@ class BackupsScreen(
         private const val MAX_BUTTON_WIDTH = 120
         private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val GAP = 4
+        private const val LABEL_PAD = 12
+        private const val ROW_MARGIN = 8
         private const val ROW_HEIGHT = 36
         private const val LIST_TOP = 40
         private const val SUBTITLE_Y = 22

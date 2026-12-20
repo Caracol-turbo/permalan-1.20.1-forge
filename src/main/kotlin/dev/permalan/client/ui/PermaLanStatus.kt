@@ -90,40 +90,57 @@ internal object PermaLanStatus {
 
         override fun title(): Component = Component.translatable("permalan.status.section.world")
 
+        // Shown while PermaLAN hosts, or when no mod shares the world at all; hidden when
+        // Hopline shares a plain world.
+        override fun visible(): Boolean =
+            HostController.statusSnapshot().hosting || HostStatusSources.active() == null
+
         override fun draw(cols: InfoColumns) {
             drawWorldSection(cols, HostController.statusSnapshot())
         }
 
-        override fun buttons(): List<StatusButton> = listOf(
-            StatusButton(label = { Component.translatable("permalan.settings.open") }) { parent ->
-                val ctx = HostController.settingsContext()
-                Minecraft.getInstance().show(
-                    WorldSettingsScreen(
-                        parent,
-                        ctx.backend,
-                        ctx.cloudId,
-                        ctx.server,
-                        ctx.server != null && ctx.cloudId != null,
+        override fun buttons(): List<StatusButton> {
+            val hosting = HostController.statusSnapshot().hosting
+            val result = ArrayList<StatusButton>(4)
+            result.add(
+                StatusButton(label = { Component.translatable("permalan.settings.open") }) { parent ->
+                    val ctx = HostController.settingsContext()
+                    Minecraft.getInstance().show(
+                        WorldSettingsScreen(
+                            parent,
+                            ctx.backend,
+                            ctx.cloudId,
+                            ctx.server,
+                            ctx.server != null && ctx.cloudId != null,
+                        )
                     )
-                )
-            },
-            StatusButton(label = { Component.translatable("permalan.backups.open") }) { parent ->
-                dev.permalan.client.Backups.open(parent)
-            },
-            StatusButton(
-                label = { copyButtonLabel() },
-                active = { copyInviteActive() },
-            ) {
-                val invite = extractCopyValue(HostController.inviteChatLine())
-                if (invite != null) {
-                    Minecraft.getInstance().keyboardHandler.clipboard = invite
-                    copiedUntilMs = System.currentTimeMillis() + COPIED_FEEDBACK_MS
-                }
-            },
-            StatusButton(label = { debugButtonLabel() }) {
-                ClientSettings.debugMode = !ClientSettings.debugMode
-            },
-        )
+                },
+            )
+            result.add(
+                StatusButton(label = { Component.translatable("permalan.backups.open_short") }) { parent ->
+                    dev.permalan.client.Backups.open(parent)
+                },
+            )
+            if (!hosting) return result
+            result.add(
+                StatusButton(
+                    label = { copyButtonLabel() },
+                    active = { copyInviteActive() },
+                ) {
+                    val invite = extractCopyValue(HostController.inviteChatLine())
+                    if (invite != null) {
+                        Minecraft.getInstance().keyboardHandler.clipboard = invite
+                        copiedUntilMs = System.currentTimeMillis() + COPIED_FEEDBACK_MS
+                    }
+                },
+            )
+            result.add(
+                StatusButton(label = { debugButtonLabel() }) {
+                    ClientSettings.debugMode = !ClientSettings.debugMode
+                },
+            )
+            return result
+        }
     }
 
     private val p2pSection = object : StatusSectionProvider {

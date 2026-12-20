@@ -49,6 +49,7 @@ sealed class HostResult {
 
 object JoinFlow {
     private const val PROGRESS_UPDATE_INTERVAL_MS = 150L
+    private const val RATE_MIN_ELAPSED_MS = 2_000L
     private const val CLAIM_HEARTBEAT_INTERVAL_MS = 30_000L
     private const val CLAIM_MAX_MS = 15 * 60 * 1000L
     private const val CLAIM_POLL_MS = 500L
@@ -352,6 +353,9 @@ object JoinFlow {
         publishClaimPhase(leaseManager, "downloading", 0)
         onStatus(Component.translatable("permalan.join.downloading_world", "0.0", "0.0"))
         var lastProgressUpdateMs = 0L
+        // Speed and time left, measured from the first progress report (bytes already in the pack cache don't count).
+        var rateStartMs = 0L
+        var rateStartBytes = -1L
         val phaseReporter = StartPhaseReporter(leaseManager)
         try {
             WorldDownloader(backend, cloudId, cacheDir) { replaced ->
@@ -365,9 +369,24 @@ object JoinFlow {
                 if (now - lastProgressUpdateMs >= PROGRESS_UPDATE_INTERVAL_MS || (totalBytes > 0L && doneBytes >= totalBytes)) {
                     lastProgressUpdateMs = now
                     onProgress(doneBytes, totalBytes)
-                    onStatus(
-                        Component.translatable("permalan.join.downloading_world", mb(doneBytes), mb(totalBytes)),
-                    )
+                    if (rateStartBytes < 0L) {
+                        rateStartBytes = doneBytes
+                        rateStartMs = now
+                    }
+                    val elapsedMs = now - rateStartMs
+                    val moved = doneBytes - rateStartBytes
+                    val status = if (elapsedMs >= RATE_MIN_ELAPSED_MS && moved > 0L && doneBytes < totalBytes) {
+                        val bytesPerSec = moved * 1000.0 / elapsedMs
+                        val leftSec = ((totalBytes - doneBytes) / bytesPerSec).toLong().coerceAtLeast(1L)
+                        val left = if (leftSec < 90L) "${leftSec} s" else "${(leftSec + 30L) / 60L} min"
+                        Component.translatable(
+                            "permalan.join.downloading_world_rate",
+                            mb(doneBytes), mb(totalBytes), String.format(java.util.Locale.ROOT, "%.1f", bytesPerSec / 1_000_000.0), left,
+                        )
+                    } else {
+                        Component.translatable("permalan.join.downloading_world", mb(doneBytes), mb(totalBytes))
+                    }
+                    onStatus(status)
                 }
             }
         } catch (e: UnsupportedWorldFormatException) {
