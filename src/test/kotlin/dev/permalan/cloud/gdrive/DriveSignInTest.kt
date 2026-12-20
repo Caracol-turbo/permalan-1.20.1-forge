@@ -84,6 +84,7 @@ class DriveSignInTest {
 
         val signIn = DriveSignIn(
             broker = DriveBroker(baseUrl = fake.baseUrl),
+            spanish = false,
             openBrowser = { startUrl ->
                 assertEquals("/drive/start", URI.create(startUrl).path)
                 val port = queryParam(startUrl, "port")!!.toInt()
@@ -112,7 +113,7 @@ class DriveSignInTest {
         assertEquals("abc", claimHandoff.get())
         assertEquals(1, fake.requestCount("/drive/claim"))
         assertTrue(browserLatch.await(5, TimeUnit.SECONDS))
-        assertTrue(browserBody.get().contains("PermaLAN: Google Drive connected"))
+        assertTrue(browserBody.get().contains("Google Drive connected!"))
         assertEquals(404, otherPathStatus.get())
     }
 
@@ -122,6 +123,7 @@ class DriveSignInTest {
         val browserBody = AtomicReference<String>()
         val signIn = DriveSignIn(
             broker = DriveBroker(baseUrl = fake.baseUrl),
+            spanish = false,
             openBrowser = { startUrl ->
                 val port = queryParam(startUrl, "port")!!.toInt()
                 browserHitLoopback(port, "error=access_denied") { response ->
@@ -135,7 +137,7 @@ class DriveSignInTest {
         assertEquals("access_denied", e.code)
         assertEquals(0, fake.requestCount("/drive/claim"))
         assertTrue(browserLatch.await(5, TimeUnit.SECONDS))
-        assertTrue(browserBody.get().contains("PermaLAN: sign-in did not finish (access_denied)"))
+        assertTrue(browserBody.get().contains("Sign-in did not finish") && browserBody.get().contains("access_denied"))
     }
 
     @Test
