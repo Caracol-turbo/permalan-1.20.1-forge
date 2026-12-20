@@ -9,7 +9,6 @@ import dev.hopline.compat.leaveWorld
 import dev.permalan.PermaLan
 import dev.permalan.client.setup.SetupIntroScreen
 import dev.permalan.client.ui.CloudIndicator
-import dev.permalan.client.ui.StatusScreen
 import dev.permalan.config.PermaLanStore
 import dev.permalan.mixin.MinecraftServerAccessor
 import dev.permalan.world.WorldSettingsStore
@@ -310,8 +309,7 @@ object PermaLanClient {
 
     @JvmStatic
     fun openStatus() {
-        val mc = Minecraft.getInstance()
-        dev.hopline.client.HoplineClient.openNextTick { mc.show(StatusScreen(null)) }
+        dev.hopline.client.HoplineClient.openNextTick { dev.hopline.client.status.HoplineStatus.open(null) }
     }
 
     @JvmStatic

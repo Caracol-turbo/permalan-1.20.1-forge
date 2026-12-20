@@ -232,7 +232,7 @@ class WorldSettingsScreen(
         } else {
             // One line per available update, in the footer above the buttons: the tab pages are
             // already full at small windows (854x480 at GUI scale 2). Full notices with buttons
-            // live in StatusScreen; a transient status message takes this slot while it is shown.
+            // live in Hopline's status screen; a transient status message takes this slot while it is shown.
             var noticeY = height - FOOTER_HEIGHT + 1
             val maxWidth = (columnWidth()).coerceAtMost(width - 20)
             for (update in orderedUpdateNotices()) {

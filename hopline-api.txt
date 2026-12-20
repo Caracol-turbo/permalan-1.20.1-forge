@@ -16,6 +16,14 @@ dev.hopline.client.ui.wrapLines
 dev.hopline.client.ui.CachedLabel
 dev.hopline.client.ui.RowList
 dev.hopline.client.ui.InfoColumns
+dev.hopline.client.status.HoplineStatus
+dev.hopline.client.status.HostStatusSources
+dev.hopline.client.status.HostStatusSource
+dev.hopline.client.status.StatusSections
+dev.hopline.client.status.StatusSectionProvider
+dev.hopline.client.status.StatusButton
+dev.hopline.client.status.StatusColumn
+dev.hopline.client.status.StatusPlayer
 dev.hopline.compat.WireCompat
 dev.hopline.compat.mcVersionName
 dev.hopline.compat.mcProtocolVersion

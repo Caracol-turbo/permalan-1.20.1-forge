@@ -1,7 +1,6 @@
 package dev.permalan.mixin;
 
 import dev.permalan.client.PermaLanClient;
-import dev.permalan.client.ui.StatusScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -38,7 +37,7 @@ public abstract class PauseScreenMixin extends Screen {
         }
         addRenderableWidget(
             Button.builder(Component.translatable("permalan.status.button"), btn ->
-                dev.permalan.compat.Compat.showScreen(mc, new StatusScreen(this))
+                dev.hopline.client.status.HoplineStatus.open(this)
             ).bounds(5, 5, 80, 20).build()
         );
     }

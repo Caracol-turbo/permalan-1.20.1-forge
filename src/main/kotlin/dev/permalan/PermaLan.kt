@@ -92,6 +92,8 @@ object PermaLan {
         playerJoinedRegistration = dev.hopline.players.PlayerHooks.registerPlayerJoined { player ->
             dev.permalan.client.GuestLink.onPlayerJoined(player)
         }
+        // PermaLAN's host source and sections for Hopline's world status screen (kept, never closed).
+        dev.permalan.client.ui.PermaLanStatus.register()
     }
 
     fun modsHash(): String {
