@@ -9,7 +9,6 @@ import java.util.Base64
  */
 object SignInPage {
     const val KOFI_URL = "https://ko-fi.com/lxgnzlz05"
-    private const val CLOSE_SECONDS = 20
 
     private val logoDataUri: String? by lazy {
         runCatching {
@@ -43,10 +42,9 @@ object SignInPage {
         val accent = if (ok) "#55ff55" else "#ff5555"
         val mark = if (ok) "✔" else "✖"
         val logo = logoDataUri?.let { "<img class=\"logo\" src=\"$it\" alt=\"\">" } ?: ""
-        val closing = if (spanish) "Esta pestaña se cierra en <b id=\"s\">$CLOSE_SECONDS</b> s"
-        else "This tab closes in <b id=\"s\">$CLOSE_SECONDS</b> s"
-        val closeManually = if (spanish) "Ya puedes cerrar esta pestaña" else "You can close this tab now"
-        val closeNow = if (spanish) "Cerrar" else "Close"
+        // Browsers only let a script close a tab that a script opened; this one was opened by the game,
+        // so window.close() is ignored (seen in Chrome). Say how to close it instead of promising it.
+        val closing = if (spanish) "Ya puedes cerrar esta pestaña (<b>Ctrl+W</b>)." else "You can close this tab now (<b>Ctrl+W</b>)."
         val kofiTitle = if (spanish) "PermaLAN es gratis" else "PermaLAN is free"
         val kofiText = if (spanish) "Lo hago en mi tiempo libre. Si te ayuda, un café es un gran apoyo."
         else "I make it in my spare time. If it helps you, a coffee means a lot."
@@ -54,7 +52,8 @@ object SignInPage {
         return """<!DOCTYPE html><html lang="$lang"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>PermaLAN</title>
 <style>
-:root{--mono:"Minecraft","Monocraft",ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+@font-face{font-family:"Monocraft";font-display:swap;src:url("https://cdn.jsdelivr.net/gh/IdreesInc/Monocraft@e498bf70aeb25b4bdcff1e44d878fb2cb4f7c2a9/dist/Monocraft-otf/Monocraft.otf") format("opentype")}
+:root{--mono:"Monocraft",ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;display:grid;place-items:center;color:#fff;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -71,12 +70,7 @@ box-shadow:0 0 0 2px rgba(16,0,16,.94),0 18px 50px rgba(0,0,0,.6)}
 .brand{font:13px var(--mono);letter-spacing:.08em;color:#aaa;text-transform:uppercase}
 h1{margin:2px 0 0;font:700 19px/1.25 var(--mono);color:$accent;text-shadow:2px 2px 0 rgba(0,0,0,.55)}
 p{margin:14px 0 0;color:#d8d8d8}
-.bar{margin-top:20px;height:6px;background:#2a2a2a;border:1px solid #000}
-.bar i{display:block;height:100%;width:100%;background:$accent;transition:width 1s linear}
-.row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;font:13px var(--mono);color:#aaa}
-.mc{font:14px var(--mono);color:#fff;text-shadow:2px 2px 0 #3f3f3f;cursor:pointer;padding:7px 16px;
-background:#727272;border:2px solid #000;box-shadow:inset 2px 2px 0 #a8a8a8,inset -2px -2px 0 #4a4a4a}
-.mc:hover{background:#7f86b5;box-shadow:inset 2px 2px 0 #b4bce8,inset -2px -2px 0 #565c86}
+.row{display:flex;align-items:center;gap:12px;margin-top:18px;padding:10px 12px;background:#1a0a24;border:1px solid #2b1d3d;font:13px var(--mono);color:#aaa}
 .kofi{display:flex;gap:14px;align-items:flex-start;margin-top:22px;padding-top:18px;border-top:2px solid #2b1d3d}
 .kofi svg{width:34px;height:34px;flex:none;fill:#ff5e5b}
 .kofi b{display:block;font:700 14px var(--mono);color:#ffcc66}
@@ -89,20 +83,12 @@ text-shadow:1px 1px 0 rgba(0,0,0,.35)}
 </style></head><body><main class="panel">
 <div class="head">$logo<div><div class="brand">PermaLAN</div><h1>$mark $heading</h1></div></div>
 <p>$body</p>
-<div class="bar"><i id="b"></i></div>
-<div class="row"><span id="c">$closing</span><button class="mc" onclick="window.close()">$closeNow</button></div>
+<div class="row"><span>$closing</span></div>
 <div class="kofi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="$KOFI_PATH"/></svg>
 <div><b>$kofiTitle</b><span>$kofiText</span>
 <a class="kbtn" href="$KOFI_URL" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="$KOFI_PATH"/></svg>$kofiButton</a></div></div>
-</main><script>
-var n=$CLOSE_SECONDS,s=document.getElementById('s'),c=document.getElementById('c'),b=document.getElementById('b');
-var t=setInterval(function(){n--;if(s)s.textContent=n;if(b)b.style.width=(n*100/$CLOSE_SECONDS)+'%';
-if(n<=0){clearInterval(t);window.close();setTimeout(function(){c.textContent=${jsString(closeManually)};},300);}},1000);
-</script></body></html>"""
+</main></body></html>"""
     }
-
-    private fun jsString(text: String): String =
-        "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
     fun escapeHtml(text: String): String = buildString(text.length) {
         for (ch in text) {

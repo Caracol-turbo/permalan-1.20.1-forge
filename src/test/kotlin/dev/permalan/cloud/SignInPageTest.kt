@@ -15,7 +15,7 @@ class SignInPageTest {
         assertTrue(en.contains("lang=\"en\"") && en.contains("Google Drive connected!"))
         assertTrue(es.contains(SignInPage.KOFI_URL))
         assertTrue(es.contains("data:image/png;base64,"), "logo is inlined")
-        assertFalse(Regex("src=\"https?://").containsMatchIn(es), "nothing fetched from the network")
+        assertFalse(Regex("src=\"https?://").containsMatchIn(es), "no remote images or scripts (only the optional web font)")
         // Preview for manual review.
         val out = Paths.get("build", "signin-preview")
         Files.createDirectories(out)
