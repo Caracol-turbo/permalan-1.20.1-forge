@@ -113,4 +113,46 @@ class PermaLanStoreTest {
         assertEquals(upgraded, store.binding("FreshWorld"))
         assertEquals(upgraded, store.ensureCloudId("FreshWorld"))
     }
+
+    @Test
+    fun removeAccountDeletesOnlyThatAccount() {
+        val store = PermaLanStore(root)
+        val keep = store.addAccount("dropbox", "key-a", "tok-a", "Dropbox")
+        val drop = store.addAccount("gdrive", "root-x", "tok-x", "Google Drive")
+
+        assertFalse(store.removeAccount("missing-id"))
+        assertEquals(listOf(keep, drop), store.accounts())
+
+        assertTrue(store.removeAccount(drop.id))
+        assertEquals(listOf(keep), store.accounts())
+        assertNull(store.account(drop.id))
+        assertEquals(listOf(keep), PermaLanStore(root).accounts())
+        assertFalse(store.removeAccount(drop.id))
+
+        assertTrue(store.removeAccount(keep.id))
+        assertEquals(emptyList(), PermaLanStore(root).accounts())
+    }
+
+    @Test
+    fun worldsUsingCountsBindingsPerAccount() {
+        val store = PermaLanStore(root)
+        assertEquals(0, store.worldsUsing("acc-1"))
+
+        store.bind("World A", "acc-1")
+        store.bind("World B", "acc-1")
+        store.bindRemote("World C", "acc-2", "cloud-3")
+        store.bind("World D", "acc-2")
+
+        assertEquals(2, store.worldsUsing("acc-1"))
+        assertEquals(2, store.worldsUsing("acc-2"))
+        assertEquals(0, store.worldsUsing("acc-3"))
+
+        assertTrue(store.unbind("World A"))
+        assertEquals(1, store.worldsUsing("acc-1"))
+
+        // Corrupt binding files are skipped, not counted.
+        Files.writeString(root.resolve("worlds").resolve("broken.json"), "{not valid json")
+        assertEquals(1, store.worldsUsing("acc-1"))
+        assertEquals(2, store.worldsUsing("acc-2"))
+    }
 }

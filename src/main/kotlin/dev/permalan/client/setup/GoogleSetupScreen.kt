@@ -3,6 +3,7 @@ package dev.permalan.client.setup
 import dev.hopline.client.ui.HoplineScreen
 import dev.hopline.client.ui.HoplineUi
 import dev.hopline.compat.openLink
+import dev.hopline.compat.show
 import com.google.gson.JsonParser
 import dev.permalan.cloud.gscript.GoogleScriptBackend
 import dev.permalan.config.PermaLanStore
@@ -156,7 +157,12 @@ class GoogleSetupScreen(
             connectButton = null
             addRenderableWidget(
                 Button.builder(Component.translatable("permalan.setup.done")) {
-                    finish(levelId)
+                    // Opened for its account alone (settings, no world): go back instead of finishing a world.
+                    if (onConnected != null || levelId.isBlank()) {
+                        Minecraft.getInstance().show(parent)
+                    } else {
+                        finish(levelId)
+                    }
                 }.bounds(left, btnY, width, BUTTON_HEIGHT).build()
             )
         } else {
@@ -228,7 +234,7 @@ class GoogleSetupScreen(
                     if (attemptId != myAttempt) return@execute
                     busy = false
                     val acc = store.addAccount("gscript", url, "", "Google Drive")
-                    if (onConnected != null) onConnected.invoke(acc) else store.bind(levelId, acc.id)
+                    if (onConnected != null) onConnected.invoke(acc) else if (levelId.isNotBlank()) store.bind(levelId, acc.id)
                     connected = true
                     warning = if (version != null && version < MIN_BRIDGE_VERSION) {
                         Component.translatable("permalan.setup.google.old_bridge")

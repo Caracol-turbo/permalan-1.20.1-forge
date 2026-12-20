@@ -1,6 +1,8 @@
 package dev.permalan.client.ui
 
 import dev.hopline.HookRegistration
+import dev.hopline.client.settings.SettingsPage
+import dev.hopline.client.settings.SettingsPages
 import dev.hopline.client.status.HostStatusSource
 import dev.hopline.client.status.HostStatusSources
 import dev.hopline.client.status.StatusButton
@@ -53,6 +55,15 @@ internal object PermaLanStatus {
         registrations.add(HostStatusSources.register(hostSource))
         registrations.add(StatusSections.register(worldSection))
         registrations.add(StatusSections.register(p2pSection))
+        registrations.add(SettingsPages.register(settingsPage))
+    }
+
+    private val settingsPage = object : SettingsPage {
+        override val id: String = "permalan"
+        override val order: Int = 100
+        override fun title(): Component = Component.translatable("permalan.settings.page.title")
+        override fun description(): Component = Component.translatable("permalan.settings.page.desc")
+        override fun open(parent: Screen): Screen = PermaLanSettingsScreen(parent)
     }
 
     private val hostSource = object : HostStatusSource {
@@ -207,7 +218,7 @@ internal object PermaLanStatus {
             Component.translatable("permalan.status.copy_invite")
         }
 
-    private fun debugButtonLabel(): Component {
+    internal fun debugButtonLabel(): Component {
         val key = if (ClientSettings.debugMode) "permalan.status.debug_on" else "permalan.status.debug_off"
         return Component.translatable(key)
     }

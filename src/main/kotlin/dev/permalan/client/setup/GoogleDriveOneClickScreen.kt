@@ -45,7 +45,12 @@ class GoogleDriveOneClickScreen(
         if (connected) {
             addRenderableWidget(
                 Button.builder(Component.translatable("permalan.setup.done")) {
-                    finish(levelId)
+                    // Opened for its account alone (settings, no world): go back instead of finishing a world.
+                    if (onConnected != null || levelId.isBlank()) {
+                        Minecraft.getInstance().show(parentScreen)
+                    } else {
+                        finish(levelId)
+                    }
                 }.bounds(left, top, width, BUTTON_HEIGHT).build(),
             )
             return top + BUTTON_HEIGHT
@@ -88,7 +93,7 @@ class GoogleDriveOneClickScreen(
                 Minecraft.getInstance().execute {
                     if (attemptId != myAttempt) return@execute
                     val acc = store.addAccount("gdrive", root, refreshToken, "Google Drive")
-                    if (onConnected != null) onConnected.invoke(acc) else store.bind(levelId, acc.id)
+                    if (onConnected != null) onConnected.invoke(acc) else if (levelId.isNotBlank()) store.bind(levelId, acc.id)
                     connected = true
                     busy = false
                     status = Component.translatable("permalan.setup.gdrive1.connected")

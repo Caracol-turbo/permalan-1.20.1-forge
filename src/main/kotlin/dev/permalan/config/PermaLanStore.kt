@@ -121,6 +121,16 @@ class PermaLanStore(private val baseDir: Path) {
     @Synchronized
     fun account(id: String): CloudAccount? = accounts().find { it.id == id }
 
+    /** Removes the account [id] from accounts.json. Returns false when there is no such account. */
+    @Synchronized
+    fun removeAccount(id: String): Boolean {
+        val current = accounts()
+        val updated = current.filterNot { it.id == id }
+        if (updated.size == current.size) return false
+        writeAtomic(accountsFile, gson.toJson(AccountsFile(version = 1, accounts = updated)))
+        return true
+    }
+
     private val guestWorldsFile: Path = baseDir.resolve("guest-worlds.json")
 
     private fun guestWorlds(): Map<String, String> = try {
@@ -249,6 +259,32 @@ class PermaLanStore(private val baseDir: Path) {
             }
         }
         return null
+    }
+
+    /** How many local world bindings belong to [accountId]. */
+    @Synchronized
+    fun worldsUsing(accountId: String): Int {
+        if (!Files.isDirectory(worldsDir)) return 0
+        var count = 0
+        try {
+            Files.newDirectoryStream(worldsDir, "*.json").use { stream ->
+                for (file in stream) {
+                    if (!Files.isRegularFile(file)) continue
+                    val parsed = try {
+                        Files.newBufferedReader(file, StandardCharsets.UTF_8).use { reader ->
+                            gson.fromJson(reader, WorldBinding::class.java)
+                        }
+                    } catch (e: Exception) {
+                        PermaLan.LOG.warn("Failed to read world binding from {}", file, e)
+                        null
+                    } ?: continue
+                    if (parsed.accountId == accountId) count++
+                }
+            }
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Failed to list world bindings in {}", worldsDir, e)
+        }
+        return count
     }
 
     /** Worlds this PC can join again with one click: (levelId, cloudId) bindings with a valid account. */

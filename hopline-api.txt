@@ -8,6 +8,8 @@ dev.hopline.client.HoplineClient
 dev.hopline.client.HoplineClient.lastDisconnectReasonKey
 dev.hopline.client.HoplineClient.openNextTick
 dev.hopline.client.InviteFields
+dev.hopline.client.settings.SettingsPages
+dev.hopline.client.settings.SettingsPage
 dev.hopline.client.ui.HoplineScreen
 dev.hopline.client.ui.HoplineConfirmScreen
 dev.hopline.client.ui.HoplineUi

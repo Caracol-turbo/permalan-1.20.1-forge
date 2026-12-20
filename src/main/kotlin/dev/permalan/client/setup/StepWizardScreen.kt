@@ -38,7 +38,7 @@ private data class WrappedLine(val text: String, val indent: Int)
 
 abstract class StepWizardScreen(
     title: Component,
-    private val parent: Screen?,
+    protected val parent: Screen?,
 ) : WizardScreen(title) {
 
     companion object {
