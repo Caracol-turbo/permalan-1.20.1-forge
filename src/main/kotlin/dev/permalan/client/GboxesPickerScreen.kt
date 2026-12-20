@@ -39,6 +39,8 @@ class GboxesPickerScreen(
 
     @Volatile
     private var cancelled: Boolean = false
+    /** Files still missing after the last Picker round; the next round offers only these. */
+    @Volatile private var pendingIds: List<String>? = null
     private var attemptId: Int = 0
 
     override val steps: List<WizardStep> = listOf(
@@ -82,12 +84,17 @@ class GboxesPickerScreen(
                     return@Thread
                 }
                 val ids = index.allIds()
+                // The Google Picker selects at most 100 files at a time: a retry offers only the files
+                // still missing, so each round is one Ctrl+A.
+                val offer = (pendingIds?.takeIf { it.isNotEmpty() } ?: ids).take(MAX_PICK)
                 val tokens = DriveSignIn(openBrowser = { dev.hopline.compat.openLink(it) })
-                    .run(pickerFileIds = ids, isCancelled = { cancelled })
+                    .run(timeoutMs = PICK_TIMEOUT_MS, pickerFileIds = offer, isCancelled = { cancelled })
                 val refreshToken = tokens.refreshToken
                     ?: throw DriveAuthException(DriveFailure.OTHER, "bad_response")
                 val files = DriveFiles(DriveTokenSource(refreshToken))
-                val missing = missingCount(ids, files)
+                val missingIds = missingIds(ids, files)
+                pendingIds = missingIds
+                val missing = missingIds.size
                 val email = if (missing == ids.size) files.userEmail() else null
                 Minecraft.getInstance().execute {
                     if (attemptId != myAttempt) return@execute
@@ -142,16 +149,14 @@ class GboxesPickerScreen(
         }
     }
 
-    /** How many of [ids] the signed-in account cannot read, checked [CHECK_THREADS] at a time. */
-    private fun missingCount(ids: List<String>, files: DriveFiles): Int {
+    /** The [ids] the signed-in account cannot read yet, checked [CHECK_THREADS] at a time. */
+    private fun missingIds(ids: List<String>, files: DriveFiles): List<String> {
         val pool = Executors.newFixedThreadPool(CHECK_THREADS) { runnable ->
             Thread(runnable, "PermaLAN-GBoxes-Check").apply { isDaemon = true }
         }
         try {
-            val checks = ids.map { id -> pool.submit(Callable { files.meta(id) == null }) }
-            var missing = 0
-            for (check in checks) if (check.get()) missing++
-            return missing
+            val checks = ids.map { id -> id to pool.submit(Callable { files.meta(id) == null }) }
+            return checks.filter { (_, check) -> check.get() }.map { it.first }
         } finally {
             pool.shutdownNow()
         }
@@ -177,6 +182,10 @@ class GboxesPickerScreen(
 
     private companion object {
         const val CHECK_THREADS = 8
+        /** Most files the Google Picker lets a user select at once (Google rejects more than 100). */
+        const val MAX_PICK = 100
+        /** Selecting ~100 files by hand takes a while: wait longer than the normal 5-minute sign-in. */
+        const val PICK_TIMEOUT_MS = 20 * 60_000L
 
         /** Label for the player's own gboxes account (one per world, one per friend). */
         const val ACCOUNT_LABEL = "Google Drive (cada amigo con su cuenta)"

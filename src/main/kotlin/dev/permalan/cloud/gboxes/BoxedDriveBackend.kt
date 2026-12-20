@@ -31,7 +31,7 @@ class BoxedDriveBackend(
 ) : StorageBackend {
 
     override val id: String = PROVIDER_ID
-    override val maxBlobBytes: Long get() = 256L shl 20
+    override val maxBlobBytes: Long get() = 512L shl 20
     override val uploadParallelism: Int get() = 2
 
     private data class Entry(val box: String, val size: Long, val at: Long)
@@ -222,7 +222,8 @@ class BoxedDriveBackend(
 
     companion object {
         const val PROVIDER_ID = "gboxes"
-        const val POOL_SIZE = 128
+        /** dir + boxes must fit one Google Picker selection (max 100 files). */
+        const val POOL_SIZE = 96
         private const val MAX_DIR_TRIES = 12
         private const val STALE_RESERVATION_MS = 10 * 60_000L
         private const val CACHE_TTL_MS = 3_000L

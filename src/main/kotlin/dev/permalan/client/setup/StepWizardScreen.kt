@@ -46,6 +46,7 @@ abstract class StepWizardScreen(
         private const val CONTENT_MAX_WIDTH = 480
         private const val SCREEN_SIDE_MARGIN = 20
         private const val NAV_BUTTON_MAX_WIDTH = 120
+        private const val STATUS_PAD = 12
         private const val MIN_IMAGE_AREA = 40
         private const val VIEW_BUTTON_WIDTH = 110
         private const val ARROW_SIZE = 20
@@ -552,13 +553,13 @@ abstract class StepWizardScreen(
         val st = status
         var nextY = statusY
         if (st != null) {
-            val label = MultiLineLabel.create(font, colored(st, statusColor), contentW)
+            val label = MultiLineLabel.create(font, colored(st, statusColor), max(1, contentW - 2 * STATUS_PAD))
             label.drawCentered(guiGraphics, centerX, statusY, lineHeight)
             nextY = statusY + label.lineCount * lineHeight
         }
         val warn = warning
         if (warn != null) {
-            MultiLineLabel.create(font, colored(warn, HoplineUi.ORANGE), contentW)
+            MultiLineLabel.create(font, colored(warn, HoplineUi.ORANGE), max(1, contentW - 2 * STATUS_PAD))
                 .drawCentered(guiGraphics, centerX, nextY + 4, lineHeight)
         }
     }
