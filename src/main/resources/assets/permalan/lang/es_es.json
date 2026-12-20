@@ -147,6 +147,7 @@
   "permalan.status.button": "PermaLAN",
   "permalan.status.title": "PermaLAN",
   "permalan.status.not_hosting": "Este mundo no se está alojando ahora.",
+  "permalan.status.starting": "Preparando el mundo compartido…",
   "permalan.status.world": "Mundo",
   "permalan.status.holder": "Anfitrión",
   "permalan.status.provider": "Proveedor",

@@ -147,6 +147,7 @@
   "permalan.status.button": "PermaLAN",
   "permalan.status.title": "PermaLAN",
   "permalan.status.not_hosting": "This world is not being hosted right now.",
+  "permalan.status.starting": "Starting the shared world…",
   "permalan.status.world": "World",
   "permalan.status.holder": "Host",
   "permalan.status.provider": "Provider",

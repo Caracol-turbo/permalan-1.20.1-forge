@@ -162,7 +162,10 @@ internal object PermaLanStatus {
             // No hosting session: nothing to report, and the next one asks for the free space again.
             freeSpaceRequested = false
             freeSpaceState = FreeSpaceState.Loading
-            cols.plainLine(Component.translatable("permalan.status.not_hosting").string, COLOR_DIM)
+            // Right after opening a PermaLAN world the session is still starting (lease, settings):
+            // say so instead of "not hosted", which read as wrong until the first status arrived (B44).
+            val key = if (HostController.isHosting()) "permalan.status.starting" else "permalan.status.not_hosting"
+            cols.plainLine(Component.translatable(key).string, COLOR_DIM)
             return
         }
         if (!freeSpaceRequested) {
