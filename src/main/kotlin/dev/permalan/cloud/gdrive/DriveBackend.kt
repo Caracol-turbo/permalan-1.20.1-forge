@@ -276,7 +276,7 @@ class DriveBackend(
                 .GET().build()
         }
         return when (response.statusCode()) {
-            200 -> Versioned(response.body(), file.version)
+            200 -> Versioned(response.body(), casToken(file))
             404 -> {
                 invalidateFile(path, file.id)
                 null
@@ -288,12 +288,26 @@ class DriveBackend(
     override fun writeIfMatch(path: String, bytes: ByteArray, expectedEtag: String?): CasResult {
         val existing = findFile(path)
         if (expectedEtag == null) {
-            if (existing != null) return CasResult.Conflict(existing.version)
+            if (existing != null) return CasResult.Conflict(casToken(existing))
             return createIfAbsent(path, bytes)
         }
         if (existing == null) return CasResult.Conflict(null)
-        if (existing.version != expectedEtag) return CasResult.Conflict(existing.version)
+        if (casToken(existing) != expectedEtag) return CasResult.Conflict(casToken(existing))
         return updateIfMatch(path, existing, bytes)
+    }
+
+    /**
+     * The compare-and-set token of a file: the nonce of its last write (`appProperties.plw`), or "v:" plus its
+     * `version` for a file no PermaLAN write has stamped yet. Not the bare `version`: Drive bumps it again a few
+     * seconds after a write with no change, which made a write right after another one fail as a false
+     * conflict (B43: the lease release right after the final head commit, leaving the lease HOSTING).
+     */
+    private fun casToken(file: DriveFile): String =
+        file.appProperties[NONCE_PROPERTY]?.takeIf { it.isNotEmpty() } ?: "v:${file.version}"
+
+    /** Every write carries a fresh nonce, so a later compare-and-set can use it as the token (see [casToken]). */
+    private fun stampNonce(metadata: JsonObject) {
+        metadata.add("appProperties", JsonObject().apply { addProperty(NONCE_PROPERTY, newNonce()) })
     }
 
     private fun createIfAbsent(path: String, bytes: ByteArray): CasResult {
@@ -319,12 +333,12 @@ class DriveBackend(
         val normPath = parts.joinToString("/")
         if (oldest == null || oldest.id == created.id) {
             fileIds[normPath] = created.id
-            return CasResult.Ok(oldest?.version ?: created.version)
+            return CasResult.Ok(nonce)
         }
-        // Another writer's file is older: undo ours and report the winner's version.
+        // Another writer's file is older: undo ours and report the winner's token.
         deleteFile(created.id)
         fileIds[normPath] = oldest.id
-        return CasResult.Conflict(oldest.version)
+        return CasResult.Conflict(casToken(oldest))
     }
 
     private fun updateIfMatch(path: String, existing: DriveFile, bytes: ByteArray): CasResult {
@@ -350,8 +364,8 @@ class DriveBackend(
             200 -> {
                 val file = parseFile(parseJson(response, "cas verify"))
                     ?: throw IOException("Drive cas verify: bad file metadata")
-                if (file.appProperties[NONCE_PROPERTY] == nonce) CasResult.Ok(file.version)
-                else CasResult.Conflict(file.version)
+                if (file.appProperties[NONCE_PROPERTY] == nonce) CasResult.Ok(nonce)
+                else CasResult.Conflict(casToken(file))
             }
             404 -> {
                 invalidateFile(path, existing.id)
@@ -382,6 +396,7 @@ class DriveBackend(
                     add("parents", gson.toJsonTree(listOf(dirId)))
                 }
             }
+            stampNonce(metadata)
             val bytes = Files.readAllBytes(file)
             val url = if (existing != null) {
                 "$uploadRoot/files/${existing.id}?uploadType=multipart&fields=id,version"
@@ -413,6 +428,7 @@ class DriveBackend(
                 add("parents", gson.toJsonTree(listOf(dirId)))
             }
         }
+        stampNonce(metadata)
         val initUrl = if (existing != null) {
             "$uploadRoot/files/${existing.id}?uploadType=resumable&fields=id,version"
         } else {
