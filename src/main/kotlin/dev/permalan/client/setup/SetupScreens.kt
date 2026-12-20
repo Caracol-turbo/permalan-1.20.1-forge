@@ -196,7 +196,11 @@ class ProviderScreen(
     private val parent: Screen?,
     private val levelId: String,
     private val store: PermaLanStore,
-) : WizardScreen(Component.translatable("permalan.setup.provider2.title")) {
+    /** Second level: only the Google Drive ways, each explained, under the single "Google Drive" card. */
+    private val googleOnly: Boolean = false,
+) : WizardScreen(
+    Component.translatable(if (googleOnly) "permalan.setup.gchoice.title" else "permalan.setup.provider2.title")
+) {
 
     private var titleY: Int = 12
     private var subtitleY: Int = 24
@@ -231,13 +235,21 @@ class ProviderScreen(
         val widgetItems = mutableListOf<ScrollItem>()
         var cy = 0
 
+        if (googleOnly) {
+            cy = addCard(widgetItems, cy) { y -> googleDriveOneClickCard(left, y) }
+            cy = addCard(widgetItems, cy) { y -> gboxesCard(left, y) }
+            cy = addCard(widgetItems, cy) { y -> googleDriveCard(left, y) }
+            layoutScroll(cy, headers)
+            placeScrollItems(widgetItems)
+            addBackButton(backY)
+            return
+        }
+
         if (accounts.isNotEmpty()) {
             cy = addConnectedSection(accounts, worldsByAccount, left, headers, widgetItems, cy)
         }
 
-        cy = addCard(widgetItems, cy) { y -> googleDriveOneClickCard(left, y) }
-        cy = addCard(widgetItems, cy) { y -> gboxesCard(left, y) }
-        cy = addCard(widgetItems, cy) { y -> googleDriveCard(left, y) }
+        cy = addCard(widgetItems, cy) { y -> googleGroupCard(left, y) }
         cy = addCard(widgetItems, cy) { y -> dropboxCard(left, y) }
         cy = addCard(widgetItems, cy) { y -> s3Card(left, y) }
         cy = addCard(widgetItems, cy) { y -> oneDriveCard(left, y) }
@@ -251,7 +263,10 @@ class ProviderScreen(
     private fun layoutTitle(): Int {
         subtitleLabel = MultiLineLabel.create(
             font,
-            colored(Component.translatable("permalan.setup.provider2.subtitle"), 0xFFA0A0A0.toInt()),
+            colored(
+                Component.translatable(if (googleOnly) "permalan.setup.gchoice.subtitle" else "permalan.setup.provider2.subtitle"),
+                0xFFA0A0A0.toInt(),
+            ),
             COLUMN_WIDTH,
         )
         val subtitleHeight = subtitleLabel.lineCount * (font.lineHeight + 1)
@@ -330,6 +345,21 @@ class ProviderScreen(
             finish(levelId)
         }.also {
             it.setTooltip(Tooltip.create(Component.translatable("permalan.setup.provider2.reuse_tooltip")))
+        }
+
+    /** One card for every Google Drive way; it opens the second level that explains each. */
+    private fun googleGroupCard(left: Int, y: Int): ProviderCard =
+        ProviderCard(
+            left,
+            y,
+            COLUMN_WIDTH,
+            Component.translatable("permalan.setup.gchoice.card.name"),
+            Difficulty.EASY,
+            Component.translatable("permalan.setup.gchoice.card.time"),
+            Component.translatable("permalan.setup.gchoice.card.pros"),
+            Component.translatable("permalan.setup.gchoice.card.cons"),
+        ) {
+            Minecraft.getInstance().show(ProviderScreen(this, levelId, store, googleOnly = true))
         }
 
     private fun googleDriveOneClickCard(left: Int, y: Int): ProviderCard =

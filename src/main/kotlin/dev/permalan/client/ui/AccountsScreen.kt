@@ -128,7 +128,7 @@ class AccountsScreen(private val parent: Screen?) :
 
     private fun providerName(provider: String): String = when (provider) {
         "gdrive", "gscript" -> "Google Drive"
-        "gboxes" -> "Google Drive (each friend signs in)"
+        "gboxes" -> "Google Drive"
         "dropbox" -> "Dropbox"
         "s3" -> "S3"
         else -> provider

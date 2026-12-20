@@ -92,7 +92,7 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
                     val label = when (invite.provider) {
                         "gdrive" -> "Google Drive"
                         "gscript" -> "Google Drive"
-                        "gboxes" -> "Google Drive (each friend signs in)"
+                        "gboxes" -> "Google Drive"
                         "dropbox" -> "Dropbox"
                         "s3" -> "S3"
                         else -> invite.provider

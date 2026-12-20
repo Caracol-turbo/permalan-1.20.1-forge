@@ -94,7 +94,13 @@ internal object PermaLanStatus {
             drawWorldSection(cols, HostController.statusSnapshot())
         }
 
-        override fun buttons(): List<StatusButton> = listOf(
+        override fun buttons(): List<StatusButton> = listOfNotNull(
+            // Worlds on "each friend's own Google account": the creator adds or removes friends by e-mail here.
+            gboxesCreatorAccount()?.let { account ->
+                StatusButton(label = { Component.translatable("permalan.status.gboxes_share") }) { parent ->
+                    Minecraft.getInstance().show(GboxesShareScreen(parent, account))
+                }
+            },
             StatusButton(label = { Component.translatable("permalan.settings.open") }) { parent ->
                 val ctx = HostController.settingsContext()
                 Minecraft.getInstance().show(
@@ -124,6 +130,14 @@ internal object PermaLanStatus {
                 ClientSettings.debugMode = !ClientSettings.debugMode
             },
         )
+    }
+
+    /** The creator account of the current world when it lives on "gboxes" (each friend's own Google account). */
+    private fun gboxesCreatorAccount(): dev.permalan.config.CloudAccount? {
+        val cloudId = HostController.settingsContext().cloudId ?: return null
+        val store = dev.permalan.client.PermaLanClient.store
+        val account = store.bindingForCloud(cloudId)?.let { store.account(it.accountId) } ?: return null
+        return account.takeIf { it.provider == dev.permalan.cloud.gboxes.BoxWorld.PROVIDER && dev.permalan.cloud.gboxes.BoxWorld.isCreatorKey(it.appKey) }
     }
 
     private val p2pSection = object : StatusSectionProvider {
@@ -234,7 +248,7 @@ internal object PermaLanStatus {
     private fun formatProvider(provider: String?): String = when (provider) {
         "gdrive" -> "Google Drive"
         "gscript" -> "Google Drive"
-        "gboxes" -> "Google Drive (each friend signs in)"
+        "gboxes" -> "Google Drive"
         "dropbox" -> "Dropbox"
         null -> "-"
         else -> provider
