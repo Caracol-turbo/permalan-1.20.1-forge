@@ -109,6 +109,9 @@ class HostSession(
     @Volatile
     private var lastUploadStartMillis: Long = 0L
 
+    @Volatile
+    private var consecutiveSyncFailures: Int = 0
+
     private var executor: ScheduledExecutorService? = null
     private var gcExecutor: ExecutorService? = null
     private var heartbeatFuture: ScheduledFuture<*>? = null
@@ -272,7 +275,7 @@ class HostSession(
                 {
                     if (active) {
                         val last = lastUploadStartMillis
-                        if (last > 0L && System.currentTimeMillis() - last >= uploadIntervalMillis + FALLBACK_EXTRA_MILLIS) {
+                        if (last > 0L && System.currentTimeMillis() - last >= effectiveUploadIntervalMillis() + FALLBACK_EXTRA_MILLIS) {
                             syncNow(freshSave = false)
                         }
                     }
@@ -286,22 +289,34 @@ class HostSession(
 
     fun currentGeneration(): Long? = previous?.generation
 
+    /** Delay before the next automatic upload: the normal interval, doubled per consecutive failure from the second on, at most 60 min. */
+    internal fun effectiveUploadIntervalMillis(): Long {
+        val n = consecutiveSyncFailures
+        if (n <= 1) return uploadIntervalMillis
+        val factor = 1L shl minOf(n - 1, 4)   // 2, 4, 8, 16
+        return minOf(uploadIntervalMillis * factor, MAX_BACKOFF_INTERVAL_MILLIS)
+    }
+
+    internal fun setConsecutiveSyncFailuresForTest(n: Int) {
+        consecutiveSyncFailures = n
+    }
+
     fun nextSyncInMillis(): Long? {
         if (!active) return null
         val last = lastUploadStartMillis
         if (last <= 0L) return null
-        return (last + uploadIntervalMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+        return (last + effectiveUploadIntervalMillis() - System.currentTimeMillis()).coerceAtLeast(0L)
     }
 
     fun onWorldSaved() {
         if (!active) return
         val last = lastUploadStartMillis
-        if (last <= 0L || System.currentTimeMillis() - last < uploadIntervalMillis) return
+        if (last <= 0L || System.currentTimeMillis() - last < effectiveUploadIntervalMillis()) return
         synchronized(stopLock) {
             if (!active) return
             try {
                 executor?.submit {
-                    if (active && System.currentTimeMillis() - lastUploadStartMillis >= uploadIntervalMillis) {
+                    if (active && System.currentTimeMillis() - lastUploadStartMillis >= effectiveUploadIntervalMillis()) {
                         syncNow(freshSave = true)
                     }
                 }
@@ -352,6 +367,7 @@ class HostSession(
                 if (prev != null && stats.filesChanged == 0 && stats.chunksChanged == 0) {
                     deleteFiles(result.packs)
                     events(HostEvent.NothingChanged)
+                    consecutiveSyncFailures = 0
                     return HostEvent.NothingChanged
                 }
 
@@ -378,10 +394,20 @@ class HostSession(
                 }
 
                 adoptCommittedHead(manifestPath, finalManifest, allPacks)
-                return reportUploaded(generation, stats, packBytes, startNanos, runGc, finalManifest)
+                val uploaded = reportUploaded(generation, stats, packBytes, startNanos, runGc, finalManifest)
+                consecutiveSyncFailures = 0
+                return uploaded
             } catch (e: Exception) {
                 val err = HostEvent.Error(e.message ?: e.javaClass.simpleName)
                 PermaLan.LOG.warn("Host sync failed for {}: {}", cloudId, err.message)
+                val failures = ++consecutiveSyncFailures
+                if (failures >= 2) {
+                    PermaLan.LOG.warn(
+                        "Uploads failing ({} in a row); next automatic try in {} min",
+                        failures,
+                        effectiveUploadIntervalMillis() / 60_000L,
+                    )
+                }
                 events(err)
                 return err
             }
@@ -935,6 +961,7 @@ class HostSession(
         private const val PROGRESS_INTERVAL_MS = 500L
         private const val FALLBACK_CHECK_INTERVAL_MILLIS = 30_000L
         private const val FALLBACK_EXTRA_MILLIS = 120_000L
+        private const val MAX_BACKOFF_INTERVAL_MILLIS = 60 * 60_000L
         private const val GC_SHUTDOWN_TIMEOUT_MILLIS = 2_000L
         private val FINAL_SYNC_RETRY_DELAYS = longArrayOf(3_000L, 8_000L)
         private val gson = GsonBuilder().serializeNulls().disableHtmlEscaping().create()

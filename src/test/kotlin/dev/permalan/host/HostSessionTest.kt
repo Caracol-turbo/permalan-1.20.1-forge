@@ -72,6 +72,7 @@ class HostSessionTest {
         cacheDir: Path,
         worldDir: Path,
         events: LinkedBlockingQueue<HostEvent>,
+        uploadIntervalMillis: Long = 3_600_000L,
         clock: (() -> Long)? = null,
     ): HostSession = HostSession(
         backend = backend,
@@ -82,7 +83,7 @@ class HostSessionTest {
         cacheDir = cacheDir,
         prepareStaging = { staging, _ -> StagingMirror.mirror(worldDir, staging) },
         events = { events.add(it) },
-        uploadIntervalMillis = 3_600_000L,
+        uploadIntervalMillis = uploadIntervalMillis,
         heartbeatIntervalMillis = 3_600_000L,
         leaseClock = clock,
     )
@@ -450,6 +451,96 @@ class HostSessionTest {
         val downloader = WorldDownloader(backend, cloudId, joinerCache)
         downloader.download(headPath, targetDir) { _, _ -> }
         assertDirectoriesEqualByteForByte(worldDir, targetDir)
+    }
+
+    /** Throws when the lease file is written while [failCommitHead] is set, simulating a failing head commit. */
+    private class CommitFailBackend(
+        private val delegate: StorageBackend,
+        private val leasePath: String,
+    ) : StorageBackend by delegate {
+        @Volatile
+        var failCommitHead = false
+
+        override fun writeIfMatch(path: String, bytes: ByteArray, expectedEtag: String?): CasResult {
+            if (failCommitHead && path == leasePath) {
+                throw IOException("simulated head commit failure")
+            }
+            return delegate.writeIfMatch(path, bytes, expectedEtag)
+        }
+    }
+
+    @Test
+    fun `effective upload interval backs off per consecutive failure and caps at 60 min`() {
+        val cloudDir = tmp.resolve("cloud-backoff-calc")
+        val worldDir = createTinyWorld(tmp.resolve("world-backoff-calc"))
+        val cacheDir = tmp.resolve("cache-backoff-calc")
+        val now = 1_000_000L
+        val backend = LocalFolderBackend(cloudDir, clock = { now })
+        val events = LinkedBlockingQueue<HostEvent>()
+        val base = 300_000L
+        val session = newSession(backend, alice, cacheDir, worldDir, events, clock = { now }, uploadIntervalMillis = base)
+
+        assertEquals(base, session.effectiveUploadIntervalMillis())
+        session.setConsecutiveSyncFailuresForTest(1)
+        assertEquals(base, session.effectiveUploadIntervalMillis())
+        session.setConsecutiveSyncFailuresForTest(2)
+        assertEquals(2 * base, session.effectiveUploadIntervalMillis())
+        session.setConsecutiveSyncFailuresForTest(3)
+        assertEquals(4 * base, session.effectiveUploadIntervalMillis())
+        session.setConsecutiveSyncFailuresForTest(4)
+        assertEquals(8 * base, session.effectiveUploadIntervalMillis())
+        session.setConsecutiveSyncFailuresForTest(5)
+        assertEquals(3_600_000L, session.effectiveUploadIntervalMillis())
+        session.setConsecutiveSyncFailuresForTest(10)
+        assertEquals(minOf(16 * base, 3_600_000L), session.effectiveUploadIntervalMillis())
+        session.setConsecutiveSyncFailuresForTest(0)
+        assertEquals(base, session.effectiveUploadIntervalMillis())
+    }
+
+    @Test
+    fun `failing commits back off the interval and a successful sync resets it`() {
+        val cloudDir = tmp.resolve("cloud-backoff-sync")
+        val worldDir = createTinyWorld(tmp.resolve("world-backoff-sync"))
+        val cacheDir = tmp.resolve("cache-backoff-sync")
+        var now = 1_000_000L
+        val local = LocalFolderBackend(cloudDir, clock = { now })
+        val backend = CommitFailBackend(local, "worlds/$cloudId/lease.json")
+        val events = LinkedBlockingQueue<HostEvent>()
+        val base = 300_000L
+        val session = newSession(backend, alice, cacheDir, worldDir, events, clock = { now }, uploadIntervalMillis = base)
+        try {
+            assertTrue(session.start())
+            assertIs<HostEvent.Uploaded>(awaitNonProgressEvent(events))
+            assertEquals(base, session.effectiveUploadIntervalMillis())
+
+            val level = worldDir.resolve("level.dat")
+            fun writeLevel(seed: Int) {
+                Files.write(level, Random(seed).nextBytes(1300))
+                Files.setLastModifiedTime(level, FileTime.fromMillis(Files.getLastModifiedTime(level).toMillis() + 2_000L))
+            }
+
+            writeLevel(201)
+            backend.failCommitHead = true
+            assertIs<HostEvent.Error>(session.syncNow())
+            assertEquals(base, session.effectiveUploadIntervalMillis())
+            writeLevel(202)
+            assertIs<HostEvent.Error>(session.syncNow())
+            assertEquals(2 * base, session.effectiveUploadIntervalMillis())
+            writeLevel(203)
+            assertIs<HostEvent.Error>(session.syncNow())
+            assertEquals(4 * base, session.effectiveUploadIntervalMillis())
+
+            backend.failCommitHead = false
+            writeLevel(204)
+            assertIs<HostEvent.Uploaded>(session.syncNow())
+            assertEquals(base, session.effectiveUploadIntervalMillis())
+
+            assertIs<HostEvent.NothingChanged>(session.syncNow())
+            assertEquals(base, session.effectiveUploadIntervalMillis())
+        } finally {
+            backend.failCommitHead = false
+            session.stop(finalSync = false)
+        }
     }
 
     @Test
