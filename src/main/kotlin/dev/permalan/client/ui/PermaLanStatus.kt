@@ -54,7 +54,6 @@ internal object PermaLanStatus {
         registered = true
         registrations.add(HostStatusSources.register(hostSource))
         registrations.add(StatusSections.register(worldSection))
-        registrations.add(StatusSections.register(p2pSection))
         registrations.add(SettingsPages.register(settingsPage))
     }
 
@@ -134,26 +133,8 @@ internal object PermaLanStatus {
                     }
                 },
             )
-            result.add(
-                StatusButton(label = { debugButtonLabel() }) {
-                    ClientSettings.debugMode = !ClientSettings.debugMode
-                },
-            )
+            // Debug mode lives on the PermaLAN settings page (B47): one less button row here.
             return result
-        }
-    }
-
-    private val p2pSection = object : StatusSectionProvider {
-        override val id: String = "permalan:p2p"
-        override val order: Int = 150
-        override val column: StatusColumn = StatusColumn.RIGHT
-
-        override fun visible(): Boolean = HostController.statusSnapshot().hosting
-
-        override fun title(): Component = Component.translatable("permalan.status.section.p2p_state")
-
-        override fun draw(cols: InfoColumns) {
-            drawP2pSection(cols, HostController.statusSnapshot())
         }
     }
 
@@ -191,6 +172,9 @@ internal object PermaLanStatus {
             is FreeSpaceState.Loaded -> formatFreeSpace(st).string to if (st.freeBytes != null) COLOR_VALUE else COLOR_WARN
         }
         cols.item("permalan.status.label.free_space", freeText, freeColor)
+        // P2P state and notifications here, not in a second "direct connection" section beside
+        // Hopline's own (B47).
+        drawP2pSection(cols, snap)
         snap.lastError?.let { cols.item("permalan.status.error", it, COLOR_BAD) }
         dev.permalan.client.ExitSync.lastExitError?.let {
             cols.plainLine(Component.translatable("permalan.status.exit_error", it).string, COLOR_BAD)

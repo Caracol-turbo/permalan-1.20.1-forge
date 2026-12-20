@@ -776,7 +776,10 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val myAttempt = state.myAttempt
         val invite = state.invite
         val head = JoinFlow.extractHead(state.leaseStatus)
+        // B48: a world reached from the server list carries no level id; if it was never uploaded,
+        // fall back to this PC's local copy bound to the same cloud id so its creator can open it.
         val localLevel = localLevelId ?: pendingLocalLevelId
+            ?: if (head == null) state.store.localLevelForCloud(invite.cloudId, mc.levelSource.baseDir) else null
         hostDecision = true
         downloadDone = 0L
         downloadTotal = 0L
@@ -794,6 +797,12 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                 PermaLanClient.allowOpenOnce(localLevel)
                 mc.openLocalWorld(localLevel, parent) { mc.show(parent) }
             }
+            return false
+        }
+        if (head == null) {
+            // Nothing in the cloud yet and no local copy here: the creator has to open the world once.
+            // Fail on the connect step (active now), not on the mod check.
+            failWithComponent(mc, myAttempt, Component.translatable("permalan.join.empty_world"))
             return false
         }
         setStep(JoinStep.MODS, STEP_ACTIVE)
