@@ -24,15 +24,9 @@ sealed class JoinDecision {
 object JoinPlanner {
     val PREFERENCE = listOf("p2p", "upnp", "tailscale", "lan")
 
-    /**
-     * Backward compatibility: leases written by older PermaLAN versions may still carry a
-     * transport of this type. It is no longer supported and is silently ignored (never dialed).
-     */
-    const val LEGACY_IGNORED_TYPE = "e4mc"
-
-    /** Drops transports of types that are no longer supported. */
+    /** Drops transports of unknown types (e.g. ones older versions published); they are never dialed. */
     fun supported(transports: List<Transport>): List<Transport> =
-        transports.filterNot { it.type == LEGACY_IGNORED_TYPE }
+        transports.filter { it.type in PREFERENCE }
 
     /** Transport types a guest can reach the host with without P2P (LAN, tailscale, router port mapping). */
     val DIRECT_TRANSPORT_TYPES = setOf("lan", "tailscale", "upnp")

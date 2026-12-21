@@ -110,18 +110,17 @@ class JoinPlannerTest {
                 Transport("upnp", "1.2.3.4:25565"),
                 Transport("tailscale", "100.64.0.1:25565"),
                 Transport("lan", "192.168.1.5:25565"),
-                Transport("custom2", "foo"),
             ),
             connect.transports,
         )
     }
 
     @Test
-    fun `legacy e4mc transport in an old lease is ignored`() {
+    fun `unknown transport type in an old lease is ignored`() {
         val lease = sampleLease(
             holder = alice,
             transports = listOf(
-                Transport("e4mc", "abc.e4mc.link"),
+                Transport("oldtunnel", "abc.example.net"),
                 Transport("p2p", "p2p-peer-1"),
                 Transport("lan", "192.168.1.5:25565"),
             ),
@@ -134,8 +133,8 @@ class JoinPlannerTest {
     }
 
     @Test
-    fun `lease with only a legacy e4mc transport is treated as having no routes`() {
-        val lease = sampleLease(holder = alice, transports = listOf(Transport("e4mc", "abc.e4mc.link")))
+    fun `lease with only a unknown transport type is treated as having no routes`() {
+        val lease = sampleLease(holder = alice, transports = listOf(Transport("oldtunnel", "abc.example.net")))
         assertIs<JoinDecision.WaitHost>(JoinPlanner.decide(LeaseStatus.Alive(lease), selfId))
     }
 

@@ -194,4 +194,3 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full licenses.
 
 PermaLAN is released under the [MIT License](LICENSE) © 2026 **Gnevoo**. You may use, modify and redistribute it (also in modpacks), as long as you keep the copyright notice and credit Gnevoo as the original author.
 
-<sub>Note: e4mc integration/compatibility has been removed at the author's request.</sub>

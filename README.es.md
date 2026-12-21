@@ -193,4 +193,3 @@ Las licencias completas están en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.m
 
 PermaLAN se publica bajo la [licencia MIT](LICENSE) © 2026 **Gnevoo**. Puedes usarlo, modificarlo y redistribuirlo (también en modpacks), siempre que conserves el aviso de copyright y menciones a Gnevoo como autor original.
 
-<sub>Nota: la integración/compatibilidad con e4mc se ha eliminado a petición de su autora.</sub>
