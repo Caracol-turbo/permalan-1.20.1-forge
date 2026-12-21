@@ -24,9 +24,14 @@ sourceSets.main {
 // Hopline comes from Maven: `./gradlew publishToMavenLocal` in the hopline repo, or a Maven
 // repository given with -Phopline.repo=<url or path> (e.g. ../hopline/build/repo).
 repositories {
-    providers.gradleProperty("hopline.repo").orNull?.let { maven(uri(it)) { name = "hopline" } }
-    mavenLocal {
-        content { includeGroup("dev.hopline") }
+    // dev.hopline comes only from these (never Maven Central etc.: CI got 429s asking there).
+    val hoplineRepos = listOfNotNull(
+        providers.gradleProperty("hopline.repo").orNull?.let { maven(uri(it)) { name = "hopline" } },
+        mavenLocal(),
+    )
+    exclusiveContent {
+        forRepositories(*hoplineRepos.toTypedArray())
+        filter { includeGroup("dev.hopline") }
     }
 }
 val hoplineArtifact = "dev.hopline:hopline-fabric-${sc.current.version}:${libs.versions.hopline.get()}"

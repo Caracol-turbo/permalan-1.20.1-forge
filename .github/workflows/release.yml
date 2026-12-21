@@ -1,13 +1,30 @@
-# Publishes a release when a version tag is pushed:
-#   git tag -a v1.0.27 -m "What changed (this becomes the changelog)" && git push origin v1.0.27
-# Builds every Minecraft version and loader, creates the GitHub release with all jars,
-# and uploads each jar to Modrinth and CurseForge.
+# Manual release helper. It never runs on its own: creating a tag or a GitHub release does
+# NOT publish anything (on 2026-12-21 a tag-triggered run double-published to Modrinth).
+#
+# Run it from Actions → Release → Run workflow, with:
+#   tag             an existing annotated tag, e.g. v1.3.1 (its message becomes the changelog)
+#   publish_stores  upload every jar to Modrinth and CurseForge (needs MODRINTH_TOKEN / CURSEFORGE_TOKEN)
+#   github_release  create the GitHub release with all jars
+# With both switches off it only builds the jars and keeps them as a workflow artifact.
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release, e.g. v1.3.1 (must match mod.version)"
+        required: true
+        type: string
+      publish_stores:
+        description: "Upload to Modrinth and CurseForge"
+        required: true
+        default: false
+        type: boolean
+      github_release:
+        description: "Create the GitHub release"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -15,9 +32,12 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.tag }}
           fetch-depth: 0
 
       - uses: actions/setup-java@v5
@@ -31,20 +51,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
 
       - name: Check the tag matches mod.version
-        if: startsWith(github.ref, 'refs/tags/')
         run: |
           expected="v$(sed -n 's/^mod.version = "\(.*\)"/\1/p' stonecutter.properties.toml)"
-          if [ "$expected" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match mod.version ($expected)"; exit 1
+          if [ "$expected" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match mod.version ($expected)"; exit 1
           fi
 
       - name: Changelog from the tag message
         run: |
-          # actions/checkout turns the annotated tag into a lightweight one: fetch the real tag first
-          git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}" || true
+          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}" || true
           {
             echo 'CHANGELOG<<CHANGELOG_EOF'
-            git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" | sed '/-----BEGIN/,$d'
+            git tag -l --format='%(contents)' "$TAG" | sed '/-----BEGIN/,$d'
             echo 'CHANGELOG_EOF'
           } >> "$GITHUB_ENV"
 
@@ -66,19 +84,19 @@ jobs:
         run: ./gradlew build buildAndCollect --stacktrace
 
       - name: Publish to Modrinth and CurseForge
-        if: startsWith(github.ref, 'refs/tags/')
+        if: inputs.publish_stores
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
         run: ./gradlew publishMods --stacktrace
 
       - name: GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: inputs.github_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           printf '%s\n' "$CHANGELOG" > notes.md
-          gh release create "${GITHUB_REF_NAME}" build/libs/*/*.jar --title "PermaLAN ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          gh release create "$TAG" build/libs/*/*.jar --title "PermaLAN ${TAG#v}" --notes-file notes.md
 
       - uses: actions/upload-artifact@v4
         if: always()
