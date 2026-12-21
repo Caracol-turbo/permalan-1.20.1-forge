@@ -37,6 +37,7 @@ side = "BOTH"
 [[dependencies.${mod_id}]]
 modId = "hopline"
 mandatory = true
-versionRange = "[1.0.0,2)"
+# Forge builds of Hopline start at 1.1.1
+versionRange = "[1.1.1,2)"
 ordering = "AFTER"
 side = "BOTH"
