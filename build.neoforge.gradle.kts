@@ -17,9 +17,14 @@ sourceSets.main {
 }
 
 repositories {
-    providers.gradleProperty("hopline.repo").orNull?.let { maven(uri(it)) { name = "hopline" } }
-    mavenLocal {
-        content { includeGroup("dev.hopline") }
+    // dev.hopline comes only from these (never Maven Central etc.: CI got 429s asking there).
+    val hoplineRepos = listOfNotNull(
+        providers.gradleProperty("hopline.repo").orNull?.let { maven(uri(it)) { name = "hopline" } },
+        mavenLocal(),
+    )
+    exclusiveContent {
+        forRepositories(*hoplineRepos.toTypedArray())
+        filter { includeGroup("dev.hopline") }
     }
     maven("https://thedarkcolour.github.io/KotlinForForge/") { name = "KotlinForForge" }
 }
